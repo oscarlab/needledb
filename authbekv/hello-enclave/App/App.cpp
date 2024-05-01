@@ -1,0 +1,57 @@
+#include <stdio.h>
+#include <string.h>
+#include <iostream>
+
+#include "Enclave_u.h"
+#include "sgx_urts.h"
+#include "sgx_utils/sgx_utils.h"
+
+extern "C" int authbekv_ycsb_test(int argc, const char **argv);
+extern "C" int authbekv_splinter_test(int argc, const char **argv);
+extern "C" void print_hex(const char *buf, int length, int width, int error);
+
+extern "C" void authbekv_init_untrusted_cache(int argc, const char **argv);
+extern "C" void authbekv_deinit_untrusted_cache(void);
+extern "C" void create_timer_task();
+extern "C" uint64_t host_nanos();
+
+// Global EID shared by multiple threads
+sgx_enclave_id_t global_eid = 0;
+
+extern struct timer_dev* timer_dev_mem;
+
+int main(int argc, char const *argv[]) {
+   if (initialize_enclave(&global_eid, "enclave.token", "enclave.signed.so") < 0) {
+      std::cout << "Fail to initialize enclave." << std::endl;
+      return 1;
+   }
+
+   if (argc < 2) {
+      std::cout << "Need at one argument" << std::endl;
+      return -EINVAL;
+   }
+
+   authbekv_init_untrusted_cache(argc, argv);
+
+   create_timer_task();
+   uint64_t start = host_nanos();
+
+   sgx_status_t rc;
+   int ptr = 0;
+   rc = ecall_splinter_test(global_eid, &ptr, argc, &argv[0], &timer_dev_mem);
+   if (ptr != SGX_SUCCESS) {
+      std::cout << "Fail to initialize splinterdb." << std::endl;
+      std::cout << "ptr is " << ptr << std::endl;
+      std::cout << "rc is " << rc << std::endl;
+      return 1;
+   }
+   uint64_t end = host_nanos();
+   authbekv_deinit_untrusted_cache();
+
+   char ch;
+   std::cout << "total time = " << end - start << " ns" << std::endl;
+   std::cout << "Success, hit a key to exit..." << std::endl;
+   std::cin >> ch;
+
+   return 0;
+}

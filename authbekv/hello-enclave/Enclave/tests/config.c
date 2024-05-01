@@ -1,0 +1,1 @@
+../../Common/splinterdb/tests/config.c

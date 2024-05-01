@@ -1,0 +1,3 @@
+[submodule "hello-enclave/Common/splinterdb"]
+	path = hello-enclave/Common/splinterdb
+	url = git@code.byted.org:yizhengjiao/my-splinterdb.git

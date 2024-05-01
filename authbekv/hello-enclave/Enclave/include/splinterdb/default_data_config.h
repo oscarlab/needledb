@@ -1,0 +1,1 @@
+../../../Common/splinterdb/include/splinterdb/default_data_config.h
