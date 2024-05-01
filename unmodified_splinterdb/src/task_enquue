@@ -1,0 +1,46 @@
+1.
+
+   task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_bundle_build_filters, req,
+                TRUE);
+
+2.
+
+   task_enqueue(spl->ts, TASK_TYPE_MEMTABLE,
+         splinter_memtable_flush_internal_virtual, &cmt->mt_args, FALSE);
+
+3.
+
+   task_enqueue(spl->ts, TASK_TYPE_NORMAL,
+         splinter_bundle_build_filters, req, FALSE);
+4.
+   task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_compact_bundle, req,
+         FALSE);
+
+5.
+
+   rc = task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_compact_bundle,
+              next_req, FALSE);
+
+6.
+
+  task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_bundle_build_filters, req, TRUE);
+
+
+7.
+  rc = task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_compact_bundle,
+                    req, FALSE);
+
+
+8.
+
+   platform_status rc =
+      task_enqueue(spl->ts, TASK_TYPE_NORMAL, splinter_compact_bundle, req,
+                   FALSE);
+
+9.
+
+   platform_status rc = task_enqueue(spl->ts, TASK_TYPE_NORMAL,
+         splinter_compact_bundle, req, FALSE);
+
+
+

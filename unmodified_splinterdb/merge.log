@@ -1,0 +1,13 @@
+Auto-merging tests/functional/btree_test.c
+Auto-merging src/trunk.h
+CONFLICT (content): Merge conflict in src/trunk.h
+Auto-merging src/trunk.c
+CONFLICT (content): Merge conflict in src/trunk.c
+Auto-merging src/platform_linux/platform_types.h
+Auto-merging src/memtable.h
+CONFLICT (content): Merge conflict in src/memtable.h
+Auto-merging src/memtable.c
+CONFLICT (content): Merge conflict in src/memtable.c
+Automatic merge failed; fix conflicts and then commit the result.
+
+

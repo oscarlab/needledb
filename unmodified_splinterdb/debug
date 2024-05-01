@@ -1,0 +1,6 @@
+echo "" > /tmp/unit_test.stdout 
+
+#build/bin/driver_test splinter_test --functionality 1000000 100 --key-size 8 --seed 135
+
+build/bin/driver_test   log_test  --seed 135 > out
+

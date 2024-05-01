@@ -1,0 +1,74 @@
+clockcache_alloc addr=32043008, entry=0x7f90b7300450, pid=2
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61480960, k=0, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61485056, k=1, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61489152, k=2, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61493248, k=3, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61497344, k=4, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61501440, k=5, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61505536, k=6, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61509632, k=7, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61513728, k=8, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61517824, k=9, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61521920, k=10, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61526016, k=11, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61530112, k=12, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61534208, k=13, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61538304, k=14, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61542400, k=15, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61546496, k=16, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61550592, k=17, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61554688, k=18, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61558784, k=19, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61562880, k=20, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61566976, k=21, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61571072, k=22, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61575168, k=23, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61579264, k=24, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61583360, k=25, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61587456, k=26, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61591552, k=27, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61595648, k=28, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61599744, k=29, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61734912, k=30, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61739008, k=31, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61743104, k=32, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61747200, k=33, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61751296, k=34, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61755392, k=35, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61759488, k=36, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61763584, k=37, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61767680, k=38, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61771776, k=39, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61775872, k=40, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61779968, k=41, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61784064, k=42, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61788160, k=43, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61792256, k=44, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61796352, k=45, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61800448, k=46, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61804544, k=47, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61808640, k=48, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61812736, k=49, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61816832, k=50, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61820928, k=51, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61825024, k=52, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61829120, k=53, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61833216, k=54, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61837312, k=55, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61841408, k=56, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61845504, k=57, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61849600, k=58, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61853696, k=59, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61857792, k=60, LINE=3333
+btree_set_child_hash pid=2, node->page->disk_addr=32043008, height=1, child_addr=61861888, k=61, LINE=3261
+btree_node_unlock is called at 3324, addr=32043008, pid=2, height=1, data=0x7f9097264000
+btree_set_child_hash pid=2, node->page->disk_addr=31064064, height=2, child_addr=32043008, k=47, LINE=3333
+clockcache_alloc addr=320430080, entry=0x7f90c57c7a80, pid=3
+clockcache_try_hard_evict addr=320430080, entry=0x7f90c57c7a80, line=2124
+clockcache_batch_start_writeback: scan disk_addr=32043008, pid=4, status=2, entry=0x7f90b7300450, data=0x7f9097264000
+==== before io_write_async data=0x7f9097264000, addr=32043008 print sig starts ==== data_len=16, pid=4
+before io_write_async data=0x7f9097264000, addr=32043008 pid=4, hash=0A4C46CEADD749470DD7C66181A72359
+==== before io_write_async data=0x7f9097264000, addr=32043008 print sig ends ====, pid=4
+==== entry->sig, addr=32043008 print sig starts ==== data_len=16, pid=4
+entry->sig, addr=32043008 pid=4, hash=0A4C46CEADD749470DD7C66181A72359
+==== entry->sig, addr=32043008 print sig ends ====, pid=4

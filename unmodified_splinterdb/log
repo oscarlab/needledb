@@ -1,0 +1,3 @@
+test.sh: build_dir='build', BINDIR='build/bin'
+test.sh: Wed Nov  9 12:16:19 PST 2022 Start SplinterDB Test Suite Execution.
+

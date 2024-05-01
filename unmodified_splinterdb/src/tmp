@@ -1,0 +1,9 @@
+typedef struct filter_page_hdr {
+   uint8  sig[HASH_SIZE];
+   uint64 filter_id;
+   uint64 bucket_id;
+   uint8  num_bucket;
+   uint16 bucket_offsets[MAX_BUCKETS_PER_PAGE];
+} filter_page_hdr;
+
+/

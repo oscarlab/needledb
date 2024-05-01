@@ -1,0 +1,13 @@
+MAKEFLAGS= -- BUILD_MSAN=1 BUILD_MODE=debug
+BUILD_MODE=debug
+BUILD_MSAN=1
+CC=gcc-9
+CC = gcc-9
+DEPFLAGS = -MMD -MP
+CFLAGS = -D_GNU_SOURCE -ggdb3 -Wall -pthread -Wfatal-errors -Werror -Wvla -DXXH_STATIC_LINKING_ONLY -fPIC -g -DCOW_TRUNK -DSPLINTERDB_PLATFORM_DIR=platform_linux -march=native -DSPLINTER_DEBUG -fsanitize=memory
+INCLUDE = -I include -I src -I src/platform_linux -I tests
+TARGET_ARCH =
+LD = gcc-9
+LDFLAGS = -ggdb3 -pthread -fsanitize=memory
+LIBS = -lm -lpthread -laio -lxxhash -lssl -lcrypto
+AR = ar
