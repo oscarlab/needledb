@@ -116,7 +116,9 @@ run a different ycsb workloads by changing “-L workloads/load.spec” in the s
 
     cd authbekv/hello-enclave
     ./make.sh
-    ./test.sh
+    sudo ./test.sh
+
+The tests must run as root.
 
 run ycsb workload by changing “-L workloads/load.spec” to run different workloads.
 
