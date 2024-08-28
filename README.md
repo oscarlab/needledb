@@ -86,8 +86,16 @@ Note: You need to reboot the machine to make sgx module take effect
     ./app
 
 
-# Run Tweezer
-Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
+## Install SGX SSL Library
+
+    git clone git@github.com:intel/intel-sgx-ssl.git
+    cd openssl_source/
+    source /opt/intel/sgxsdk/environment/sgxsdk/environment
+    wget https://github.com/openssl/openssl/releases/download/openssl-3.0.13/openssl-3.0.13.tar.gz
+    cd ../Linux
+    make all
+    sudo make install
+
 
 # Build NeedleDB code and Run Tests
 
@@ -112,4 +120,5 @@ run a different ycsb workloads by changing “-L workloads/load.spec” in the s
 
 run ycsb workload by changing “-L workloads/load.spec” to run different workloads.
 
-
+# Run Tweezer
+Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
