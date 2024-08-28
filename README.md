@@ -8,11 +8,83 @@
 	- YCSB-C: port of YCSB-C to run inside SGX
 
 # Environment
+
+The code is tested primarily on:
+
 OS: Ubuntu 18.04
 CPU: SGX1 and SGX2
 Kernel: 4.19.99
 
-Follow sgx.txt to setup sgx environment
+## Prerequisite: Node.js version 10
+
+The SGX SDK requires Node.js version 10, which does not ship with Ubuntu 18.04.
+The following steps add a repository to your system to pull down a more recent version.
+
+    curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | sudo apt-key add -
+    sudo sh -c "echo deb https://deb.nodesource.com/node_10.x focal main  /etc/apt/sources.list.d/nodesource.list"
+    sudo apt-get update
+    sudo apt-get install nodejs    
+
+# SGX Setup
+
+## Install SGX SDK
+
+    sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python libssl-dev git cmake perl \
+                         libxxhash-dev libaio-dev libcurl4-openssl-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
+			 reprepro unzip
+
+    git clone https://github.com/intel/linux-sgx.git
+    cd linux-sgx
+    git checkout sgx_2.12
+    make preparation
+    sudo cp external/toolset/ubuntu18.04/* /usr/local/bin/
+
+(a) install sdk: builds the Intel(R) SGX SDK with default    configuration firstly and then generates the target SDK Installer
+
+    make sdk_install_pkg
+    cd linux/installer/bin
+    ./sgx_linux_x64_sdk_${version}.bin
+
+NOTE: set install path as /opt/intel
+
+    source /opt/intel/sgxsdk/environment
+    cd ../
+
+(b) install psw: to build the Intel(R) SGX PSW installer
+
+    make deb_psw_pkg
+    cd linux/installer/deb
+
+Cd into each directory to install packages, in this order:
+libsgx-headers, libsgx-enclave-common, libsgx-urts,
+libsgx-epid, libsgx-launch, libsgx-quote-ex, libsgx-uae-service, sgx-aesm-service
+
+and run 
+
+    sudo dpkg -i *.deb
+
+
+## Install Linux SGX Driver
+
+    git clone https://github.com/intel/linux-sgx-driver.git
+    cd linux-sgx-driver
+    make
+    sudo mkdir -p "/lib/modules/"`uname -r`"/kernel/drivers/intel/sgx"
+    sudo cp isgx.ko "/lib/modules/"`uname -r`"/kernel/drivers/intel/sgx"
+    sudo sh -c "cat /etc/modules | grep -Fxq isgx || echo isgx >> /etc/modules"
+    sudo /sbin/depmod
+    sudo /sbin/modprobe isgx
+
+Note: You need to reboot the machine to make sgx module take effect
+
+## SGX "Hello World"
+
+    cd linux-sgx
+    cd SampleCode/LocalAttestation
+    make
+    cd bin
+    ./app
+
 
 # Run Tweezer
 Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
@@ -21,12 +93,12 @@ Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to 
 
 ## Build Merklized SplinterDB
 
-    cd code/splinterdb
+    cd splinterdb
     ./make.sh
 
 ## Build YSCB-C to test Merklized SplinterDB
 
-    cd [code_dir]/ycsb-c
+    cd ycsb-c
     make
     ./test.sh
 
@@ -34,7 +106,7 @@ run a different ycsb workloads by changing “-L workloads/load.spec” in the s
 
 # Run AuthBeKV Tests
 
-    cd code/authbekv
+    cd authbekv/hello-enclave
     ./make.sh
     ./test.sh
 
