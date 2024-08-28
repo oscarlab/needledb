@@ -31,7 +31,7 @@ The following steps add a repository to your system to pull down a more recent v
 
     sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python libssl-dev git cmake perl \
                          libxxhash-dev libaio-dev libcurl4-openssl-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
-			 reprepro unzip
+			 reprepro unzip sysstat
 
     git clone https://github.com/intel/linux-sgx.git
     cd linux-sgx
@@ -64,9 +64,9 @@ and run
     sudo dpkg -i *.deb
 
 
-## Install Linux SGX Driver
+## Install Fortanix's Linux SGX Driver
 
-    git clone https://github.com/intel/linux-sgx-driver.git
+    git clone https://github.com/fortanix/linux-sgx-driver.git
     cd linux-sgx-driver
     make
     sudo mkdir -p "/lib/modules/"`uname -r`"/kernel/drivers/intel/sgx"
