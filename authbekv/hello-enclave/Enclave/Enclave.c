@@ -70,7 +70,7 @@ void sgx_print_hex(const char* buf, int len) { ocall_print_hex(buf, len); }
 
 void dump_print(void) { platform_default_log("dump_print is called ...\n"); }
 
-int ecall_laio_callback(uint64 handle_arr, int num_pages, 
+int ecall_laio_callback(uint64 handle_arr, unsigned long num_pages,
                         uint64 req_ptr, int page_size,
                         int is_read) {
    page_handle **handles = (page_handle **)handle_arr;
@@ -94,7 +94,7 @@ int ecall_laio_callback(uint64 handle_arr, int num_pages,
 
 int authbekv_fs_open(char *name, int len, int flags, unsigned int perms) {
   int fd;
-  sgx_status_t ret = ocall_open(&fd, name, len, flags, perms); 
+  sgx_status_t ret = ocall_open(&fd, name, len, flags, perms);
   return fd;
 }
 
@@ -117,7 +117,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long untrusted_buf;
    sgx_status_t ret;
 
-   unsigned long written_bytes; 
+   unsigned long written_bytes;
    platform_default_log("%s is called\n", __func__);
    ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
@@ -166,7 +166,7 @@ int authbekv_laio_cleanup(unsigned long count) {
 
 int authbekv_laio_cleanup_all() {
    sgx_status_t status = ocall_laio_cleanup_all();
-   platform_assert(status == SGX_SUCCESS); 
+   platform_assert(status == SGX_SUCCESS);
    return 0;
 }
 
@@ -245,7 +245,7 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
 ////////////////////////////////////////////////////
 splinterdb_config         splinterdb_cfg;
 data_config               data_cfg;
-splinterdb                *spl; 
+splinterdb                *spl;
 platform_heap_handle      hh;
 platform_heap_id          hid;
 clockcache                *untrusted_cache;
@@ -292,7 +292,7 @@ int ecall_splinterdb_teardown() {
 }
 
 int ecall_splinterdb_init(uint64 *tid) {
-  splinterdb_register_thread(spl); 
+  splinterdb_register_thread(spl);
   *tid = platform_get_tid();
   return SGX_SUCCESS;
 }
@@ -367,4 +367,3 @@ int ecall_splinterdb_delete(const char *key, int keylen, uint64 tid) {
   platform_assert(!splinterdb_delete(spl, key_slice));
   return SGX_SUCCESS;
 }
-

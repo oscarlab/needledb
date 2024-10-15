@@ -15,15 +15,6 @@
 #include <unistd.h>
 #include <errno.h>
 
-extern int authbekv_fs_open(char *name, int len, int flags, unsigned int perms);
-extern int authbekv_fs_close(int fd);
-extern int authbekv_fs_pread(void *buf, uint64 bytes, uint64 addr);
-extern int authbekv_fs_pwrite(void *buf, uint64 bytes, uint64 addr);
-
-extern int authbekv_fs_read_async(uint64 req_ptr, uint64 count, uint64 addr);
-extern int authbekv_fs_write_async(uint64 req_ptr, uint64 count, uint64 addr);
-extern int authbekv_laio_cleanup_all();
-extern int authbekv_laio_cleanup(uint64 count);
 
 #if 0
 extern unsigned long authbekv_laio_get_iovec(uint64 req_ptr, uint64 *count);
@@ -98,7 +89,7 @@ io_handle_init(laio_handle          *io,
 
 #if 0
    status = authbekv_fs_io_setup(&io->clock_cache_ptr,
-                                 &io->ioh_ptr, 
+                                 &io->ioh_ptr,
                                  &io->fd);
    platform_assert(status == 0);
    platform_assert(io->fd >= 0);
@@ -188,12 +179,12 @@ laio_get_async_req(io_handle *ioh, bool blocking)
          }
          io->req_hand[tid] = __sync_fetch_and_add(&io->req_hand_base, 32)
             % io->cfg->async_queue_size;
-         //platform_default_log("%s is called\n", __func__);
          laio_cleanup(ioh, 0);
       }
       req = laio_get_kth_req(io, io->req_hand[tid]++);
-      if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE))
-         return req;
+      if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE)) {
+	return req;
+      }
    }
    // should not get here
    platform_assert(0);
@@ -228,7 +219,7 @@ laio_read_async(io_handle      *ioh,
                 uint64          count,
                 uint64          addr)
 {
-   //platform_default_log("%s called at %d addr=%p\n", __func__, __LINE__, addr);
+   //platform_default_log("%s called at %d addr=%p, req=%p\n", __func__, __LINE__, addr, req);
    laio_handle *io;
    int status;
 
@@ -249,7 +240,7 @@ laio_write_async(io_handle      *ioh,
                  uint64          count,
                  uint64          addr)
 {
-   //platform_default_log("!!!!!! %s started at %d, addr=%p, count=%d\n", __func__, __LINE__, addr, count);
+   //platform_default_log("!!!!!! %s started at %d, addr=%p, req=%p, count=%d\n", __func__, __LINE__, addr, req, count);
    laio_handle *io;
    int status;
 
@@ -316,5 +307,3 @@ laio_cleanup_all(io_handle *ioh)
 
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 }
-
-
