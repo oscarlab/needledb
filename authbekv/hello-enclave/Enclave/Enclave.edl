@@ -6,7 +6,7 @@ enclave {
 
     trusted {
         /* define ECALLs here. */
-        public int ecall_laio_callback(unsigned long handle_arr, int num_pages, unsigned long req_ptr, int page_size, int is_read);
+        public int ecall_laio_callback(unsigned long handle_arr, unsigned long num_pages, unsigned long req_ptr, int page_size, int is_read);
 
         /* Run in-sgx test */
         public int ecall_splinter_test(int argc, [user_check] const char **argv, [user_check] void* timer_);

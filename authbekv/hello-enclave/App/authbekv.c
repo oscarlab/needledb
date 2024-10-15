@@ -202,7 +202,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
 
    cache *cc = (cache*) g_cc;
 
-   int copied_len = 0;   
+   int copied_len = 0;
    while (copied_len < bytes) {
       page_reference ref = {.addr = addr + copied_len};
       page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
@@ -224,7 +224,7 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
    platform_assert(addr  % page_size == 0);
 
    cache *cc = (cache *)g_cc;
-   int copied_len = 0;   
+   int copied_len = 0;
    while (copied_len < bytes) {
       page_handle *ph;
       page_handle tmp = { .disk_addr = addr + copied_len };
@@ -320,11 +320,12 @@ test_async_callback(cache_async_ctxt *ctxt)
 
 // Wait for in flight async lookups
 static void
-test_wait_inflight(async_param *param)
+test_wait_inflight(async_param *param,
+		   uint64       batch_end)
 {
    uint64 j;
 
-   for (j = 0; j < param->num_pages; j++) {
+   for (j = 0; j < batch_end; j++) {
       platform_status rc;
 
       do {
@@ -338,7 +339,7 @@ test_wait_inflight(async_param *param)
 // Abandon a batch of async lookups we issued
 static void
 test_abandon_read_batch(async_param *param,
-                        int          end,
+                        uint64       batch_end,
                         bool         was_async[])
 {
    page_handle **handle_arr = param->handle_arr;
@@ -346,9 +347,9 @@ test_abandon_read_batch(async_param *param,
    cache *cc = param->cc;
    uint64 j;
 
-   test_wait_inflight(param);
+   test_wait_inflight(param, batch_end);
    // Unget all pages we have in the batch
-   for (j = 0; j < end; j++) {
+   for (j = 0; j < batch_end; j++) {
       cache_async_ctxt *ctxt = &param->ctxt[j].ctxt;
 
       platform_assert(ctxt->page);
@@ -375,8 +376,8 @@ test_do_read_batch(async_param *param)
    // Prepare to do async gets on current batch
    for (j = 0; j < num_pages; j++) {
       authbekv_async_ctxt *ctxt = &param->ctxt[j];
-      cache_ctxt_init(cc, test_async_callback, NULL, &ctxt->ctxt);
       ctxt->sema = &param->batch_sema;
+      cache_ctxt_init(cc, test_async_callback, NULL, &ctxt->ctxt);
    }
    for (j = 0; j < num_pages; j++) {
       cache_async_result res;
@@ -398,7 +399,7 @@ test_do_read_batch(async_param *param)
           * violation and cause deadlock. So abandon this batch,
           * and ask caller to retry.
           */
-         //platform_default_log("%s j=%ld, %d\n", __func__, j, __LINE__);
+         //platform_default_log("%s j=%ld, res=%u, %d\n", __func__, j, res, __LINE__);
          test_abandon_read_batch(param, j, param->was_async_arr);
          return TRUE;
       case async_success:
@@ -415,7 +416,7 @@ test_do_read_batch(async_param *param)
       }
    }
    // Wait for the batch of async gets to complete
-   test_wait_inflight(param);
+   test_wait_inflight(param, param->num_pages);
    // Remember the handles we got for unget later, and call done()
    for (j = 0; j < num_pages; j++) {
       cache_async_ctxt *ctxt = &param->ctxt[j].ctxt;
@@ -536,10 +537,10 @@ int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned lon
 
    for (i = 0; i < param->num_pages; i++) {
       param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
-   } 
+   }
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);   
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));   
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 
    return 0;
 }
@@ -610,9 +611,9 @@ int ocall_fs_write_async(unsigned long req_ptr, unsigned long count, unsigned lo
    //platform_log("%s is called, addr=%lx\n", __func__, addr);
    for (i = 0; i < param->num_pages; i++) {
        param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
-   } 
+   }
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, sync_writer_thread, param, FALSE);   
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, sync_writer_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 
    return 0;
@@ -641,7 +642,8 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   authbekv_init_untrusted_cache(0, NULL);
 
   int ptr;
-  platform_default_log("authbekv_setup is called, tid=%lu\n", platform_get_tid());
+  platform_default_log("authbekv_setup is called\n");
+
   sgx_status_t status = ecall_splinterdb_setup(global_eid, &ptr, splinterdb_cfg_, spl_, preloaded, timer_dev_mem, g_cc);
   if (status != SGX_SUCCESS || ptr != SGX_SUCCESS) {
     platform_default_log("splinterdb_setup failed: status=%d, ptr=%d\n", status, ptr);
@@ -666,14 +668,14 @@ int authbekv_teardown() {
 }
 
 unsigned long authbekv_get_sgx_tid() {
-  unsigned long tid = platform_get_tid();  
+  unsigned long tid = platform_get_tid();
   void *scratch = g_ts->thread_scratch[tid];
   unsigned long *sgx_tid_ptr = (unsigned long*)scratch;
   return *sgx_tid_ptr;
 }
 
 void authbekv_set_sgx_tid(unsigned long sgx_tid) {
-  unsigned long tid = platform_get_tid();  
+  unsigned long tid = platform_get_tid();
   void *scratch = g_ts->thread_scratch[tid];
   unsigned long *sgx_tid_ptr = (unsigned long*)scratch;
   *sgx_tid_ptr = sgx_tid;
@@ -683,7 +685,7 @@ int authbekv_init() {
   int ptr;
   task_register_this_thread(g_ts, 4096);
   unsigned long sgx_tid;
-  
+
   sgx_status_t status = ecall_splinterdb_init(global_eid, &ptr, &sgx_tid);
   if (status != SGX_SUCCESS || ptr != 0) {
      platform_default_log("splinterdb_init failed: status=%d, ptr=%d\n", status, ptr);
@@ -766,4 +768,3 @@ int authbekv_delete(const char *key, int keylen) {
   }
   return 0;
 }
-
