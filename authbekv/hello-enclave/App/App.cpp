@@ -50,8 +50,8 @@ int main(int argc, char const *argv[]) {
 
    char ch;
    std::cout << "total time = " << end - start << " ns" << std::endl;
-   std::cout << "Success, hit a key to exit..." << std::endl;
-   std::cin >> ch;
+   //std::cout << "Success, hit a key to exit..." << std::endl;
+   //std::cin >> ch;
 
    return 0;
 }
