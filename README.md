@@ -15,6 +15,10 @@ OS: Ubuntu 18.04
 CPU: SGX1 and SGX2
 Kernel: 4.19.99
 
+Please install these packages:
+
+    sudo apt-get install libxxhash-dev libaio-dev sysstat
+
 ## Prerequisite: Node.js version 10
 
 The SGX SDK requires Node.js version 10, which does not ship with Ubuntu 18.04.
