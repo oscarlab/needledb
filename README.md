@@ -21,9 +21,9 @@ The SGX SDK requires Node.js version 10, which does not ship with Ubuntu 18.04.
 The following steps add a repository to your system to pull down a more recent version.
 
     curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | sudo apt-key add -
-    sudo sh -c "echo deb https://deb.nodesource.com/node_10.x focal main  /etc/apt/sources.list.d/nodesource.list"
+    sudo sh -c "echo deb https://deb.nodesource.com/node_10.x bionic main > /etc/apt/sources.list.d/nodesource.list"
     sudo apt-get update
-    sudo apt-get install nodejs    
+    sudo apt-get install nodejs
 
 # SGX Setup
 
@@ -43,12 +43,17 @@ The following steps add a repository to your system to pull down a more recent v
 
     make sdk_install_pkg
     cd linux/installer/bin
-    ./sgx_linux_x64_sdk_${version}.bin
+    sudo ./sgx_linux_x64_sdk_${version}.bin
 
-NOTE: set install path as /opt/intel
+NOTE: set install path as /opt/intel, not the current working directory
 
     source /opt/intel/sgxsdk/environment
-    cd ../
+    cd ../../../
+
+Also, this installation appears to conflict with a later package.
+Remove the following symbolic link:
+
+    sudo rm /usr/local/bin/PCKIDRetrievalTool
 
 (b) install psw: to build the Intel(R) SGX PSW installer
 
@@ -59,7 +64,7 @@ Cd into each directory to install packages, in this order:
 libsgx-headers, libsgx-enclave-common, libsgx-urts,
 libsgx-epid, libsgx-launch, libsgx-quote-ex, libsgx-uae-service, sgx-aesm-service
 
-and run 
+and run
 
     sudo dpkg -i *.deb
 
@@ -89,8 +94,8 @@ Note: You need to reboot the machine to make sgx module take effect
 ## Install SGX SSL Library
 
     git clone git@github.com:intel/intel-sgx-ssl.git
-    cd openssl_source/
-    source /opt/intel/sgxsdk/environment/sgxsdk/environment
+    cd intel-sgx-ssl/openssl_source
+    source /opt/intel/sgxsdk/environment
     wget https://github.com/openssl/openssl/releases/download/openssl-3.0.13/openssl-3.0.13.tar.gz
     cd ../Linux
     make all
