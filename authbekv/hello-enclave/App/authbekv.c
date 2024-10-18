@@ -247,6 +247,8 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
       cache_unlock(cc, ph);
       cache_unclaim(cc, ph);
       cache_unget(cc, ph);
+      /* XXX: Maybe pass through whether this is sync?; what type for that matter? */
+      cache_page_sync(cc, ph, TRUE, PAGE_TYPE_MISC);
       copied_len += page_size;
    }
    platform_default_log("%s is done\n", __func__);
@@ -580,9 +582,8 @@ void sync_writer_thread(void *arg1, void *arg2)
       cache_mark_dirty(cc, handle_arr[k]);
       cache_unlock(cc, handle_arr[k]);
       cache_unclaim(cc, handle_arr[k]);
-#if 0
-      cache_page_sync(cc, handle_arr[k], /*is_blocking=*/FALSE, PAGE_TYPE_LOG);
-#endif
+      /* DEP 10/18/24: Isn't this the sync writer thread? */
+      cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
       cache_unget(cc, handle_arr[k]);
       handle_arr[k] = NULL;
    }
