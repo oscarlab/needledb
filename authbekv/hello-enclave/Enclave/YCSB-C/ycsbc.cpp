@@ -283,8 +283,6 @@ int ycsb_test(const int argc, const char *argv[]) {
     }
     double run_duration = timer.End();
 
-    free(work_threads);
-    free(work_args);
 
     sgx_print("# Transaction throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
@@ -294,6 +292,10 @@ int ycsb_test(const int argc, const char *argv[]) {
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / run_duration / 1000 << endl;
   }
+
+  free(work_threads);
+  free(work_args);
+
   delete db;
   return 0;
 }
@@ -439,4 +441,3 @@ void UsageMessage(const char *command) {
 inline bool StrStartWith(const char *str, const char *pre) {
   return strncmp(str, pre, strlen(pre)) == 0;
 }
-
