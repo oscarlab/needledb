@@ -364,6 +364,9 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
                || strcmp(argv[argindex], "-P") == 0
                || strcmp(argv[argindex], "-L") == 0) {
       WorkloadProperties workload;
+      if (saw_load_workload) {
+	workload = load_workload;
+      }
       workload.preloaded = strcmp(argv[argindex], "-P") == 0;
       argindex++;
       if (argindex >= argc) {
