@@ -1,0 +1,30 @@
+#!/usr/bin/env groovy
+
+pipeline {
+  agent {
+    dockerfile { filename 'CI/Dockerfile-18.04'
+    label 'sgx'}
+  }
+
+  stages {
+    stage('Build') {
+      steps {
+        timeout(time: 10, unit: 'MINUTES') {
+          sh '''
+          echo "Hi!"
+          '''
+        }
+      }
+    }
+
+    stage('Testing') {
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+          sh '''
+          echo "Bye!"
+          '''
+        }
+      }
+    }
+  }
+}
