@@ -153,7 +153,7 @@ laio_write(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
-   platform_default_log("%s addr=%lu\n", __func__, addr);
+   //platform_default_log("%s addr=%lu\n", __func__, addr);
    ret = pwrite(io->fd, buf, bytes, addr);
    if (ret == bytes) {
       return STATUS_OK;
