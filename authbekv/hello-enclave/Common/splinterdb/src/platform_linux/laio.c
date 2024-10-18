@@ -86,6 +86,9 @@ io_handle_init(laio_handle         *io,
       fallocate(io->fd, 0, 0, 128 * 1024);
    } else {
       io->fd = open(cfg->filename, cfg->flags);
+      if (io->fd == -1) {
+	platform_error_log("Failed to open %s\n", cfg->filename);
+      }
    }
    platform_assert(io->fd != -1);
 
