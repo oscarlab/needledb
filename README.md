@@ -51,11 +51,6 @@ The following steps add a repository to your system to pull down a more recent v
     source /opt/intel/sgxsdk/environment
     cd ../../../
 
-Also, this installation appears to conflict with a later package.
-Remove the following symbolic link:
-
-    sudo rm /usr/local/bin/PCKIDRetrievalTool
-
 (b) install psw: to build the Intel(R) SGX PSW installer
 
     make deb_psw_pkg
