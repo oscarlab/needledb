@@ -51,14 +51,14 @@ RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.12.100.3.bin --prefix /o
 
 # (a) Install PSW
 RUN cd linux-sgx && make deb_psw_pkg
-RUN dpkg -i linux/installer/deb/libsgx-headers/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-enclave-common/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-urts/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-epid/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-launch/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-quote-ex/*.deb
-RUN dpkg -i linux/installer/deb/libsgx-uae-service/*.deb
-RUN dpkg -i linux/installer/deb/sgx-aesm-service/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-headers/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-enclave-common/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-epid/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-launch/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-quote-ex/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-uae-service/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/sgx-aesm-service/*.deb
 
 # Install SGX SSL Library
 RUN git clone git@github.com:intel/intel-sgx-ssl.git
