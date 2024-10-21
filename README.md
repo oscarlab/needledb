@@ -47,17 +47,9 @@ The following steps add a repository to your system to pull down a more recent v
 
     make sdk_install_pkg
     cd linux/installer/bin
-    sudo ./sgx_linux_x64_sdk_${version}.bin
-
-NOTE: set install path as /opt/intel, not the current working directory
-
+    sudo ./sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
     source /opt/intel/sgxsdk/environment
     cd ../../../
-
-Also, this installation appears to conflict with a later package.
-Remove the following symbolic link:
-
-    sudo rm /usr/local/bin/PCKIDRetrievalTool
 
 (b) install psw: to build the Intel(R) SGX PSW installer
 

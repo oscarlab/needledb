@@ -1,0 +1,43 @@
+#!/usr/bin/env groovy
+
+pipeline {
+  agent {
+    dockerfile { filename 'CI/Dockerfile-18.04'
+    label 'sgx'}
+  }
+
+  stages {
+    stage('Build') {
+      steps {
+        timeout(time: 10, unit: 'MINUTES') {
+	  dir("splinterdb") {
+            sh '''
+	    ./make.sh
+	    '''
+	  }
+	  dir("ycsb-c") {
+            sh '''
+	    make
+	    '''
+	  }
+	  dir("authbekv/hello-enclave") {
+	    sh '''#!/bin/bash
+	    source /opt/intel/sgxsdk/environment
+	    ./make.sh
+            '''
+	  }
+        }
+      }
+    }
+
+    stage('Testing') {
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+          sh '''
+          echo "Bye!"
+          '''
+        }
+      }
+    }
+  }
+}
