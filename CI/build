@@ -10,11 +10,21 @@ pipeline {
     stage('Build') {
       steps {
         timeout(time: 10, unit: 'MINUTES') {
-          sh '''
-	  cd splinterdb && ./make.sh
-	  cd ycsb-c && make
-	  cd authbekv/hello-enclave && source /opt/intel/sgxsdk/environment && ./make.sh
-          '''
+	  dir("splinterdb") {
+            sh '''
+	    ./make.sh
+	    '''
+	  }
+	  dir("ycsb-c") {
+            sh '''
+	    make
+	    '''
+	  }
+	  dir("authbekv/hello-enclave") {
+	    sh '''
+	    source /opt/intel/sgxsdk/environment && ./make.sh
+            '''
+	  }
         }
       }
     }
