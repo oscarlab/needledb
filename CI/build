@@ -21,7 +21,7 @@ pipeline {
 	    '''
 	  }
 	  dir("authbekv/hello-enclave") {
-	    bash '''
+	    sh '''
 	    #!/bin/bash
 	    source /opt/intel/sgxsdk/environment
 	    ./make.sh
