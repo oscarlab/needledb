@@ -9,7 +9,7 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
         -threads 1 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
-        -w recordcount 40000000 \
+        -w recordcount 80000000 \
         -W workloads/workloada.spec \
         -w operationcount 1000000 \
         -W workloads/workloadb.spec \
@@ -23,7 +23,7 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
         -W workloads/workloadf.spec \
         -w operationcount 1000000 \
         -p splinterdb.cache_size_mb 4096 \
-        -p splinterdb.disk_size_gb 160
+        -p splinterdb.disk_size_gb 250
 
 iostat /dev/nvme0n1 | grep Device
 
