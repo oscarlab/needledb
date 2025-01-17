@@ -1,0 +1,122 @@
+#!/usr/bin/python3
+
+import getopt
+import os
+from datetime import date, datetime
+import subprocess
+import sys
+
+# Experiment variables
+
+### SGX 1
+
+threads = [1, 2, 4]
+value_sizes = [64, 128, 256, 512, 1024]
+
+### SGX 2
+epc_sizes = [48, 1024] # gib
+
+# Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
+def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
+
+    # Keep it short for development; increase once script works
+    record_count    = "40000"
+    operation_count = "10000"
+
+    noww = datetime.now()
+
+
+    try :
+        path = "results/"+date+"/YCSB-"+db+"w"+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+            +str(operation_count)+"O-"+str(noww.hour)+"-"+str(noww.minute)+"-"+str(noww.second)+".log"
+
+        with open(path, 'w') as outfile :
+
+            test = subprocess.run(['echo', '--ycsb-test',
+                                   '-db', db,
+                                   '-threads', str(threads),
+                                   '-L', 'worklaods/load.spec',
+                                   '-w', 'fieldlength', str(value_size),
+                                   '-w', 'recordcount', record_count,
+                                   '-W', 'workloads/workloada.spec',
+                                   '-w', 'operationcount', operation_count,
+                                   '-W', 'workloads/workloadb.spec',
+                                   '-w', 'operationcount', operation_count,
+                                   '-W', 'workloads/workloadc.spec',
+                                   '-w', 'operationcount', operation_count,
+                                   '-W', 'workloads/workloadd.spec',
+                                   '-w', 'operationcount', operation_count,
+                                   '-W', 'workloads/workloade.spec',
+                                   '-w', 'operationcount', operation_count,
+                                   '-W', 'workloads/workloadf.spec',
+                                   '-w', 'operationcount', operation_count],
+                                  universal_newlines = True,
+                                  stdout = outfile,
+                                  stderr=subprocess.STDOUT,
+                                  )
+
+            test.check_returncode()
+
+    except Exception as e:
+        print("Unexpected error running test: " + str(e))
+
+
+def usage() :
+    print("tests.py [sgx1|sgx2]")
+
+def main() :
+
+    sgx_version = 1
+
+    try:
+        opts, args = getopt.getopt(sys.argv[1:], "ns", ["no-precious", "starter"])
+    except getopt.GetoptError as err:
+        # print help information and exit:
+        print(err)  # will print something like "option -a not recognized"
+        usage()
+        sys.exit(2)
+
+
+    for o, a in opts:
+        if o in ("-n", "--no-precious"):
+            do_precious_checks = False
+        elif o in ("-s", "--starter"):
+            testing_starter_code = True
+        else:
+            assert False, "unhandled option"
+
+    # Expects either sgx1 or sgx2, depending on machine
+    for arg in args :
+        if arg == "sgx1" :
+            sgx_version = 1
+        elif arg == "sgx2" :
+            sgx_version = 2
+        else :
+            print("Invalid option: " + arg)
+            sys.exit(2)
+
+    # Make results directory if it doesn't exist
+    if (not os.path.exists('results')):
+        os.mkdir('results', 0o755)
+
+    today = str(date.today())
+
+    if (not os.path.exists('results/'+today)) :
+        os.mkdir('results/'+today, 0o755)
+
+
+    if (sgx_version == 1) :
+
+        # Run YCSB with varying threads
+        for thread in threads:
+            run_ycsb(today, threads=thread)
+
+        # Run YCSB with varying value sizes
+        for value_size in value_sizes:
+            run_ycsb(today, value_size=value_size)
+
+        # Todo: figure out how to disable maplets
+        #       Add other variants
+
+if __name__ == "__main__":
+    main()
