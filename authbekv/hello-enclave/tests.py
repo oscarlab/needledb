@@ -32,7 +32,7 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
         with open(path, 'w') as outfile :
 
-            test = subprocess.run(['echo', '--ycsb-test',
+            test = subprocess.run(['./app', '--ycsb-test',
                                    '-db', db,
                                    '-threads', str(threads),
                                    '-L', 'worklaods/load.spec',
