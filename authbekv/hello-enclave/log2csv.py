@@ -73,6 +73,18 @@ def main() :
         load_csvwriter.writerow(["needledb", size, results[0]])
         a_csvwriter.writerow(["needledb", size, results[1]])
 
+    # And as a function of the number of threads
+    fields = ['db', 'threads', 'tput']
+    load_csvfile =  open(directory + "/load-threads.csv", 'w+')
+    load_csvwriter = csv.writer(load_csvfile, delimiter=' ')
+    c_csvfile =  open(directory + "/c-threads.csv", 'w+')
+    c_csvwriter = csv.writer(c_csvfile, delimiter=' ')
+    load_csvwriter.writerow(fields)
+    c_csvwriter.writerow(fields)
+    for thread in threads :
+        results = parse_needledb_log(directory + "/" + params2filename(threads=thread))
+        load_csvwriter.writerow(["needledb", thread, results[0]])
+        c_csvwriter.writerow(["needledb", thread, results[3]])
 
 
 
