@@ -5,6 +5,20 @@ import csv
 import re
 import sys
 
+default_threads=4
+default_value=1024
+default_records=40000
+default_ops=10000
+
+value_sizes = [64, 128, 256, 512, 1024]
+
+threads = [1, 2, 4]
+
+def params2filename(db="authbekv", threads=default_threads, value_size=default_value,
+                    records=default_records, ops=default_ops) :
+    return "YCSB-" + db + "-"+str(threads) \
+        + "threads-"+ str(value_size) + "V-" + str(records) \
+        + "R-" + str(ops) + "O.log"
 
 def parse_needledb_log(filename):
     phases = []
@@ -31,14 +45,11 @@ def write_single_run_csv(outfile, tputs):
         for phase in phase_names:
             csvwriter.writerow(["needledb", phase, tputs.pop(0)])
 
+
 def usage():
     print("Usage: ./log2csv.py <log directory>")
     sys.exit(1)
 
-default_threads=4
-default_value=1024
-records=40000
-ops=10000
 
 def main() :
     # We expect the directory with the logs to be passed in
@@ -46,10 +57,23 @@ def main() :
     directory = sys.argv[1]
 
     # Baseline results in yscb-needledb-sgx1.csv and ycsb-tweezer-sgx1.csv
-    results = parse_needledb_log(directory + "/YCSB-authbekv-"+str(default_threads)
-                                 + "threads-"+ str(default_value) + "V-" + str(records)
-                                 + "R-" + str(ops) + "O.log")
+    results = parse_needledb_log(directory + "/" + params2filename())
     write_single_run_csv(directory+"/ycsb-needledb-sgx1.csv", results)
+
+    # Gather results for tput as a function of value size
+    fields = ['db', 'valuesize', 'tput']
+    load_csvfile =  open(directory + "/load-value-size.csv", 'w+')
+    load_csvwriter = csv.writer(load_csvfile, delimiter=' ')
+    a_csvfile =  open(directory + "/a-value-size.csv", 'w+')
+    a_csvwriter = csv.writer(a_csvfile, delimiter=' ')
+    load_csvwriter.writerow(fields)
+    a_csvwriter.writerow(fields)
+    for size in value_sizes :
+        results = parse_needledb_log(directory + "/" + params2filename(value_size=size))
+        load_csvwriter.writerow(["needledb", size, results[0]])
+        a_csvwriter.writerow(["needledb", size, results[1]])
+
+
 
 
 if __name__ == "__main__":
