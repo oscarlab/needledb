@@ -10,7 +10,7 @@ import sys
 
 ### SGX 1
 
-threads = [1, 2, 4]
+threads = [1, 2] # 4 implicit in value size cross product
 value_sizes = [64, 128, 256, 512, 1024]
 
 ### SGX 2
@@ -23,12 +23,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     record_count    = "40000"
     operation_count = "10000"
 
-    noww = datetime.now()
-
-
     try :
-        path = "results/"+date+"/YCSB-"+db+"w"+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
-            +str(operation_count)+"O-"+str(noww.hour)+"-"+str(noww.minute)+"-"+str(noww.second)+".log"
+        path = "results/"+date+"/YCSB-"+db+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+            +str(operation_count)+"ops.log"
 
         with open(path, 'w') as outfile :
 
