@@ -22,40 +22,66 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     # Keep it short for development; increase once script works
     record_count    = "40000"
     operation_count = "10000"
+    env = {}
+    workload_prefix = ''
 
-    try :
-        path = "results/"+date+"/YCSB-"+db+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
-            +str(operation_count)+"ops.log"
+    success = False
+    retries = 3
 
-        with open(path, 'w') as outfile :
+    if db == 'authbekv' :
+        cmdline = ['./app', '--ycsb-test']
+    elif db == 'splinterdb' :
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib"}
+        workload_prefix = '../../ycsb-c/'
+    else :
+        print("Unknown database")
+        sys.exit(1)
 
-            test = subprocess.run(['./app', '--ycsb-test',
-                                   '-db', db,
-                                   '-threads', str(threads),
-                                   '-L', 'worklaods/load.spec',
-                                   '-w', 'fieldlength', str(value_size),
-                                   '-w', 'recordcount', record_count,
-                                   '-W', 'workloads/workloada.spec',
-                                   '-w', 'operationcount', operation_count,
-                                   '-W', 'workloads/workloadb.spec',
-                                   '-w', 'operationcount', operation_count,
-                                   '-W', 'workloads/workloadc.spec',
-                                   '-w', 'operationcount', operation_count,
-                                   '-W', 'workloads/workloadd.spec',
-                                   '-w', 'operationcount', operation_count,
-                                   '-W', 'workloads/workloade.spec',
-                                   '-w', 'operationcount', operation_count,
-                                   '-W', 'workloads/workloadf.spec',
-                                   '-w', 'operationcount', operation_count],
-                                  universal_newlines = True,
-                                  stdout = outfile,
-                                  stderr=subprocess.STDOUT,
-                                  )
+    cmdline = cmdline + ['-db', db,
+                         '-threads', str(threads),
+                         '-L', workload_prefix + 'workloads/load.spec',
+                         '-w', 'fieldlength', str(value_size),
+                         '-w', 'recordcount', record_count,
+                         '-W', workload_prefix + 'workloads/workloada.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadb.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadc.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadd.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloade.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadf.spec',
+                         '-w', 'operationcount', operation_count]
 
-            test.check_returncode()
+    while not success and retries :
 
-    except Exception as e:
-        print("Unexpected error running test: " + str(e))
+        try :
+            path = "results/"+date+"/YCSB-"+db+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+                   +str(operation_count)+"ops.log"
+
+            with open(path, 'w') as outfile :
+
+                test = subprocess.run(cmdline,
+                                      universal_newlines = True,
+                                      stdout = outfile,
+                                      stderr=subprocess.STDOUT,
+                                      env=env
+                )
+
+                test.check_returncode()
+
+        except Exception as e:
+            print("Unexpected error running test, retrying: " + str(e))
+            retries -= 1
+            continue
+
+        success = True
+
+    if not success :
+        print("TEST FAILED")
 
 
 def usage() :
@@ -103,6 +129,9 @@ def main() :
 
 
     if (sgx_version == 1) :
+
+        # Run YCSB with unmodified splinter
+        run_ycsb(today, db="splinterdb")
 
         # Run YCSB with varying threads
         for thread in threads:

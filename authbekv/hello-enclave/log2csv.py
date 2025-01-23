@@ -18,7 +18,7 @@ def params2filename(db="authbekv", threads=default_threads, value_size=default_v
                     records=default_records, ops=default_ops) :
     return "YCSB-" + db + "-"+str(threads) \
         + "threads-"+ str(value_size) + "V-" + str(records) \
-        + "R-" + str(ops) + "O.log"
+        + "R-" + str(ops) + "ops.log"
 
 def parse_needledb_log(filename):
     phases = []
@@ -32,18 +32,34 @@ def parse_needledb_log(filename):
                 if match2:
                     phases.append(match2.group(1))
 
-    assert(len(phases) == 7)
+    if (len(phases) != 7):
+        print ("Test failed: " + filename)
+        return None
+    return phases
+
+
+def parse_splinterdb_log(filename):
+    phases = []
+    with open(filename, 'r') as log:
+        for line in log:
+            match = re.search(r'splinterdb\s+.*\d+\s+(\d+\.?\d*)', line)
+            if match :
+                phases.append(match.group(1))
+
+    if (len(phases) != 7) :
+        print("Test failed: " + filename)
+        return None
     return phases
 
 phase_names = ['Load', 'A', 'B', 'C', 'D', 'E', 'F']
 
-def write_single_run_csv(outfile, tputs):
+def write_single_run_csv(outfile, db, tputs):
     fields = ['db', 'phase', 'tput']
     with open(outfile, 'w+') as csvfile:
         csvwriter = csv.writer(csvfile, delimiter=' ')
         csvwriter.writerow(fields)
         for phase in phase_names:
-            csvwriter.writerow(["needledb", phase, tputs.pop(0)])
+            csvwriter.writerow([db, phase, tputs.pop(0)])
 
 
 def usage():
@@ -58,7 +74,8 @@ def main() :
 
     # Baseline results in yscb-needledb-sgx1.csv and ycsb-tweezer-sgx1.csv
     results = parse_needledb_log(directory + "/" + params2filename())
-    write_single_run_csv(directory+"/ycsb-needledb-sgx1.csv", results)
+    if (results) :
+            write_single_run_csv(directory+"/ycsb-needledb-sgx1.csv", "needledb", results)
 
     # Gather results for tput as a function of value size
     fields = ['db', 'valuesize', 'tput']
@@ -70,8 +87,9 @@ def main() :
     a_csvwriter.writerow(fields)
     for size in value_sizes :
         results = parse_needledb_log(directory + "/" + params2filename(value_size=size))
-        load_csvwriter.writerow(["needledb", size, results[0]])
-        a_csvwriter.writerow(["needledb", size, results[1]])
+        if results :
+            load_csvwriter.writerow(["needledb", size, results[0]])
+            a_csvwriter.writerow(["needledb", size, results[1]])
 
     # And as a function of the number of threads
     fields = ['db', 'threads', 'tput']
@@ -83,9 +101,14 @@ def main() :
     c_csvwriter.writerow(fields)
     for thread in threads :
         results = parse_needledb_log(directory + "/" + params2filename(threads=thread))
-        load_csvwriter.writerow(["needledb", thread, results[0]])
-        c_csvwriter.writerow(["needledb", thread, results[3]])
+        if results:
+            load_csvwriter.writerow(["needledb", thread, results[0]])
+            c_csvwriter.writerow(["needledb", thread, results[3]])
 
+    # Parse the splinterdb log(s)
+    results = parse_splinterdb_log(directory+"/"+params2filename(db="splinterdb"))
+    if results:
+        write_single_run_csv(directory+"/ycsb-splinter.csv", "splinterdb", results)
 
 
 if __name__ == "__main__":
