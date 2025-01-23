@@ -27,6 +27,7 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
     success = False
     retries = 3
+    real_db = db
 
     if db == 'authbekv' :
         cmdline = ['./app', '--ycsb-test']
@@ -34,11 +35,16 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib"}
         workload_prefix = '../../ycsb-c/'
+    elif db == 'authbekv-notee' :
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib"}
+        workload_prefix = '../../ycsb-c/'
+        real_db = "splinterdb"
     else :
         print("Unknown database")
         sys.exit(1)
 
-    cmdline = cmdline + ['-db', db,
+    cmdline = cmdline + ['-db', real_db,
                          '-threads', str(threads),
                          '-L', workload_prefix + 'workloads/load.spec',
                          '-w', 'fieldlength', str(value_size),
@@ -132,6 +138,9 @@ def main() :
 
         # Run YCSB with unmodified splinter
         run_ycsb(today, db="splinterdb")
+
+        # Run YCSB with needle, outside of the TEE
+        run_ycsb(today, db="authbekv-notee")
 
         # Run YCSB with varying threads
         for thread in threads:

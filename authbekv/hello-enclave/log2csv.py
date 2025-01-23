@@ -110,6 +110,11 @@ def main() :
     if results:
         write_single_run_csv(directory+"/ycsb-splinter.csv", "splinterdb", results)
 
+    # Parse the authbek (notee) logs
+    results = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee"))
+    if results:
+        write_single_run_csv(directory+"/ycsb-needledb-notee.csv", "authbekv", results)
+
 
 if __name__ == "__main__":
     main()
