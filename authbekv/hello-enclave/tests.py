@@ -31,6 +31,16 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
     if db == 'authbekv' :
         cmdline = ['./app', '--ycsb-test']
+    elif db == 'tweezer' :
+        # Confirm that rocksdb.db has been deleted
+        if os.path.exists('rocksdb.db') :
+            os.system("rm -rf rocksdb.db")
+        if not os.path.exists('/app/untrusted_memory') :
+            os.system('fallocate -l 4G /app/untrusted_memory')
+        cmdline = ['../../tweezer/binary/tweezer-ycsb']
+        env = {"SCONE_HEAP" : "90M", "SCONE_VERSION": "1"}
+        workload_prefix = '../../ycsb-c/'
+        real_db = "rocksdb"
     elif db == 'splinterdb' :
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib"}
@@ -60,7 +70,8 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                          '-W', workload_prefix + 'workloads/workloade.spec',
                          '-w', 'operationcount', operation_count,
                          '-W', workload_prefix + 'workloads/workloadf.spec',
-                         '-w', 'operationcount', operation_count]
+                         '-w', 'operationcount', operation_count
+    ]
 
     while not success and retries :
 
@@ -142,16 +153,20 @@ def main() :
         # Run YCSB with needle, outside of the TEE
         run_ycsb(today, db="authbekv-notee")
 
-        # Run YCSB with varying threads
+        # Run YCSB with varying threads, both needle and tweezer
         for thread in threads:
             run_ycsb(today, threads=thread)
+            run_ycsb(today, db="tweezer", threads=thread)
 
         # Run YCSB with varying value sizes
         for value_size in value_sizes:
             run_ycsb(today, value_size=value_size)
+            run_ycsb(today, db="tweezer", value_size=value_size)
 
         # Todo: figure out how to disable maplets
         #       Add other variants
+
+        # Todo: Figure out how to get data hashed, both in needle and tweezer
 
 if __name__ == "__main__":
     main()

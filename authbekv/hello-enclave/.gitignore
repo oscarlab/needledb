@@ -1,3 +1,5 @@
 app
 *.so
 results
+rocksdb.db
+splinterdb.db
