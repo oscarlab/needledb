@@ -108,6 +108,8 @@ def main() :
 
     sgx_version = 1
 
+    run_all = True
+    run_tweezer = False
 
     try:
         opts, args = getopt.getopt(sys.argv[1:], "ts", ["tweezer", "starter"])
@@ -150,24 +152,30 @@ def main() :
     if (sgx_version == 1) :
 
         if run_all:
+            print ("Running unmodified splinter.")
             # Run YCSB with unmodified splinter
             run_ycsb(today, db="splinterdb")
 
             # Run YCSB with needle, outside of the TEE
+            print ("Running needledb, outside the TEE.")
             run_ycsb(today, db="authbekv-notee")
 
         # Run YCSB with varying threads, both needle and tweezer
         for thread in threads:
             if run_all:
+                print ("Running needledb with " + str(thread) + " threads.")
                 run_ycsb(today, threads=thread)
             if run_all or run_tweezer:
+                print ("Running tweezer with " + str(thread) + " threads.")
                 run_ycsb(today, db="tweezer", threads=thread)
 
         # Run YCSB with varying value sizes
         for value_size in value_sizes:
             if run_all:
+                print ("Running needledb with " + str(value_size) + " value size.")
                 run_ycsb(today, value_size=value_size)
             if run_all or run_tweezer:
+                print ("Running tweezer with " + str(value_size) + " value size.")
                 run_ycsb(today, db="tweezer", value_size=value_size)
 
         # Todo: figure out how to disable maplets
