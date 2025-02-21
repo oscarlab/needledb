@@ -108,8 +108,9 @@ def main() :
 
     sgx_version = 1
 
+
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "ns", ["no-precious", "starter"])
+        opts, args = getopt.getopt(sys.argv[1:], "ts", ["tweezer", "starter"])
     except getopt.GetoptError as err:
         # print help information and exit:
         print(err)  # will print something like "option -a not recognized"
@@ -118,8 +119,9 @@ def main() :
 
 
     for o, a in opts:
-        if o in ("-n", "--no-precious"):
-            do_precious_checks = False
+        if o in ("-t", "--tweezer"):
+            run_all = False
+            run_tweezer = True
         elif o in ("-s", "--starter"):
             testing_starter_code = True
         else:
@@ -147,21 +149,26 @@ def main() :
 
     if (sgx_version == 1) :
 
-        # Run YCSB with unmodified splinter
-        run_ycsb(today, db="splinterdb")
+        if run_all:
+            # Run YCSB with unmodified splinter
+            run_ycsb(today, db="splinterdb")
 
-        # Run YCSB with needle, outside of the TEE
-        run_ycsb(today, db="authbekv-notee")
+            # Run YCSB with needle, outside of the TEE
+            run_ycsb(today, db="authbekv-notee")
 
         # Run YCSB with varying threads, both needle and tweezer
         for thread in threads:
-            run_ycsb(today, threads=thread)
-            run_ycsb(today, db="tweezer", threads=thread)
+            if run_all:
+                run_ycsb(today, threads=thread)
+            if run_all or run_tweezer:
+                run_ycsb(today, db="tweezer", threads=thread)
 
         # Run YCSB with varying value sizes
         for value_size in value_sizes:
-            run_ycsb(today, value_size=value_size)
-            run_ycsb(today, db="tweezer", value_size=value_size)
+            if run_all:
+                run_ycsb(today, value_size=value_size)
+            if run_all or run_tweezer:
+                run_ycsb(today, db="tweezer", value_size=value_size)
 
         # Todo: figure out how to disable maplets
         #       Add other variants
