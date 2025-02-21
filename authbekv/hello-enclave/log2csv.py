@@ -22,7 +22,7 @@ def params2filename(db="authbekv", threads=default_threads, value_size=default_v
 
 def parse_needledb_log(filename):
     phases = []
-    data_hashed = 0
+    data_hashed = []
     with open(filename, 'r') as log:
         for line in log:
             match = re.search(r'Thoughput\s+=(\d+\.\d+)', line)
@@ -35,7 +35,9 @@ def parse_needledb_log(filename):
 
             match = re.search(r'hash_compute_count=(\d+)', line)
             if  match :
-                data_hashed = match.group(1)
+                bytes = int(match.group(1))
+                gib = round(bytes / 1073741824, 1)
+                data_hashed.append(str(gib))
 
     if (len(phases) != 7):
         print ("Test failed: " + filename + ", len is " + str(len(phases)))
@@ -58,17 +60,24 @@ def parse_splinterdb_log(filename):
 
 def parse_tweezer_log(filename):
     phases = []
+    data_hashed = []
     with open(filename, 'r') as log:
         for line in log:
-#            rocksdb ../../ycsb-c/workloads/workloadf.spec   4       33.6271
+            # rocksdb ../../ycsb-c/workloads/workloadf.spec   4       33.6271
             match = re.search(r'rocksdb\s+../../ycsb-c/workloads/.*\.spec\s+\d+\s+(\d+\.?\d*)', line)
             if match :
                 phases.append(match.group(1))
+            # total hashed bytes:274971504
+            match2 = re.search(r'total hashed bytes:(\d+)', line)
+            if match2 :
+                bytes = int(match2.group(1))
+                gib = round(bytes / 1073741824, 1)
+                data_hashed.append(str(gib))
 
     if (len(phases) != 7) :
         print ("Test failed: " + filename + ", len is " + str(len(phases)))
         return None, None
-    return (phases, 0)
+    return phases, data_hashed
 
 phase_names = ['Load', 'A', 'B', 'C', 'D', 'E', 'F']
 
@@ -92,13 +101,24 @@ def main() :
     directory = sys.argv[1]
 
     # Baseline results in yscb-needledb-sgx1.csv and ycsb-tweezer-sgx1.csv
-    results, data_hashed = parse_needledb_log(directory + "/" + params2filename())
+    results, needledb_data_hashed = parse_needledb_log(directory + "/" + params2filename())
     if (results) :
             write_single_run_csv(directory+"/ycsb-needledb-sgx1.csv", "needledb", results)
 
-    results, data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer"))
+    results, tweezer_data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer"))
     if (results) :
             write_single_run_csv(directory+"/ycsb-tweezer-sgx1.csv", "needledb", results)
+
+    # Write the comparison of hashed data CSV vile
+    if needledb_data_hashed or tweezer_data_hashed:
+        fields = ['db', 'Load', 'A', 'B', 'C', 'D', 'E', 'F']
+        hash_csvfile =  open(directory + "/ycsb-hashed-data.csv", 'w+')
+        hash_csvwriter = csv.writer(hash_csvfile, delimiter=' ')
+        hash_csvwriter.writerow(fields)
+        if needledb_data_hashed :
+            hash_csvwriter.writerow(["NeedleDB"] + needledb_data_hashed)
+        if tweezer_data_hashed :
+            hash_csvwriter.writerow(["Tweezer"] + tweezer_data_hashed)
 
     # Gather results for tput as a function of value size
     fields = ['db', 'valuesize', 'tput']
@@ -147,8 +167,6 @@ def main() :
     results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee"))
     if results:
         write_single_run_csv(directory+"/ycsb-needledb-notee.csv", "authbekv", results)
-
-
 
 if __name__ == "__main__":
     main()
