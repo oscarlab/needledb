@@ -22,6 +22,7 @@ def params2filename(db="authbekv", threads=default_threads, value_size=default_v
 
 def parse_needledb_log(filename):
     phases = []
+    data_hashed = 0
     with open(filename, 'r') as log:
         for line in log:
             match = re.search(r'Thoughput\s+=(\d+\.\d+)', line)
@@ -32,10 +33,14 @@ def parse_needledb_log(filename):
                 if match2:
                     phases.append(match2.group(1))
 
+            match = re.search(r'hash_compute_count=(\d+)', line)
+            if  match :
+                data_hashed = match.group(1)
+
     if (len(phases) != 7):
-        print ("Test failed: " + filename)
-        return None
-    return phases
+        print ("Test failed: " + filename + ", len is " + str(len(phases)))
+        return None, None
+    return phases, data_hashed
 
 
 def parse_splinterdb_log(filename):
@@ -48,8 +53,22 @@ def parse_splinterdb_log(filename):
 
     if (len(phases) != 7) :
         print("Test failed: " + filename)
-        return None
-    return phases
+        return None, None
+    return (phases, 0)
+
+def parse_tweezer_log(filename):
+    phases = []
+    with open(filename, 'r') as log:
+        for line in log:
+#            rocksdb ../../ycsb-c/workloads/workloadf.spec   4       33.6271
+            match = re.search(r'rocksdb\s+../../ycsb-c/workloads/.*\.spec\s+\d+\s+(\d+\.?\d*)', line)
+            if match :
+                phases.append(match.group(1))
+
+    if (len(phases) != 7) :
+        print ("Test failed: " + filename + ", len is " + str(len(phases)))
+        return None, None
+    return (phases, 0)
 
 phase_names = ['Load', 'A', 'B', 'C', 'D', 'E', 'F']
 
@@ -73,9 +92,13 @@ def main() :
     directory = sys.argv[1]
 
     # Baseline results in yscb-needledb-sgx1.csv and ycsb-tweezer-sgx1.csv
-    results = parse_needledb_log(directory + "/" + params2filename())
+    results, data_hashed = parse_needledb_log(directory + "/" + params2filename())
     if (results) :
             write_single_run_csv(directory+"/ycsb-needledb-sgx1.csv", "needledb", results)
+
+    results, data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer"))
+    if (results) :
+            write_single_run_csv(directory+"/ycsb-tweezer-sgx1.csv", "needledb", results)
 
     # Gather results for tput as a function of value size
     fields = ['db', 'valuesize', 'tput']
@@ -86,10 +109,15 @@ def main() :
     load_csvwriter.writerow(fields)
     a_csvwriter.writerow(fields)
     for size in value_sizes :
-        results = parse_needledb_log(directory + "/" + params2filename(value_size=size))
+        results, data_hashed = parse_needledb_log(directory + "/" + params2filename(value_size=size))
         if results :
             load_csvwriter.writerow(["needledb", size, results[0]])
             a_csvwriter.writerow(["needledb", size, results[1]])
+    for size in value_sizes :
+        results, data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer", value_size=size))
+        if results :
+            load_csvwriter.writerow(["tweezer", size, results[0]])
+            a_csvwriter.writerow(["tweezer", size, results[1]])
 
     # And as a function of the number of threads
     fields = ['db', 'threads', 'tput']
@@ -100,20 +128,26 @@ def main() :
     load_csvwriter.writerow(fields)
     c_csvwriter.writerow(fields)
     for thread in threads :
-        results = parse_needledb_log(directory + "/" + params2filename(threads=thread))
+        results, data_hashed = parse_needledb_log(directory + "/" + params2filename(threads=thread))
         if results:
             load_csvwriter.writerow(["needledb", thread, results[0]])
             c_csvwriter.writerow(["needledb", thread, results[3]])
+    for thread in threads :
+        results, data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer", threads=thread))
+        if results:
+            load_csvwriter.writerow(["tweezer", thread, results[0]])
+            c_csvwriter.writerow(["tweezer", thread, results[3]])
 
     # Parse the splinterdb log(s)
-    results = parse_splinterdb_log(directory+"/"+params2filename(db="splinterdb"))
+    results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="splinterdb"))
     if results:
         write_single_run_csv(directory+"/ycsb-splinter.csv", "splinterdb", results)
 
     # Parse the authbek (notee) logs
-    results = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee"))
+    results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee"))
     if results:
         write_single_run_csv(directory+"/ycsb-needledb-notee.csv", "authbekv", results)
+
 
 
 if __name__ == "__main__":
