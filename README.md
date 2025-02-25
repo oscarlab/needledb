@@ -100,6 +100,12 @@ Note: You need to reboot the machine to make sgx module take effect
 
 # Build NeedleDB code and Run Tests
 
+## Build RocksDB v6.11.4
+
+    cd rocksdb
+    make shared_lib
+    sudo make install_shared
+
 ## Build Merklized SplinterDB
 
     cd splinterdb
