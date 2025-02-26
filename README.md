@@ -104,7 +104,7 @@ Note: You need to reboot the machine to make sgx module take effect
 
     cd rocksdb
     make shared_lib
-    sudo make install_shared
+    sudo make install-shared
 
 ## Build Merklized SplinterDB
 
