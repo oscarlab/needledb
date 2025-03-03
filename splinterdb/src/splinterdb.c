@@ -97,6 +97,9 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->btree_rough_count_height = 1;
    }
 
+   if (!cfg->use_filter) {
+      cfg->use_filter = TRUE;
+   }
    if (!cfg->filter_index_size) {
       cfg->filter_index_size = 256;
    }
@@ -361,6 +364,7 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
                      cfg.fanout,
                      cfg.max_branches_per_node,
                      cfg.btree_rough_count_height,
+                     cfg.use_filter,
                      cfg.filter_remainder_size,
                      cfg.filter_index_size,
                      cfg.reclaim_threshold,

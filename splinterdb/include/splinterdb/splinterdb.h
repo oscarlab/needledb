@@ -60,6 +60,7 @@ typedef struct {
    uint64 btree_rough_count_height;
 
    // filter
+   bool   use_filter;
    uint64 filter_remainder_size;
    uint64 filter_index_size;
 
