@@ -9,7 +9,7 @@ pipeline {
   stages {
     stage('Build') {
       steps {
-        timeout(time: 10, unit: 'MINUTES') {
+        timeout(time: 20, unit: 'MINUTES') {
 	  dir("rocksdb") { 
             sh '''
             make shared_lib
