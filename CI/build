@@ -10,6 +10,11 @@ pipeline {
     stage('Build') {
       steps {
         timeout(time: 10, unit: 'MINUTES') {
+	  dir("rocksdb") { 
+            sh '''
+            make shared_lib
+            '''
+          }
 	  dir("splinterdb") {
             sh '''
 	    ./make.sh
