@@ -43,11 +43,15 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         real_db = "rocksdb"
     elif db == 'splinterdb' :
         cmdline = ['../../ycsb-c/ycsbc']
-        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib"}
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
+        workload_prefix = '../../ycsb-c/'
+    elif db == 'rocksdb' :
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'authbekv-notee' :
         cmdline = ['../../ycsb-c/ycsbc']
-        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib"}
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
         real_db = "splinterdb"
     else :
@@ -159,6 +163,10 @@ def main() :
             # Run YCSB with needle, outside of the TEE
             print ("Running needledb, outside the TEE.")
             run_ycsb(today, db="authbekv-notee")
+
+            # Run YCSB with unmodified RocksDB
+            print ("Running unmodified RocksDB.")
+            run_ycsb(today, db="rocksdb")
 
         # Run YCSB with varying threads, both needle and tweezer
         for thread in threads:
