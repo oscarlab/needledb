@@ -1,6 +1,6 @@
 #!/bin/bash
 
-export LD_LIBRARY_PATH=../splinterdb/build/lib:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=../splinterdb/build/lib:../rocksdb:$LD_LIBRARY_PATH
 
 rm -rf rocksdb.db
 rm -rf splinterdb.db
