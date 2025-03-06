@@ -1527,7 +1527,7 @@ trunk_add_pivot(trunk_handle *spl,
                 page_handle  *child,
                 uint16        pivot_no) // position of new pivot
 {
-   trunk_default_log_if_enabled(spl, "%s: pid=%lu, child->disk_addr=%lu, parent->disk_addr=%lu, pivot_no=%d\n", 
+   trunk_default_log_if_enabled(spl, "%s: pid=%lu, child->disk_addr=%lu, parent->disk_addr=%lu, pivot_no=%d\n",
                                 __func__, platform_get_tid(), child->disk_addr, parent->disk_addr, pivot_no);
    // equality is allowed, because we can be adding a pivot at the end
    platform_assert(pivot_no <= trunk_num_children(spl, parent));
@@ -4105,7 +4105,7 @@ trunk_build_filters(trunk_handle             *spl,
                                               spl->heap_id,
                                               &old_filter,
                                               &new_filter,
-                                              new_filter_id, 
+                                              new_filter_id,
                                               fp_arr,
                                               num_fingerprints,
                                               value);
@@ -5081,7 +5081,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          rc = trunk_flush_fullest(spl, node);
          flush_happened = TRUE;
       }
-      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
+      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
                             node_height, root_height, ref_array, idx, __LINE__);
 
       trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -5347,7 +5347,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             spl->stats[tid].compaction_time_wasted_ns[height] +=
                platform_timestamp_elapsed(compaction_start);
          }
-         trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
+         trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
                                node_height, root_height,
                                ref_array, idx, __LINE__);
          trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -5405,7 +5405,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          trunk_key_copy(spl, req->start_key, trunk_max_key(spl, node));
       }
 
-      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
+      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
                             node_height, root_height,
                             ref_array, idx, __LINE__);
       trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -6800,18 +6800,18 @@ trunk_compacted_subbundle_lookup(trunk_handle      *spl,
          }
          routing_filter *filter =
             trunk_subbundle_filter(spl, node, sb, filter_no);
+#ifdef SGX_TEST
+	 debug_assert(filter->ref.addr != 0);
+#else
          debug_assert(filter->addr != 0);
+#endif
          platform_status rc = routing_filter_lookup(
             spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
          platform_assert_status_ok(rc);
       } else {
          found_values = 1;
       }
-#ifdef SGX_TEST
-      debug_assert(filter->ref.addr != 0);
-#else
-      debug_assert(filter->addr != 0);
-#endif
+
       if (found_values) {
          uint16          branch_no = sb->start_branch;
          trunk_branch   *branch    = trunk_get_branch(spl, node, branch_no);
