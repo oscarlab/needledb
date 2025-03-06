@@ -46,6 +46,8 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'rocksdb' :
+        if os.path.exists('rocksdb.db') :
+            os.system("rm -rf rocksdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
