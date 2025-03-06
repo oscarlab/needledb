@@ -4,6 +4,7 @@
 import csv
 import re
 import sys
+import os
 
 default_threads=4
 default_value=1024
@@ -23,6 +24,8 @@ def params2filename(db="authbekv", threads=default_threads, value_size=default_v
 def parse_needledb_log(filename):
     phases = []
     data_hashed = []
+    if not os.path.exists(filename) :
+        return None, None
     with open(filename, 'r') as log:
         for line in log:
             match = re.search(r'Thoughput\s+=(\d+\.\d+)', line)
@@ -47,6 +50,9 @@ def parse_needledb_log(filename):
 
 def parse_splinterdb_log(filename):
     phases = []
+    if not os.path.exists(filename) :
+        return None, None
+
     with open(filename, 'r') as log:
         for line in log:
             match = re.search(r'splinterdb\s+.*\d+\s+(\d+\.?\d*)', line)
@@ -61,6 +67,9 @@ def parse_splinterdb_log(filename):
 def parse_tweezer_log(filename):
     phases = []
     data_hashed = []
+    if not os.path.exists(filename) :
+        return None, None
+
     with open(filename, 'r') as log:
         for line in log:
             # rocksdb ../../ycsb-c/workloads/workloadf.spec   4       33.6271
@@ -78,6 +87,24 @@ def parse_tweezer_log(filename):
         print ("Test failed: " + filename + ", len is " + str(len(phases)))
         return None, None
     return phases, data_hashed
+
+def parse_rocksdb_log(filename):
+    phases = []
+    if not os.path.exists(filename) :
+        return None, None
+
+    with open(filename, 'r') as log:
+        for line in log:
+            # rocksdb ../../ycsb-c/workloads/workloadf.spec   4       33.6271
+            match = re.search(r'rocksdb\s+../../ycsb-c/workloads/.*\.spec\s+\d+\s+(\d+\.?\d*)', line)
+            if match :
+                phases.append(match.group(1))
+
+    if (len(phases) != 7) :
+        print ("Test failed: " + filename + ", len is " + str(len(phases)))
+        return None, None
+    return phases, None
+
 
 phase_names = ['Load', 'A', 'B', 'C', 'D', 'E', 'F']
 
@@ -157,6 +184,11 @@ def main() :
         if results:
             load_csvwriter.writerow(["tweezer", thread, results[0]])
             c_csvwriter.writerow(["tweezer", thread, results[3]])
+
+    # Parse the rocksdb log(s)
+    results, data_hashed = parse_rocksdb_log(directory+"/"+params2filename(db="rocksdb"))
+    if results:
+        write_single_run_csv(directory+"/ycsb-rocksdb.csv", "rocksdb", results)
 
     # Parse the splinterdb log(s)
     results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="splinterdb"))
