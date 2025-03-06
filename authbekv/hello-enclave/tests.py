@@ -116,9 +116,10 @@ def main() :
 
     run_all = True
     run_tweezer = False
+    run_rocksdb = False
 
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "ts", ["tweezer", "starter"])
+        opts, args = getopt.getopt(sys.argv[1:], "tr", ["tweezer", "rocksdb"])
     except getopt.GetoptError as err:
         # print help information and exit:
         print(err)  # will print something like "option -a not recognized"
@@ -130,8 +131,9 @@ def main() :
         if o in ("-t", "--tweezer"):
             run_all = False
             run_tweezer = True
-        elif o in ("-s", "--starter"):
-            testing_starter_code = True
+        elif o in ("-r", "--rocksdb"):
+            run_rocksdb = True
+            run_all = False
         else:
             assert False, "unhandled option"
 
@@ -166,6 +168,7 @@ def main() :
             print ("Running needledb, outside the TEE.")
             run_ycsb(today, db="authbekv-notee")
 
+        if run_all or run_rocksdb :
             # Run YCSB with unmodified RocksDB
             print ("Running unmodified RocksDB.")
             run_ycsb(today, db="rocksdb")
