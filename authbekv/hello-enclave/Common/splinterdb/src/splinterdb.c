@@ -331,6 +331,8 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
    memcpy(&cfg, kvs_cfg, sizeof(cfg));
    splinterdb_config_set_defaults(&cfg);
 
+   cfg.use_filter = kvs_cfg->use_filter;
+
    platform_assert(
       0 == splinterdb_shim_data_config(kvs_cfg->data_cfg, &kvs->shim_data_cfg),
       "error shimming data_config.  This is probably an invalid data_config");
