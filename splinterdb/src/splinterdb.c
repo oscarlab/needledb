@@ -97,9 +97,6 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->btree_rough_count_height = 1;
    }
 
-   if (!cfg->use_filter) {
-      cfg->use_filter = TRUE;
-   }
    if (!cfg->filter_index_size) {
       cfg->filter_index_size = 256;
    }

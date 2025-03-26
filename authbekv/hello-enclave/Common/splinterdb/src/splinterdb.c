@@ -97,9 +97,6 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->btree_rough_count_height = 1;
    }
 
-   if (!cfg->use_filter) {
-      cfg->use_filter = TRUE;
-   }
    if (!cfg->filter_index_size) {
       cfg->filter_index_size = 256;
    }
@@ -330,8 +327,6 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
    splinterdb_config cfg = {0};
    memcpy(&cfg, kvs_cfg, sizeof(cfg));
    splinterdb_config_set_defaults(&cfg);
-
-   cfg.use_filter = kvs_cfg->use_filter;
 
    platform_assert(
       0 == splinterdb_shim_data_config(kvs_cfg->data_cfg, &kvs->shim_data_cfg),
