@@ -6744,8 +6744,11 @@ trunk_filter_lookup(trunk_handle      *spl,
       }
    } else {
       uint64 rep_found_values = 0;
-      for (uint64 i = 0; i < trunk_end_branch(spl, node) - start_branch; i++) {
-         rep_found_values |= (1UL << i);
+      uint16 cur_branch = start_branch, count = 0;
+      while (cur_branch != trunk_end_branch(spl, node)) {
+         rep_found_values |= (1UL << count);
+         cur_branch = trunk_add_branch_number(spl, start_branch, count + 1);
+         count++;
       }
       found_values = rep_found_values;
    }
