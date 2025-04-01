@@ -60,8 +60,12 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         print("Unknown database")
         sys.exit(1)
 
-    cmdline = cmdline + ['-db', real_db,
-                         '-threads', str(threads),
+    cmdline = cmdline + ['-db', real_db]
+
+    if not maplets :
+        cmdline  = cmdline + ['-no-filter']
+
+    cmdline = cmdline + ['-threads', str(threads),
                          '-L', workload_prefix + 'workloads/load.spec',
                          '-w', 'fieldlength', str(value_size),
                          '-w', 'recordcount', record_count,
@@ -82,7 +86,11 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     while not success and retries :
 
         try :
-            path = "results/"+date+"/YCSB-"+db+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+            if maplets :
+                nomaplets = ''
+            else :
+                nomaplets = '-nomaplets'
+            path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
                    +str(operation_count)+"ops.log"
 
             with open(path, 'w') as outfile :
@@ -191,8 +199,11 @@ def main() :
                 print ("Running tweezer with " + str(value_size) + " value size.")
                 run_ycsb(today, db="tweezer", value_size=value_size)
 
-        # Todo: figure out how to disable maplets
-        #       Add other variants
+        # Collect data without maplets
+        if run_all:
+            run_ycsb(today, db="splinterdb", maplets=False)
+            run_ycsb(today, db="authbekv-notee", maplets=False)
+            run_ycsb(today, maplets=False)
 
         # Todo: Figure out how to get data hashed, both in needle and tweezer
 
