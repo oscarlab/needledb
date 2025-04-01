@@ -361,6 +361,7 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
                      cfg.fanout,
                      cfg.max_branches_per_node,
                      cfg.btree_rough_count_height,
+                     cfg.use_filter,
                      cfg.filter_remainder_size,
                      cfg.filter_index_size,
                      cfg.reclaim_threshold,

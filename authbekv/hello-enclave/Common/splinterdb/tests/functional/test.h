@@ -245,6 +245,7 @@ test_config_init(trunk_config           *splinter_cfg,  // OUT
                      master_cfg->fanout,
                      master_cfg->max_branches_per_node,
                      master_cfg->btree_rough_count_height,
+                     master_cfg->use_filter,
                      master_cfg->filter_remainder_size,
                      master_cfg->filter_index_size,
                      master_cfg->reclaim_threshold,
