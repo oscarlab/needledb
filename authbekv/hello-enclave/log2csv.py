@@ -16,8 +16,11 @@ value_sizes = [64, 128, 256, 512, 1024]
 threads = [1, 2, 4]
 
 def params2filename(db="authbekv", threads=default_threads, value_size=default_value,
-                    records=default_records, ops=default_ops) :
-    return "YCSB-" + db + "-"+str(threads) \
+                    records=default_records, ops=default_ops, maplets=True) :
+    filter_string = ''
+    if not maplets:
+        filter_string = '-nomaplets'
+    return "YCSB-" + db + filter_string+ "-"+str(threads) \
         + "threads-"+ str(value_size) + "V-" + str(records) \
         + "R-" + str(ops) + "ops.log"
 
@@ -199,6 +202,20 @@ def main() :
     results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee"))
     if results:
         write_single_run_csv(directory+"/ycsb-needledb-notee.csv", "authbekv", results)
+
+    # Parse the no-maplet logs
+    results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="splinterdb", maplets=False))
+    if results:
+        write_single_run_csv(directory+"/ycsb-splinter-nomaplets.csv", "splinterdb", results)
+
+    results, data_hashed = parse_splinterdb_log(directory+"/"+params2filename(db="authbekv-notee", maplets=False))
+    if results:
+        write_single_run_csv(directory+"/ycsb-needledb-notee-nomaplets.csv", "authbekv", results)
+
+    results, data_hashed = parse_needledb_log(directory+"/"+params2filename(maplets=False))
+    if results:
+        write_single_run_csv(directory+"/ycsb-needledb-sgx1-nomaplets.csv", "needledb", results)
+
 
 if __name__ == "__main__":
     main()
