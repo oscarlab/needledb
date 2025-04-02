@@ -29,6 +29,11 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     retries = 3
     real_db = db
 
+    # Set a reasonable timeout for hung jobs.
+    # Say 2 minutes for startup/teardown
+    # If we can easily do 1k ops/s in range workload, then ops / 1k * 7?
+    my_timeout = 120 + ((int(operation_count) * 7) / 1000)
+
     if db == 'authbekv' :
         cmdline = ['./app', '--ycsb-test']
     elif db == 'tweezer' :
@@ -99,10 +104,16 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                                       universal_newlines = True,
                                       stdout = outfile,
                                       stderr=subprocess.STDOUT,
-                                      env=env
+                                      env=env,
+                                      timeout = my_timeout,
                 )
 
                 test.check_returncode()
+
+        except subprocess.TimeoutExpired as e:
+            print("Job appears to have hung.  retrying")
+            retries -= 1
+            continue
 
         except Exception as e:
             print("Unexpected error running test, retrying: " + str(e))
