@@ -3,6 +3,7 @@
 import getopt
 import os
 from datetime import date, datetime
+import shutil
 import subprocess
 import sys
 
@@ -26,7 +27,7 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     workload_prefix = ''
 
     success = False
-    retries = 3
+    max_retries = retries = 3
     real_db = db
 
     # Set a reasonable timeout for hung jobs.
@@ -90,16 +91,15 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
     while not success and retries :
 
-        try :
-            if maplets :
-                nomaplets = ''
-            else :
-                nomaplets = '-nomaplets'
-            path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
-                   +str(operation_count)+"ops.log"
+        if maplets :
+            nomaplets = ''
+        else :
+            nomaplets = '-nomaplets'
+        path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+               +str(operation_count)+"ops.log"
 
-            with open(path, 'w') as outfile :
-
+        with open(path, 'w') as outfile :
+            try :
                 test = subprocess.run(cmdline,
                                       universal_newlines = True,
                                       stdout = outfile,
@@ -110,15 +110,19 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
                 test.check_returncode()
 
-        except subprocess.TimeoutExpired as e:
-            print("Job appears to have hung.  retrying")
-            retries -= 1
-            continue
+            except subprocess.TimeoutExpired as e:
+                save_path = path+".error."+str(max_retries-retries)
+                print("Job appears to have hung.  Saving log as " + save_path +".  Retrying...")
+                shutil.copyfile(path, save_path)
+                retries -= 1
+                continue
 
-        except Exception as e:
-            print("Unexpected error running test, retrying: " + str(e))
-            retries -= 1
-            continue
+            except Exception as e:
+                save_path = path+".error."+str(max_retries-retries)
+                print("Unexpected error running test, retrying: " + str(e) + ".  Saving log as " + save_path)
+                shutil.copyfile(path, save_path)
+                retries -= 1
+                continue
 
         success = True
 
