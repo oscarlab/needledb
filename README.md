@@ -131,3 +131,8 @@ run ycsb workload by changing “-L workloads/load.spec” to run different work
 
 # Run Tweezer
 Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
+
+# Misc Debugging Tips
+
+If you need to use a debugger in sgx, you need to set the optimization level to 0 in SGX_COMMON_CLFAGS
+in authbekv/hello-enclave/Makefile.
