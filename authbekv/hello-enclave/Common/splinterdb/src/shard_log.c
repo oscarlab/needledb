@@ -261,25 +261,34 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    shard_log_thread_data *thread_data =
       shard_log_get_thread_data(log, platform_get_tid());
 
+   cache_assert_me_refs(cc, 1);
    page_handle *page;
    if (thread_data->addr == SHARD_UNMAPPED) {
+     cache_assert_me_refs(cc, 1);
       if (get_new_page_for_thread(log, thread_data, &page)) {
          return -1;
       }
+      cache_assert_me_refs(cc, 2);
    } else {
+     cache_assert_me_refs(cc, 1);
      page_reference ref = { .addr = thread_data->addr };
      page        = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
-     //bool pass_auth = shard_log_page_authenticate(log->cfg, page);
-     //platform_assert(pass_auth);
-     uint64 wait = 1;
-     while (!cache_claim(cc, page)) {
-       platform_sleep(wait);
-       wait = wait > 1024 ? wait : 2 * wait;
-     }
-     cache_lock(cc, page);
+     cache_assert_me_refs(cc, 2);
+      //bool pass_auth = shard_log_page_authenticate(log->cfg, page);
+      //platform_assert(pass_auth);
+      uint64 wait = 1;
+      while (!cache_claim(cc, page)) {
+         platform_sleep(wait);
+         wait = wait > 1024 ? wait : 2 * wait;
+      }
+      cache_assert_me_refs(cc, 2);
+      cache_lock(cc, page);
+      cache_assert_me_refs(cc, 2);
       page = thread_data->page;
       platform_assert(page != NULL);
    }
+
+   cache_assert_me_refs(cc, 2);
 
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    log_entry     *cursor = (log_entry *)(page->data + thread_data->offset);
@@ -287,6 +296,8 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    uint64 free_space = shard_log_page_size(log->cfg) - thread_data->offset;
    debug_assert(new_entry_size
                 <= shard_log_page_size(log->cfg) - sizeof(shard_log_hdr));
+
+   cache_assert_me_refs(cc, 2);
 
    if (free_space < new_entry_size) {
       memset(cursor, 0, free_space);
@@ -305,6 +316,8 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
       cursor = (log_entry *)(page->data + thread_data->offset);
       hdr    = (shard_log_hdr *)page->data;
    }
+
+   cache_assert_me_refs(cc, 2);
 
    cursor->generation = generation;
    cursor->keylen     = slice_length(key);
@@ -326,6 +339,8 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
    cache_unget(cc, page);
+
+   cache_assert_me_refs(cc, 1);
 
    return 0;
 }

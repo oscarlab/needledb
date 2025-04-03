@@ -3188,6 +3188,8 @@ trunk_memtable_insert(trunk_handle *spl, char *key, message msg)
       goto out;
    }
 
+   cache_assert_me_refs(spl->cc, 1);
+
    // this call is safe because we hold the insert lock
    memtable *mt = trunk_get_memtable(spl, generation);
    uint64    leaf_generation; // used for ordering the log
@@ -3197,13 +3199,19 @@ trunk_memtable_insert(trunk_handle *spl, char *key, message msg)
       goto unlock_insert_lock;
    }
 
+   cache_assert_me_refs(spl->cc, 1);
+
    if (spl->cfg.use_log) {
       slice key_slice = slice_create(trunk_key_size(spl), key);
+      cache_assert_me_refs(spl->cc, 1);
       int   crappy_rc = log_write(spl->log, key_slice, msg, leaf_generation);
+      cache_assert_me_refs(spl->cc, 1);
       if (crappy_rc != 0) {
          goto unlock_insert_lock;
       }
    }
+
+   cache_assert_me_refs(spl->cc, 1);
 
 unlock_insert_lock:
    memtable_unget_insert_lock(spl->mt_ctxt, lock_page);
@@ -3755,7 +3763,9 @@ static void
 trunk_memtable_flush_internal_virtual(void *arg, void *scratch)
 {
    trunk_memtable_args *mt_args = arg;
+   cache_assert_me_no_refs(mt_args->spl->cc);
    trunk_memtable_flush_internal(mt_args->spl, mt_args->generation);
+   cache_assert_me_no_refs(mt_args->spl->cc);
 }
 
 /*
@@ -4189,6 +4199,8 @@ trunk_bundle_build_filters(void *arg, void *scratch)
    trunk_compact_bundle_req *compact_req = (trunk_compact_bundle_req *)arg;
    trunk_handle             *spl         = compact_req->spl;
 
+   cache_assert_me_no_refs(spl->cc);
+
    trunk_update_lock(spl);
 
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
@@ -4250,6 +4262,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(
             spl, "%s: pid=%lu, abort after reenqueue the task\n", __func__, platform_get_tid());
+	 cache_assert_me_no_refs(spl->cc);
          return;
       }
 
@@ -4378,6 +4391,7 @@ out:
    // FIXME: is this a good place to switch the root
    spl->root_ref = new_root_ref;
    trunk_update_unlock(spl);
+   cache_assert_me_no_refs(spl->cc);
    return;
 }
 
@@ -5049,6 +5063,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    trunk_handle                    *spl     = req->spl;
    __attribute__((unused)) threadid tid;
 
+   cache_assert_me_no_refs(spl->cc);
+
    /*
     * 1. Acquire trunk update lock
     */
@@ -5150,6 +5166,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          }
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(spl, "%s pid=%lu: aborted due to split leaf at %d\n", __func__, platform_get_tid(), __LINE__);
+	 cache_assert_me_no_refs(spl->cc);
          return;
       }
    }
@@ -5180,6 +5197,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
       }
       spl->root_ref = new_root_ref;
       trunk_update_unlock(spl);
+      cache_assert_me_no_refs(spl->cc);
       return;
    }
 
@@ -5480,6 +5498,7 @@ out:
 
    trunk_log_stream_if_enabled(spl, &stream, "\n");
    trunk_close_log_stream_if_enabled(spl, &stream);
+   cache_assert_me_no_refs(spl->cc);
 }
 
 bool
@@ -5504,7 +5523,9 @@ trunk_flush_node(trunk_handle *spl, page_reference *ref, void *arg)
    trunk_node_unclaim(spl, node);
    trunk_node_unget(spl, &node);
 
+   cache_assert_me_no_refs(spl->cc);
    task_perform_all(spl->ts);
+   cache_assert_me_no_refs(spl->cc);
 
    node = trunk_node_get(spl, ref);
    trunk_node_claim(spl, &node);
@@ -5526,8 +5547,9 @@ trunk_flush_node(trunk_handle *spl, page_reference *ref, void *arg)
    trunk_node_unclaim(spl, node);
    trunk_node_unget(spl, &node);
 
+   cache_assert_me_no_refs(spl->cc);
    task_perform_all(spl->ts);
-
+   cache_assert_me_no_refs(spl->cc);
    return TRUE;
 }
 
@@ -5541,7 +5563,9 @@ trunk_force_flush(trunk_handle *spl)
    platform_assert_status_ok(rc);
    task_perform_all(spl->ts);
    memtable_unget_insert_lock(spl->mt_ctxt, lock_page);
+   cache_assert_me_no_refs(spl->cc);
    task_perform_all(spl->ts);
+   cache_assert_me_no_refs(spl->cc);
    trunk_for_each_node(spl, trunk_flush_node, NULL);
 }
 
@@ -6683,12 +6707,16 @@ trunk_insert(trunk_handle *spl, char *key, message data)
       data = DELETE_MESSAGE;
    }
 
+   cache_assert_me_no_refs(spl->cc);
    platform_status rc = trunk_memtable_insert(spl, key, data);
+   cache_assert_me_no_refs(spl->cc);
    if (!SUCCESS(rc)) {
       goto out;
    }
    if (!task_system_use_bg_threads(spl->ts)) {
-      task_perform_one(spl->ts);
+     cache_assert_me_no_refs(spl->cc);
+           task_perform_one(spl->ts);
+	   cache_assert_me_no_refs(spl->cc);
    }
 
    if (spl->cfg.use_stats) {
@@ -7826,7 +7854,9 @@ trunk_prepare_for_shutdown(trunk_handle *spl)
    }
 
    // finish any outstanding tasks and destroy task system for this table.
+     cache_assert_me_no_refs(spl->cc);
    task_perform_all(spl->ts);
+   cache_assert_me_no_refs(spl->cc);
 
    // destroy memtable context (and its memtables)
    memtable_context_destroy(spl->heap_id, spl->mt_ctxt);
@@ -7953,7 +7983,9 @@ trunk_dismount(trunk_handle *spl)
 void
 trunk_perform_tasks(trunk_handle *spl)
 {
+  cache_assert_me_no_refs(spl->cc);
    task_perform_all(spl->ts);
+   cache_assert_me_no_refs(spl->cc);
    cache_cleanup(spl->cc);
 }
 
