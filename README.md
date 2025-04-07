@@ -85,6 +85,14 @@ if it complains about public key not available, do
 
 Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
 
+To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Here is how to use:
+
+    source /opt/intel/sgxsdk/environment  
+    # Or you can put the above line in .bashrc or similar config files 
+    # so that you do not have to rerun this every time you create a new process
+    sudo sgx-gdb ./app
+    
+
 ## Install Fortanix's Linux SGX Driver
 
     git clone https://github.com/fortanix/linux-sgx-driver.git
