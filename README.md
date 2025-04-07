@@ -64,7 +64,8 @@ and run
 
     sudo dpkg -i *.deb
 
-(b) install debugging symbols
+(c) install debugging symbols
+
 First, you likely have to add an additional repository list file to find the packages
 
     sudo vim /etc/apt/sources.list.d/intel-sgx.list
