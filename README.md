@@ -74,7 +74,7 @@ First, you likely have to add an additional repository list file to find the pac
 
 Then, try
 
-    sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym
+    sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym=CORRECT_VERSION
     # example
     sudo apt-get install libsgx-urts-dbgsym=2.12.100.3-bionic1
 
@@ -83,7 +83,7 @@ if it complains about public key not available, do
     sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
     sudo apt-get update
 
-Besure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
+Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
 
 ## Install Fortanix's Linux SGX Driver
 
