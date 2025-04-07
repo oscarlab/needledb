@@ -70,7 +70,7 @@ First, you likely have to add an additional repository list file to find the pac
 
     sudo vim /etc/apt/sources.list.d/intel-sgx.list
     # paste the following line into the file:
-    deb [arch=amd64] https://download.01.org/intel-sgx/sgx_repo/ubuntu bionic main****
+    deb [arch=amd64] https://download.01.org/intel-sgx/sgx_repo/ubuntu bionic main
 
 Then, try
 
