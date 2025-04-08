@@ -37,7 +37,7 @@ typedef struct ONDISK routing_bucket_hdr {
    char   encoding[];
 } routing_bucket_hdr;
 
-#define MAX_BUCKETS_PER_PAGE (10)
+#define MAX_BUCKETS_PER_PAGE (11)
 
 typedef struct filter_page_hdr {
    char   sig[HASH_SIZE];
