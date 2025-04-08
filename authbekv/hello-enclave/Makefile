@@ -58,7 +58,7 @@ GIT_VERSION_CFLAGS += -DGIT_VERSION=\"$(GIT_VERSION)\"
 App_C_Files := $(wildcard Common/splinterdb/src/*.c) $(wildcard Common/splinterdb/src/platform_linux/*.c) \
 			App/config.c App/util.c App/authbekv.c App/test_data.c App/timer_dev.c
 
-App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE \
+App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE -fsanitize=address\
                          -march=native \
                         -DSPLINTER_DEBUG  -Werror -g \
 			-DSPLINTERDB_PLATFORM_DIR=platform_linux $(GIT_VERSION_CFLAGS)
@@ -78,7 +78,7 @@ endif
 
 
 App_Cpp_Flags := $(App_C_Flags) -std=c++11
-App_Link_Flags := $(SGX_COMMON_CFLAGS) -L$(SGX_LIBRARY_PATH) -L/opt/intel/sgxssl/lib64 -lsgx_usgxssl \
+App_Link_Flags := $(SGX_COMMON_CFLAGS) -L$(SGX_LIBRARY_PATH) -L/opt/intel/sgxssl/lib64 -lsgx_usgxssl -fsanitize=address\
                   -l$(Urts_Library_Name) -lpthread -lxxhash -laio -lssl -lcrypto
 
 ifneq ($(SGX_MODE), HW)
@@ -194,7 +194,7 @@ Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefau
         -L/opt/intel/sgxssl/lib64  -lsgx_tsgxssl_crypto   -lsgx_tsgxssl -lsgx_pthread -lsgx_tstdc \
 	-Wl,-Bstatic -Wl,-Bsymbolic -Wl,--no-undefined \
 	-Wl,-pie,-eenclave_entry -Wl,--export-dynamic  \
-	-Wl,--defsym,__ImageBase=0
+	-Wl,--defsym,__ImageBase=0  
 	# -Wl,--version-script=Enclave/Enclave.lds
 
 Enclave_Cpp_Objects := $(Enclave_Cpp_Files:.cpp=.o)
