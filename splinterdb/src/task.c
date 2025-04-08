@@ -366,7 +366,7 @@ task_group_init(task_group     *group,
                                  scratch_size,
                                  ts,
                                  hid,
-                                 &group->bg.threads[i]
+                                 &group->bg.threads[i],
                                  group->bg.threads_to_create[i]);
          group->bg.num_threads_created++;
          if (!SUCCESS(rc)) {
