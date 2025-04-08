@@ -535,10 +535,13 @@ test_splinter_perf(splinter_config  *cfg,
       params[i].insert_rate    = insert_rate / num_insert_threads;
    }
 
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
+
    uint64 start_time = platform_get_timestamp();
 
    ////////////////// Insert /////////////////////////
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("insert_thread",
                                insert_thread,
@@ -546,7 +549,9 @@ test_splinter_perf(splinter_config  *cfg,
                                splinter_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               insert_threads_to_create[i]);
+
       platform_log("%s is done\n", __func__);
       if (!SUCCESS(ret)) {
          return ret;
@@ -554,15 +559,20 @@ test_splinter_perf(splinter_config  *cfg,
    }
    for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_threads_to_create[i]);
    }
+   platform_free(hid, insert_threads_to_create);
+
    for (uint64 i = 0; i < num_tables; i++) {
       task_wait_for_completion(ts);
    }
 
    ZERO_CONTENTS_N(curr_op, num_tables);
 
+   thread_invoke **lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, lookup_threads_to_create, num_lookup_threads);
    //////////////////// Lookup ///////////////////////
    for (uint64 i = 0; i < num_lookup_threads; i++) {
+      lookup_threads_to_create[i] = TYPED_ZALLOC(hid, lookup_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("lookup thread",
                                test_splinter_lookup_helper,
@@ -570,14 +580,16 @@ test_splinter_perf(splinter_config  *cfg,
                                splinter_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               lookup_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_lookup_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, lookup_threads_to_create[i]);
    }
+   platform_free(hid, lookup_threads_to_create);
 
 
    //////////////////// Range Lookup ///////////////////////
@@ -588,7 +600,9 @@ test_splinter_perf(splinter_config  *cfg,
       params[i].range_max      = 100;
    }
 
+   thread_invoke **range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, nthreads);
    for (uint64 i = 0; i < num_range_threads; i++) {
+      range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("range thread",
                                test_splinter_range_thread,
@@ -596,14 +610,17 @@ test_splinter_perf(splinter_config  *cfg,
                                splinter_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                              range_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_range_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, range_threads_to_create[i]);
    }
+   platform_free(hid, range_threads_to_create);
 
 destroy_splinter:
    test_splinter_destroy_tables(spl_tables, hid, num_tables);

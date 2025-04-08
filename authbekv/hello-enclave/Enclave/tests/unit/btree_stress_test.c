@@ -224,7 +224,7 @@ CTEST2(btree_stress, test_random_inserts_concurrent)
       params[i].start     = i * (nkvs / nthreads);
       params[i].end = i < nthreads - 1 ? (i + 1) * (nkvs / nthreads) : nkvs;
    }
-
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, nthreads);
    for (uint64 i = 0; i < nthreads; i++) {
 #if 0
       platform_status ret = platform_thread_create(&threads[i],
@@ -234,13 +234,15 @@ CTEST2(btree_stress, test_random_inserts_concurrent)
                                                    data->hid);
       ASSERT_TRUE(SUCCESS(ret));
 #else
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret = task_thread_create("insert thread",
                                                insert_thread,
                                                &params[i],
                                                0,
                                                data->ts,
                                                data->hid,
-                                               &threads[i]);
+                                               &threads[i],
+                                               insert_threads_to_create[i]);
       ASSERT_TRUE(SUCCESS(ret));
 #endif
       //insert_tests((cache *)&cc, &dbtree_cfg, &test_scratch, &mini,
@@ -249,7 +251,10 @@ CTEST2(btree_stress, test_random_inserts_concurrent)
 
    for (uint64 thread_no = 0; thread_no < nthreads; thread_no++) {
       platform_thread_join(threads[thread_no]);
+      platform_free(hid, insert_threads_to_create[thread_no]);
    }
+   platform_free(hid, insert_threads_to_create);
+   
    platform_default_log("%s is done\n", __func__);
    int rc = query_tests((cache *)&data->cc,
                         &data->dbtree_cfg,

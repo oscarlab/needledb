@@ -125,15 +125,18 @@ int splinter_test_pthread_ts(int argc, char *argv[])
       goto deinit_iohandle;
    }
 */
+   thread_invoke* thread_to_create = TYPED_ZALLOC(hid, threads_to_create);
    rc = task_thread_create("hello",
                            hello,
                            NULL,
                            0,
                            ts,
                            hid,
-                           &thread); 
+                           &thread,
+                           thread_to_create); 
 
    platform_thread_join(thread);
+   platform_free(hid, thread_to_create);
    test_deinit_splinter(hid, ts);
    rc = STATUS_OK;
 

@@ -515,10 +515,13 @@ test_splinter_perf(splinter_config  *cfg,
       params[i].insert_rate    = insert_rate / num_insert_threads;
    }
 
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
+   
    uint64 start_time = platform_get_timestamp();
 
    ////////////////// Insert /////////////////////////
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("insert_thread",
                                test_splinter_insert_thread,
@@ -526,7 +529,8 @@ test_splinter_perf(splinter_config  *cfg,
                                splinter_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               insert_threads_to_create[i]);
       platform_log("%s is done\n", __func__);
       if (!SUCCESS(ret)) {
          return ret;
@@ -534,7 +538,10 @@ test_splinter_perf(splinter_config  *cfg,
    }
    for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_threads_to_create[thread_no]);
    }
+   platform_free(hid, insert_threads_to_create);
+
    for (uint64 i = 0; i < num_tables; i++) {
       task_wait_for_completion(ts);
    }
@@ -543,8 +550,9 @@ test_splinter_perf(splinter_config  *cfg,
 
    //////////////////// Lookup ///////////////////////
 
-
+  thread_invoke **lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, lookup_threads_to_create, num_lookup_threads);
    for (uint64 i = 0; i < num_lookup_threads; i++) {
+      lookup_threads_to_create[i] = TYPED_ZALLOC(hid, lookup_threads_to_create[i]);
       platform_status ret;
       for (uint8 j = 0; j < num_tables; j++) {
          async_ctxt_init(hid, max_async_inflight, cfg[j].data_cfg->message_size,
@@ -556,14 +564,17 @@ test_splinter_perf(splinter_config  *cfg,
                                splinter_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               lookup_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_lookup_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, lookup_threads_to_create[thread_no]);
    }
+   platform_free(hid, lookup_threads_to_create);
 
    for (uint64 i = 0; i < num_lookup_threads; i++) {
       for (uint8 j = 0; j < num_tables; j++) {
