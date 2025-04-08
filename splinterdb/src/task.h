@@ -136,7 +136,7 @@ task_thread_create(const char            *name,
                    size_t                 scratch_size,
                    task_system           *ts,
                    platform_heap_id       hid,
-                   platform_thread       *thread
+                   platform_thread       *thread,
                    thread_invoke         *thread_to_create);
 
 platform_status
