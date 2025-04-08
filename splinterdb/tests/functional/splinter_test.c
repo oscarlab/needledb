@@ -805,9 +805,11 @@ test_splinter_perf(trunk_config    *cfg,
       params[i].insert_rate    = insert_rate / num_insert_threads;
    }
 
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
+   
    uint64 start_time = platform_get_timestamp();
-
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("insert_thread",
                                test_trunk_insert_thread,
@@ -815,14 +817,17 @@ test_splinter_perf(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread
+                               insert_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_threads_to_create[i]);
    }
+   platform_free(hid, insert_threads_to_create);
 
    for (uint64 i = 0; i < num_tables; i++) {
       task_wait_for_completion(ts);
@@ -873,29 +878,34 @@ test_splinter_perf(trunk_config    *cfg,
 
    ZERO_CONTENTS_N(curr_op, num_tables);
    if (num_lookup_threads != 0) {
+      thread_invoke **lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, lookup_threads_to_create, num_lookup_threads);
+      
       start_time = platform_get_timestamp();
-
       for (uint64 i = 0; i < num_lookup_threads; i++) {
+         lookup_threads_to_create[i] = TYPED_ZALLOC(hid, lookup_threads_to_create[i]);
          platform_status ret;
-
          for (uint8 j = 0; j < num_tables; j++) {
             async_ctxt_init(
                hid, max_async_inflight, &params[i].async_lookup[j]);
          }
+
          ret = task_thread_create("lookup thread",
                                   test_trunk_lookup_thread,
                                   &params[i],
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  lookup_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
       for (uint64 i = 0; i < num_lookup_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, lookup_threads_to_create[i]);
       }
+      platform_free(hid, lookup_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -962,9 +972,11 @@ test_splinter_perf(trunk_config    *cfg,
 
    ZERO_CONTENTS_N(curr_op, num_tables);
    if (num_range_threads != 0) {
+      thread_invoke **range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
       start_time = platform_get_timestamp();
 
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -972,14 +984,17 @@ test_splinter_perf(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread,
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
       for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
       }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1019,9 +1034,11 @@ test_splinter_perf(trunk_config    *cfg,
          params[i].range_max      = 1024;
       }
 
+      range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
+      
       start_time = platform_get_timestamp();
-
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -1029,13 +1046,17 @@ test_splinter_perf(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread,
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
-      for (uint64 i = 0; i < num_range_threads; i++)
+      for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
+      }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1075,9 +1096,11 @@ test_splinter_perf(trunk_config    *cfg,
          params[i].range_max      = 131072;
       }
 
+      range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
+      
       start_time = platform_get_timestamp();
-
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -1085,13 +1108,17 @@ test_splinter_perf(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
-      for (uint64 i = 0; i < num_range_threads; i++)
+      for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
+      }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1204,9 +1231,11 @@ test_splinter_periodic(trunk_config    *cfg,
       params[i].ts             = ts;
       params[i].insert_rate    = insert_rate / num_insert_threads;
    }
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
+   
    uint64 start_time = platform_get_timestamp();
-
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("insert_thread",
                                test_trunk_insert_thread,
@@ -1214,14 +1243,17 @@ test_splinter_periodic(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread
+                               insert_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_threads_to_create[i]);
    }
+   platform_free(hid, insert_threads_to_create);
 
    for (uint64 i = 0; i < num_tables; i++) {
       task_wait_for_completion(ts);
@@ -1277,7 +1309,11 @@ test_splinter_periodic(trunk_config    *cfg,
       /*
        * **********
        */
+      insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
+   
+      uint64 start_time = platform_get_timestamp();
       for (uint64 i = 0; i < num_insert_threads; i++) {
+         insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("insert_thread",
                                   test_trunk_insert_thread,
@@ -1285,14 +1321,17 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  insert_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
       for (uint64 i = 0; i < num_insert_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, insert_threads_to_create[i]);
       }
+      platform_free(hid, insert_threads_to_create);
 
       for (uint64 i = 0; i < num_tables; i++) {
          task_wait_for_completion(ts);
@@ -1347,29 +1386,34 @@ test_splinter_periodic(trunk_config    *cfg,
    }
 
    if (num_lookup_threads != 0) {
+      thread_invoke **lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, lookup_threads_to_create, num_lookup_threads);
+      
       start_time = platform_get_timestamp();
-
       for (uint64 i = 0; i < num_lookup_threads; i++) {
+         lookup_threads_to_create[i] = TYPED_ZALLOC(hid, lookup_threads_to_create[i]);
          platform_status ret;
-
          for (uint8 j = 0; j < num_tables; j++) {
             async_ctxt_init(
                hid, max_async_inflight, &params[i].async_lookup[j]);
          }
+
          ret = task_thread_create("lookup thread",
                                   test_trunk_lookup_thread,
                                   &params[i],
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  lookup_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
       for (uint64 i = 0; i < num_lookup_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, lookup_threads_to_create[i]);
       }
+      platform_free(hid, lookup_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1436,9 +1480,11 @@ test_splinter_periodic(trunk_config    *cfg,
 
    ZERO_CONTENTS_N(curr_op, num_tables);
    if (num_range_threads != 0) {
+      thread_invoke **range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
       start_time = platform_get_timestamp();
 
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -1446,14 +1492,17 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
       for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
       }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1493,9 +1542,11 @@ test_splinter_periodic(trunk_config    *cfg,
          params[i].range_max      = 1024;
       }
 
+      range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
       start_time = platform_get_timestamp();
 
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -1503,13 +1554,17 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
-      for (uint64 i = 0; i < num_range_threads; i++)
+      for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
+      }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1549,9 +1604,11 @@ test_splinter_periodic(trunk_config    *cfg,
          params[i].range_max      = 131072;
       }
 
+      range_threads_to_create = TYPED_ARRAY_ZALLOC(hid, range_threads_to_create, num_range_threads);
       start_time = platform_get_timestamp();
 
       for (uint64 i = 0; i < num_range_threads; i++) {
+         range_threads_to_create[i] = TYPED_ZALLOC(hid, range_threads_to_create[i]);
          platform_status ret;
          ret = task_thread_create("range thread",
                                   test_trunk_range_thread,
@@ -1559,13 +1616,17 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread);
+                                  &params[i].thread
+                                  range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
          }
       }
-      for (uint64 i = 0; i < num_range_threads; i++)
+      for (uint64 i = 0; i < num_range_threads; i++) {
          platform_thread_join(params[i].thread);
+         platform_free(hid, range_threads_to_create[i]);
+      }
+      platform_free(hid, range_threads_to_create);
 
       total_time = platform_timestamp_elapsed(start_time);
 
@@ -1668,9 +1729,13 @@ test_splinter_parallel_perf(trunk_config    *cfg,
       params[i].seed                          = seed + i; // unique seed
    }
 
+   thread_invoke **insert_lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_lookup_threads_to_create, num_threads);
+   
    uint64 start_time = platform_get_timestamp();
 
    for (uint64 i = 0; i < num_threads; i++) {
+      insert_lookup_threads_to_create[i] = TYPED_ZALLOC(hid, insert_lookup_threads_to_create[i]);
+      
       platform_status ret;
 
       for (uint8 j = 0; j < num_tables; j++) {
@@ -1682,7 +1747,8 @@ test_splinter_parallel_perf(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               insert_lookup_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
@@ -1690,7 +1756,9 @@ test_splinter_parallel_perf(trunk_config    *cfg,
 
    for (uint64 i = 0; i < num_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_lookup_threads_to_create[i]);
    }
+   platform_free(hid, insert_lookup_threads_to_create);
 
    uint64    total_time                = platform_timestamp_elapsed(start_time);
    timestamp insert_latency_max        = 0;
@@ -1860,22 +1928,27 @@ test_splinter_delete(trunk_config    *cfg,
    uint64 total_time, start_time = platform_get_timestamp();
 
    // Insert: round 1
+   thread_invoke **insert_threads_to_create = TYPED_ARRAY_ZALLOC(hid, insert_threads_to_create, num_insert_threads);
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret;
-      ret = task_thread_create("insert thread",
+      ret = task_thread_create("insert_thread",
                                test_trunk_insert_thread,
                                &params[i],
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread
+                               insert_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
    for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, insert_threads_to_create[i]);
    }
+   platform_free(hid, insert_threads_to_create);
 
    total_time = platform_timestamp_elapsed(start_time);
    platform_default_log(
@@ -1903,8 +1976,12 @@ test_splinter_delete(trunk_config    *cfg,
    // Deletes
    message_generate_set_message_type(test_cfg->gen, MESSAGE_TYPE_DELETE);
    ZERO_CONTENTS_N(curr_op, num_tables);
+
+   thread_invoke **delete_threads_to_create = TYPED_ARRAY_ZALLOC(hid, delete_threads_to_create, num_insert_threads);
+   
    start_time = platform_get_timestamp();
    for (uint64 i = 0; i < num_insert_threads; i++) {
+      delete_threads_to_create[i] = TYPED_ZALLOC(hid, delete_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("delete thread",
                                test_trunk_insert_thread,
@@ -1912,13 +1989,17 @@ test_splinter_delete(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread
+                               delete_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
       }
    }
-   for (uint64 i = 0; i < num_insert_threads; i++)
+   for (uint64 i = 0; i < num_insert_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, delete_threads_to_create[i]);
+   }
+   platform_free(hid, delete_threads_to_create);
 
    total_time = platform_timestamp_elapsed(start_time);
    platform_default_log(
@@ -1955,9 +2036,12 @@ test_splinter_delete(trunk_config    *cfg,
       params[i].expected_found = FALSE;
    }
    ZERO_CONTENTS_N(curr_op, num_tables);
-   start_time = platform_get_timestamp();
+   
+   thread_invoke **lookup_threads_to_create = TYPED_ARRAY_ZALLOC(hid, lookup_threads_to_create, num_lookup_threads);
 
+   start_time = platform_get_timestamp();
    for (uint64 i = 0; i < num_lookup_threads; i++) {
+      lookup_threads_to_create[i] = TYPED_ZALLOC(hid, lookup_threads_to_create[i]);
       for (uint8 j = 0; j < num_tables; j++) {
          async_ctxt_init(hid, max_async_inflight, &params[i].async_lookup[j]);
       }
@@ -1967,17 +2051,22 @@ test_splinter_delete(trunk_config    *cfg,
                               trunk_get_scratch_size(),
                               ts,
                               hid,
-                              &params[i].thread);
+                              &params[i].thread,
+                              lookup_threads_to_create[i]);
       if (!SUCCESS(rc)) {
          for (uint64 j = 0; j < i; j++) {
-            platform_thread_join(params[i].thread);
+            platform_thread_join(params[j].thread);
+            platform_free(hid, lookup_threads_to_create[j]);
          }
+         platform_free(hid, lookup_threads_to_create);
          goto destroy_splinter;
       }
    }
    for (uint64 i = 0; i < num_lookup_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, lookup_threads_to_create[i]);
    }
+   platform_free(hid, lookup_threads_to_create);
 
    total_time = platform_timestamp_elapsed(start_time);
 

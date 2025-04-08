@@ -242,22 +242,32 @@ test_btree_perf(cache             *cc,
       params[thread_no].thread_id = thread_no;
    }
 
+   thread_invoke **threads_to_create = TYPED_ARRAY_ZALLOC(hid, threads_to_create, num_threads);
+   
    for (uint64 thread_no = 0; thread_no < num_threads; thread_no++) {
+      threads_to_create[thread_no] = TYPED_ZALLOC(hid, threads_to_create[thread_no]);
       ret = task_thread_create("insert thread",
                                test_btree_insert_thread,
                                &params[thread_no],
                                0,
                                ts,
                                hid,
-                               &params[thread_no].thread);
+                               &params[thread_no].thread
+                               threads_to_create[thread_no]);
       if (!SUCCESS(ret)) {
+         for(int j = 0; j < thread_no; j++) {
+            platform_free(hid, threads_to_create[j]);
+         }
+         platform_free(hid, threads_to_create);
          return ret;
       }
    }
 
    for (uint64 thread_no = 0; thread_no < num_threads; thread_no++) {
       platform_thread_join(params[thread_no].thread);
+      platform_free(hid, threads_to_create[thread_no]);
    }
+   platform_free(hid, threads_to_create);
 
    for (uint64 thread_no = 0; thread_no < num_threads; thread_no++) {
       if (!SUCCESS(params[thread_no].rc)) {

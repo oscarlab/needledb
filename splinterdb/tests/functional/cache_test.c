@@ -887,6 +887,7 @@ test_cache_async(cache             *cc,
    cache_flush(cc);
    cache_evict(cc, TRUE);
    cache_reset_stats(cc);
+   thread_invoke **threads_to_create = TYPED_ARRAY_ZALLOC(hid, threads_to_create, total_threads);
    for (i = 0; i < total_threads; i++) {
       const bool is_reader = i < num_reader_threads ? TRUE : FALSE;
 
@@ -917,6 +918,7 @@ test_cache_async(cache             *cc,
        */
       params[i].mt_reader = total_threads > 1 ? TRUE : FALSE;
       if (is_reader) {
+         threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
          rc = task_thread_create("cache_reader",
                                  test_reader_thread,
                                  &params[i],
@@ -925,6 +927,7 @@ test_cache_async(cache             *cc,
                                  hid,
                                  &params[i].thread);
       } else {
+         threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
          rc = task_thread_create("cache_writer",
                                  test_writer_thread,
                                  &params[i],
@@ -944,7 +947,9 @@ test_cache_async(cache             *cc,
    }
    for (i = 0; i < total_threads; i++) {
       platform_free(hid, params[i].handle_arr);
+      platform_free(hid, threads_to_create[i]);
    }
+   platform_free(hid, threads_to_create);
    // Deallocate all the entries.
    for (uint32 i = 0; i < extents_to_allocate; i++) {
       uint64     addr = ref_arr[i * pages_per_extent].addr;

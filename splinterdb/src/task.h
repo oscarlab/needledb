@@ -20,6 +20,15 @@ typedef struct task {
    timestamp    enqueue_time;
 } task;
 
+typedef struct {
+   platform_thread_worker func;
+   void                  *arg;
+
+   task_system     *ts;
+   uint64           scratch_size;
+   platform_heap_id heap_id;
+} thread_invoke;
+
 /*
  * Run-time task-specific execution metrics structure.
  */
@@ -40,7 +49,9 @@ typedef struct task_bg_thread_group {
    platform_condvar cv;
    bool             stop;
    uint8            num_threads;
+   uint8            num_threads_created;
    platform_thread  threads[MAX_THREADS];
+   thread_invoke   *thread_to_create[MAX_THREADS];
 } task_bg_thread_group;
 
 typedef struct task_fg_thread_group {
@@ -76,6 +87,8 @@ typedef enum task_type {
    TASK_TYPE_NORMAL,
    NUM_TASK_TYPES,
 } task_type;
+
+
 
 /*
  * ----------------------------------------------------------------------
@@ -123,7 +136,12 @@ task_thread_create(const char            *name,
                    size_t                 scratch_size,
                    task_system           *ts,
                    platform_heap_id       hid,
-                   platform_thread       *thread);
+                   platform_thread       *thread
+                   thread_invoke         *thread_to_create);
+
+platform_status
+task_thread_join(platform_thread       *thread
+                 thread_invoke         *thread_to_create);
 
 // Register the calling thread, allocating scratch space for it
 void
