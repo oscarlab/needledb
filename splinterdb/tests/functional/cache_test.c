@@ -925,7 +925,8 @@ test_cache_async(cache             *cc,
                                  0,
                                  ts,
                                  hid,
-                                 &params[i].thread);
+                                 &params[i].thread,
+                                 threads_to_create[i]);
       } else {
          threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
          rc = task_thread_create("cache_writer",
@@ -934,7 +935,8 @@ test_cache_async(cache             *cc,
                                  0,
                                  ts,
                                  hid,
-                                 &params[i].thread);
+                                 &params[i].thread,
+                                 threads_to_create[i]);
       }
       if (!SUCCESS(rc)) {
          total_threads = i;
