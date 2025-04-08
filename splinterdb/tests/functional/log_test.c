@@ -185,7 +185,8 @@ test_log_perf(cache                  *cc,
                                0,
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               threads_to_create[i]);
       if (!SUCCESS(ret)) {
          // Wait for existing threads to quit
          for (uint64 j = 0; j < i; j++) {
