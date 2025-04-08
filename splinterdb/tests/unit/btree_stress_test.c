@@ -220,7 +220,7 @@ CTEST2(btree_stress, test_random_inserts_concurrent)
                                                0,
                                                data->ts,
                                                data->hid,
-                                               &threads[i]
+                                               &threads[i],
                                                insert_threads_to_create[i]);
       ASSERT_TRUE(SUCCESS(ret));
       // insert_tests((cache *)&cc, &dbtree_cfg, &test_scratch, &mini,
