@@ -37,6 +37,7 @@ typedef struct routing_config {
    uint32        fingerprint_size;
    uint32        index_size;
    uint32        log_index_size;
+   bool          use_filter;
 
    hash_fn      hash;
    unsigned int seed;
