@@ -1235,7 +1235,7 @@ test_splinter_periodic(trunk_config    *cfg,
    
    uint64 start_time = platform_get_timestamp();
    for (uint64 i = 0; i < num_insert_threads; i++) {
-      insert_threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
+      insert_threads_to_create[i] = TYPED_ZALLOC(hid, insert_threads_to_create[i]);
       platform_status ret;
       ret = task_thread_create("insert_thread",
                                test_trunk_insert_thread,
