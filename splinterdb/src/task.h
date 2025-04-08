@@ -51,7 +51,7 @@ typedef struct task_bg_thread_group {
    uint8            num_threads;
    uint8            num_threads_created;
    platform_thread  threads[MAX_THREADS];
-   thread_invoke   *thread_to_create[MAX_THREADS];
+   thread_invoke   *threads_to_create[MAX_THREADS];
 } task_bg_thread_group;
 
 typedef struct task_fg_thread_group {
