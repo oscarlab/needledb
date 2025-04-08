@@ -367,7 +367,7 @@ task_group_init(task_group     *group,
                                  ts,
                                  hid,
                                  &group->bg.threads[i]
-                                 &group->bg.threads_to_create[i]);
+                                 group->bg.threads_to_create[i]);
          group->bg.num_threads_created++;
          if (!SUCCESS(rc)) {
             task_group_stop_and_wait_for_threads(group);
