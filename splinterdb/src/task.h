@@ -139,10 +139,6 @@ task_thread_create(const char            *name,
                    platform_thread       *thread,
                    thread_invoke         *thread_to_create);
 
-platform_status
-task_thread_join(platform_thread       *thread
-                 thread_invoke         *thread_to_create);
-
 // Register the calling thread, allocating scratch space for it
 void
 task_register_this_thread(task_system *ts, uint64 scratch_size);
