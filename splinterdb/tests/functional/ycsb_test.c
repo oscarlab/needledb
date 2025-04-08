@@ -447,7 +447,6 @@ run_ycsb_phase(trunk_handle    *spl,
       phase->params[i].total_threads         = nthreads;
       phase->params[i].ts                    = ts;
       int j;
-      int cur_thread_iter = 0;
       for (j = 0; j < phase->params[i].nthreads; j++) {
          platform_assert(cur_thread < nthreads);
          threads_to_create[cur_thread] = TYPED_ZALLOC(hid, threads_to_create[cur_thread]);
