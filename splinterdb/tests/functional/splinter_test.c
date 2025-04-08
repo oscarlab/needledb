@@ -895,7 +895,7 @@ test_splinter_perf(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   lookup_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1108,7 +1108,7 @@ test_splinter_perf(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1243,7 +1243,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread
+                               &params[i].thread,
                                insert_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
@@ -1321,7 +1321,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   insert_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1403,7 +1403,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   lookup_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1492,7 +1492,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1554,7 +1554,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1616,7 +1616,7 @@ test_splinter_periodic(trunk_config    *cfg,
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &params[i].thread
+                                  &params[i].thread,
                                   range_threads_to_create[i]);
          if (!SUCCESS(ret)) {
             return ret;
@@ -1938,7 +1938,7 @@ test_splinter_delete(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread
+                               &params[i].thread,
                                insert_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
@@ -1989,7 +1989,7 @@ test_splinter_delete(trunk_config    *cfg,
                                trunk_get_scratch_size(),
                                ts,
                                hid,
-                               &params[i].thread
+                               &params[i].thread,
                                delete_threads_to_create[i]);
       if (!SUCCESS(ret)) {
          return ret;
