@@ -174,26 +174,31 @@ test_log_perf(cache                  *cc,
       params[i].gen         = gen;
       params[i].num_entries = num_entries / num_threads;
    }
+   thread_invoke **threads_to_create = TYPED_ARRAY_ZALLOC(hid, threads_to_create, num_threads);
 
    start_time = platform_get_timestamp();
    for (uint64 i = 0; i < num_threads; i++) {
+      threads_to_create[i] = TYPED_ZALLOC(hid, threads_to_create[i]);
       ret = task_thread_create("log_thread",
                                test_log_thread,
                                &params[i],
                                0,
                                ts,
                                hid,
-                               &params[i].thread);
+                               &params[i].thread,
+                               threads_to_create[i]);
       if (!SUCCESS(ret)) {
          // Wait for existing threads to quit
          for (uint64 j = 0; j < i; j++) {
             platform_thread_join(params[i].thread);
+            platform_free(hid, threads_to_create[j]);
          }
          goto cleanup;
       }
    }
    for (uint64 i = 0; i < num_threads; i++) {
       platform_thread_join(params[i].thread);
+      platform_free(hid, threads_to_create[i]);
    }
 
    platform_default_log("log insertion rate: %luM insertions/second\n",
@@ -202,7 +207,7 @@ test_log_perf(cache                  *cc,
 
 cleanup:
    platform_free(hid, params);
-
+   platform_free(hid, threads_to_create);
    return ret;
 }
 

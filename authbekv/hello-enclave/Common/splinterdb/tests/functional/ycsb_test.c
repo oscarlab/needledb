@@ -433,6 +433,13 @@ run_ycsb_phase(trunk_handle    *spl,
    uint64 threads_work_complete = 0;
 
    uint64_t cur_thread = 0;
+
+   uint32 num_threads = 0;
+   for (i = 0; i < phase->nlogs; i++) {
+      num_threads += phase->params[i].nthreads;
+   }
+   thread_invoke **threads_to_create = TYPED_ARRAY_ZALLOC(hid, threads_to_create, num_threads);
+
    for (i = 0; i < phase->nlogs; i++) {
       phase->params[i].spl                   = spl;
       phase->params[i].threads_complete      = &threads_complete;
@@ -442,13 +449,15 @@ run_ycsb_phase(trunk_handle    *spl,
       int j;
       for (j = 0; j < phase->params[i].nthreads; j++) {
          platform_assert(cur_thread < nthreads);
+         threads_to_create[cur_thread] = TYPED_ZALLOC(hid, threads_to_create[cur_thread]);
          ret = task_thread_create("ycsb_thread",
                                   ycsb_thread,
                                   &phase->params[i],
                                   trunk_get_scratch_size(),
                                   ts,
                                   hid,
-                                  &threads[cur_thread]);
+                                  &threads[cur_thread],
+                                  threads_to_create[cur_thread]);
          if (!SUCCESS(ret)) {
             success = -1;
             goto shutdown;
@@ -458,15 +467,17 @@ run_ycsb_phase(trunk_handle    *spl,
    }
 
 shutdown:
-   while (0 < nthreads) {
-      platform_status result = platform_thread_join(threads[nthreads - 1]);
+   while (0 < cur_thread) {
+      platform_status result = platform_thread_join(threads[cur_thread - 1]);
+      platform_free(hid, threads_to_create[cur_thread - 1]);
       if (!SUCCESS(result)) {
          success = -1;
          break;
       }
-      nthreads--;
+      cur_thread--;
    }
    platform_free(hid, threads);
+   platform_free(hid, threads_to_create);
 
    if (phase->measurement_command) {
       const size_t bufsize  = 1024;

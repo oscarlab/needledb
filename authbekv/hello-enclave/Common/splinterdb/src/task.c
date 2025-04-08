@@ -159,15 +159,6 @@ task_deregister_this_thread(task_system *ts)
    task_clear_threadid(ts, tid); // allow thread id to be re-used
 }
 
-typedef struct {
-   platform_thread_worker func;
-   void                  *arg;
-
-   task_system     *ts;
-   uint64           scratch_size;
-   platform_heap_id heap_id;
-} thread_invoke;
-
 static void
 task_invoke_with_hooks(void *func_and_args)
 {
@@ -193,10 +184,10 @@ task_create_thread_with_hooks(platform_thread       *thread,
                               void                  *arg,
                               size_t                 scratch_size,
                               task_system           *ts,
-                              platform_heap_id       hid)
+                              platform_heap_id       hid,
+                              thread_invoke         *thread_to_create)
 {
    platform_status ret;
-   thread_invoke  *thread_to_create = TYPED_ZALLOC(hid, thread_to_create);
    if (thread_to_create == NULL) {
       return STATUS_NO_MEMORY;
    }
@@ -209,9 +200,6 @@ task_create_thread_with_hooks(platform_thread       *thread,
 
    ret = platform_thread_create(
       thread, detached, task_invoke_with_hooks, thread_to_create, hid);
-   if (!SUCCESS(ret)) {
-      platform_free(hid, thread_to_create);
-   }
 
    return ret;
 }
@@ -223,13 +211,14 @@ task_thread_create(const char            *name,
                    size_t                 scratch_size,
                    task_system           *ts,
                    platform_heap_id       hid,
-                   platform_thread       *thread)
+                   platform_thread       *thread,
+                   thread_invoke         *thread_to_create)
 {
    platform_thread thr;
    platform_status ret;
 
    ret = task_create_thread_with_hooks(
-      &thr, FALSE, func, arg, scratch_size, ts, hid);
+      &thr, FALSE, func, arg, scratch_size, ts, hid, thread_to_create);
    if (!SUCCESS(ret)) {
       platform_error_log("could not create a thread");
       return ret;
@@ -323,14 +312,16 @@ task_group_stop_and_wait_for_threads(task_group *group)
       return;
    }
 
-   uint8 num_threads = group->bg.num_threads;
+   uint8 num_threads_created = group->bg.num_threads_created;
 
    group->bg.stop = TRUE;
    platform_condvar_broadcast(&group->bg.cv);
    platform_condvar_unlock(&group->bg.cv);
 
-   for (uint8 i = 0; i < num_threads; i++) {
+   for (uint8 i = 0; i < num_threads_created; i++) {
       platform_thread_join(group->bg.threads[i]);
+      platform_free(group->ts->heap_id,
+                    group->bg.threads_to_create[i]);
    }
 }
 
@@ -347,12 +338,12 @@ task_group_deinit(task_group *group)
 }
 
 static platform_status
-task_group_init(task_group  *group,
-                task_system *ts,
-                bool         use_stats,
-                bool         use_bg_threads,
-                uint8        num_bg_threads,
-                uint64       scratch_size)
+task_group_init(task_group     *group,
+                task_system    *ts,
+                bool            use_stats,
+                bool            use_bg_threads,
+                uint8           num_bg_threads,
+                uint64          scratch_size)
 {
    ZERO_CONTENTS(group);
    group->ts            = ts;
@@ -368,13 +359,16 @@ task_group_init(task_group  *group,
       }
 
       for (uint8 i = 0; i < num_bg_threads; i++) {
+         group->bg.threads_to_create[i] = TYPED_ZALLOC(hid, group->bg.threads_to_create[i]);
          rc = task_thread_create("splinter-bg-thread",
                                  task_worker_thread,
                                  (void *)group,
                                  scratch_size,
                                  ts,
                                  hid,
-                                 &group->bg.threads[i]);
+                                 &group->bg.threads[i],
+                                 group->bg.threads_to_create[i]);
+         group->bg.num_threads_created++;
          if (!SUCCESS(rc)) {
             task_group_stop_and_wait_for_threads(group);
             goto out;
@@ -605,7 +599,6 @@ task_system_create(platform_heap_id    hid,
 {
    task_system *ts =
       TYPED_FLEXIBLE_STRUCT_ZALLOC(hid, ts, init_task_scratch, scratch_size);
-
    if (ts == NULL) {
       *system = NULL;
       return STATUS_NO_MEMORY;
