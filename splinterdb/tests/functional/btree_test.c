@@ -252,7 +252,7 @@ test_btree_perf(cache             *cc,
                                0,
                                ts,
                                hid,
-                               &params[thread_no].thread
+                               &params[thread_no].thread,
                                threads_to_create[thread_no]);
       if (!SUCCESS(ret)) {
          for(int j = 0; j < thread_no; j++) {
