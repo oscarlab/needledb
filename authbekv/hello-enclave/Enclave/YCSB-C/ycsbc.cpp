@@ -60,6 +60,7 @@ std::map<string, string> default_props = {
   {"splinterdb.cache_use_stats", "0"},
   {"splinterdb.cache_logfile", "0"},
   {"splinterdb.btree_rough_count_height", "0"},
+  {"splinterdb.use_filter", "1"},
   {"splinterdb.filter_remainder_size", "0"},
   {"splinterdb.filter_index_size", "0"},
   {"splinterdb.memtable_capacity", "0"},
@@ -327,6 +328,15 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         exit(__LINE__);
       }
       props.SetProperty("dbname", argv[argindex]);
+      argindex++;
+    } else if (strcmp(argv[argindex], "-no-filter") == 0) {
+      // this is splinterdb exclusive, assert that the db is splinterdb
+      if (props["dbname"] != "authbekv") {
+        sgx_print("Option -no-filter is only valid for SplinterDB\n");
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      props.SetProperty("splinterdb.use_filter", "0");
       argindex++;
     } else if (strcmp(argv[argindex], "-progress") == 0) {
       argindex++;
