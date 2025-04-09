@@ -2269,14 +2269,19 @@ trunk_bundle_clear_subbundles(trunk_handle *spl,
                               trunk_bundle *bundle)
 {
    trunk_hdr *hdr          = (trunk_hdr *)node->data;
-   uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
+   // uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
    uint16     end_filter   = trunk_bundle_end_filter(spl, node, bundle);
+   // This is used to decrement the count for the subbundle filters
+   //    comment out to avoid missing bundle filters for read threads
+   //    the filters will be garbage collected after no other threads working on the old path
+   /*
    for (uint16 filter_no = start_filter; filter_no != end_filter;
         filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
    {
       routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
       trunk_dec_filter(spl, filter);
    }
+   */
    hdr->start_sb_filter = end_filter;
    hdr->start_subbundle = bundle->end_subbundle;
    return hdr->start_subbundle;
@@ -4146,7 +4151,10 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       }
       platform_assert(pos != TRUNK_MAX_PIVOTS);
       debug_assert(pdata->generation < compact_req->max_pivot_generation);
-      trunk_dec_filter(spl, &pdata->filter);
+      // This is used to decrement the count for the pivot filters
+      //    comment out to avoid missing pivot filters for read threads
+      //    the filters will be garbage collected after no other threads working on the old path 
+      // trunk_dec_filter(spl, &pdata->filter);
       pdata->filter = filter_scratch->filter[pos];
       ZERO_CONTENTS(&filter_scratch->filter[pos]);
 
@@ -4180,6 +4188,96 @@ trunk_replace_routing_filter(trunk_handle             *spl,
 }
 
 /*
+ * From splinter mainline:
+ *
+ * trunk_garbage_collect_node_get fetches the node at the
+ * given height containing the given key from the snapshot with root given by
+ * old_root_addr. It performs hand-over-hand write-locking to drain readers
+ * along the path.
+ *
+ * Returns the node with a write lock.
+ */
+static inline page_handle*
+trunk_garbage_collect_node_get(trunk_handle             *spl,
+                               page_reference           *old_root_ref,
+                               trunk_compact_bundle_req *req)
+{
+   uint16 height    = req->height;
+   /*
+    * Note: don't need to acquire the trunk_root_lock here, since this is an
+    * old snapshot
+    */
+   page_handle *node = trunk_node_get(spl, old_root_ref);
+   uint16 root_height = trunk_height(spl, node);
+   trunk_node_claim(spl, &node);
+   trunk_node_lock(spl, node);
+   platform_assert(height <= root_height);
+
+   for (uint16 h = root_height; h > height; h--) {
+      debug_assert(trunk_height(spl, node) == h);
+      uint16 pivot_no =
+         trunk_find_pivot(spl, node, req->start_key, less_than_or_equal);
+      debug_assert(pivot_no < trunk_num_children(spl, node));
+      trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
+      page_handle      *child = trunk_node_get(spl, &pdata->ref);
+      // Here is where we would deallocate the trunk node
+      trunk_node_claim(spl, &child);
+      trunk_node_lock(spl, child);
+      trunk_node_unlock(spl, node, NULL, __LINE__);
+      trunk_node_unclaim(spl, node);
+      trunk_node_unget(spl, &node);
+      node = child;
+   }
+
+   debug_assert(trunk_height(spl, node) == height);
+   debug_assert(trunk_key_compare(spl, trunk_min_key(spl, node), req->start_key)
+                <= 0);
+   // debug_assert(trunk_key_compare(spl, req->end_key, trunk_max_key(spl, node))
+   //              < 0);
+
+   return node;
+}
+
+/*
+ * garbage collect the pivot's filters in the node at the given height
+ */
+static inline void
+trunk_garbage_collect_filters(trunk_handle             *spl,
+                              page_reference           *old_root_ref,
+                              trunk_compact_bundle_req *req)
+{
+   page_handle *node = trunk_garbage_collect_node_get(spl, old_root_ref, req);
+
+   uint16 num_children = trunk_num_children(spl, node);
+   // pivot filters
+   for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
+      trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
+      if (!trunk_bundle_live_for_pivot(spl, node, req->bundle_no, pivot_no)) {
+         continue;
+      }
+      debug_assert(pdata->generation < req->max_pivot_generation);
+      trunk_dec_filter(spl, &pdata->filter);
+   }
+
+   // bundle filters
+   trunk_bundle *bundle = trunk_get_bundle(spl, node, req->bundle_no);
+   uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
+   uint16     end_filter   = trunk_bundle_end_filter(spl, node, bundle);
+   for (uint16 filter_no = start_filter; filter_no != end_filter;
+        filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
+   {
+      routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
+      platform_default_log("(%lu) trunk_bundle_clear_subbundle cleaning filter addr: %lu\n",
+                           platform_get_tid(),
+                           filter->addr);
+      trunk_dec_filter(spl, filter);
+   }
+   trunk_node_unlock(spl, node, NULL, __LINE__);
+   trunk_node_unclaim(spl, node);
+   trunk_node_unget(spl, &node);
+}
+
+/*
  * Asynchronous task function which builds routing filters for a compacted
  * bundle
  */
@@ -4188,6 +4286,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 {
    trunk_compact_bundle_req *compact_req = (trunk_compact_bundle_req *)arg;
    trunk_handle             *spl         = compact_req->spl;
+   bool replaced_filter = FALSE;
 
    trunk_update_lock(spl);
 
@@ -4293,6 +4392,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
             // disable this line of code to not destroy the filters
             trunk_clear_bundle(spl, node, compact_req->bundle_no);
          }
+         replaced_filter = TRUE;
          trunk_node_pre_unlock(spl, node, &new_root_ref,
                                &node_ref, node_height,
                                root_height, ref_array, idx, __LINE__);
@@ -4371,13 +4471,18 @@ trunk_bundle_build_filters(void *arg, void *scratch)
    };
 
 out:
+   // FIXME: is this a good place to switch the root
+   {
+   page_reference old_root_ref = spl->root_ref;
+   spl->root_ref = new_root_ref;
+   if (replaced_filter) {
+      trunk_garbage_collect_filters(spl, &old_root_ref, compact_req);
+   }
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
-
-   // FIXME: is this a good place to switch the root
-   spl->root_ref = new_root_ref;
    trunk_update_unlock(spl);
+   }
    return;
 }
 
@@ -6249,7 +6354,9 @@ trunk_range_iterator_init(trunk_handle         *spl,
       range_itor->compacted[range_itor->num_branches] = compacted;
       if (compacted) {
          // We need to pass page reference for compacted memtable
-         platform_assert(FALSE);
+         // fill the page reference with previously calculated hash
+         //    otherwise will failed at authentication
+         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE);
          btree_block_dec_ref(spl->cc, &spl->cfg.btree_cfg, root_addr);
       } else {
          trunk_memtable_inc_ref(spl, mt_gen);
