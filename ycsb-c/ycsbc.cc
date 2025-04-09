@@ -54,7 +54,6 @@ std::map<string, string> default_props = {
   {"splinterdb.cache_use_stats", "0"},
   {"splinterdb.cache_logfile", "0"},
   {"splinterdb.btree_rough_count_height", "0"},
-  {"splinterdb.use_filter", "1"},
   {"splinterdb.filter_remainder_size", "0"},
   {"splinterdb.filter_index_size", "0"},
   {"splinterdb.memtable_capacity", "0"},
@@ -261,15 +260,6 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       }
       props.SetProperty("dbname", argv[argindex]);
       argindex++;
-    } else if (strcmp(argv[argindex], "-no-filter") == 0) {
-      // this is splinterdb exclusive, assert that the db is splinterdb
-      if (props["dbname"] != "splinterdb") {
-        cout << "Option -no-filter is only valid for SplinterDB" << endl;
-        UsageMessage(argv[0]);
-        exit(0);
-      }
-      props.SetProperty("splinterdb.use_filter", "0");
-      argindex++;
     } else if (strcmp(argv[argindex], "-progress") == 0) {
       argindex++;
       if (argindex >= argc) {
@@ -383,8 +373,6 @@ void UsageMessage(const char *command) {
   cout << "  -W <file>: Perform the Run workload specified in <file>" << endl;
   cout << "  -p <prop> <val>: set property <prop> to value <val>" << endl;
   cout << "  -w <prop> <val>: set a property in the previously specified workload" << endl;
-  cout << "Splinterdb Exclusive Options:" << endl;
-  cout << "  -no-filter : Disable the maplet in SplinterDB" << endl;
   cout << "Exactly one Load workload is allowed, but multiple Run workloads may be given.." << endl;
   cout << "Run workloads will be executed in the order given on the command line." << endl;
 }

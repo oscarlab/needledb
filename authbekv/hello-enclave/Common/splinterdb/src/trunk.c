@@ -1527,7 +1527,7 @@ trunk_add_pivot(trunk_handle *spl,
                 page_handle  *child,
                 uint16        pivot_no) // position of new pivot
 {
-   trunk_default_log_if_enabled(spl, "%s: pid=%lu, child->disk_addr=%lu, parent->disk_addr=%lu, pivot_no=%d\n",
+   trunk_default_log_if_enabled(spl, "%s: pid=%lu, child->disk_addr=%lu, parent->disk_addr=%lu, pivot_no=%d\n", 
                                 __func__, platform_get_tid(), child->disk_addr, parent->disk_addr, pivot_no);
    // equality is allowed, because we can be adding a pivot at the end
    platform_assert(pivot_no <= trunk_num_children(spl, parent));
@@ -4105,7 +4105,7 @@ trunk_build_filters(trunk_handle             *spl,
                                               spl->heap_id,
                                               &old_filter,
                                               &new_filter,
-                                              new_filter_id,
+                                              new_filter_id, 
                                               fp_arr,
                                               num_fingerprints,
                                               value);
@@ -5081,7 +5081,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          rc = trunk_flush_fullest(spl, node);
          flush_happened = TRUE;
       }
-      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
+      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
                             node_height, root_height, ref_array, idx, __LINE__);
 
       trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -5347,7 +5347,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             spl->stats[tid].compaction_time_wasted_ns[height] +=
                platform_timestamp_elapsed(compaction_start);
          }
-         trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
+         trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
                                node_height, root_height,
                                ref_array, idx, __LINE__);
          trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -5405,7 +5405,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          trunk_key_copy(spl, req->start_key, trunk_max_key(spl, node));
       }
 
-      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
+      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
                             node_height, root_height,
                             ref_array, idx, __LINE__);
       trunk_node_unlock(spl, node, NULL, __LINE__);
@@ -6735,22 +6735,11 @@ trunk_filter_lookup(trunk_handle      *spl,
 
    uint64 found_values;
    slice  key_slice = slice_create(cfg->data_cfg->key_size, (void *)key);
-   if (cfg->use_filter) {
-      platform_status rc =
-         routing_filter_lookup(spl->cc, cfg, filter, key_slice, &found_values);
-      platform_assert_status_ok(rc);
-      if (spl->cfg.use_stats) {
-         spl->stats[tid].filter_lookups[height]++;
-      }
-   } else {
-      uint64 rep_found_values = 0;
-      uint16 cur_branch = start_branch, count = 0;
-      while (cur_branch != trunk_end_branch(spl, node)) {
-         rep_found_values |= (1UL << count);
-         cur_branch = trunk_add_branch_number(spl, start_branch, count + 1);
-         count++;
-      }
-      found_values = rep_found_values;
+   platform_status rc =
+      routing_filter_lookup(spl->cc, cfg, filter, key_slice, &found_values);
+   platform_assert_status_ok(rc);
+   if (spl->cfg.use_stats) {
+      spl->stats[tid].filter_lookups[height]++;
    }
    uint16 next_value =
       routing_filter_get_next_value(found_values, ROUTING_NOT_FOUND);
@@ -6795,26 +6784,20 @@ trunk_compacted_subbundle_lookup(trunk_handle      *spl,
 
    uint16 filter_count = trunk_subbundle_filter_count(spl, node, sb);
    for (uint16 filter_no = 0; filter_no != filter_count; filter_no++) {
-      uint64 found_values;
-      slice  key_slice = slice_create(spl->cfg.data_cfg->key_size, (void *)key);
-      if (spl->cfg.filter_cfg.use_filter) {
-         if (spl->cfg.use_stats) {
-            spl->stats[tid].filter_lookups[height]++;
-         }
-         routing_filter *filter =
-            trunk_subbundle_filter(spl, node, sb, filter_no);
-#ifdef SGX_TEST
-	 debug_assert(filter->ref.addr != 0);
-#else
-         debug_assert(filter->addr != 0);
-#endif
-         platform_status rc = routing_filter_lookup(
-            spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
-         platform_assert_status_ok(rc);
-      } else {
-         found_values = 1;
+      if (spl->cfg.use_stats) {
+         spl->stats[tid].filter_lookups[height]++;
       }
-
+      uint64          found_values;
+      routing_filter *filter = trunk_subbundle_filter(spl, node, sb, filter_no);
+#ifdef SGX_TEST
+      debug_assert(filter->ref.addr != 0);
+#else
+      debug_assert(filter->addr != 0);
+#endif
+      slice key_slice = slice_create(spl->cfg.data_cfg->key_size, (void *)key);
+      platform_status rc = routing_filter_lookup(
+         spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
+      platform_assert_status_ok(rc);
       if (found_values) {
          uint16          branch_no = sb->start_branch;
          trunk_branch   *branch    = trunk_get_branch(spl, node, branch_no);
@@ -9395,7 +9378,6 @@ trunk_config_init(trunk_config        *trunk_cfg,
                   uint64               fanout,
                   uint64               max_branches_per_node,
                   uint64               btree_rough_count_height,
-                  bool                 use_filter,
                   uint64               filter_remainder_size,
                   uint64               filter_index_size,
                   uint64               reclaim_threshold,
@@ -9490,7 +9472,6 @@ trunk_config_init(trunk_config        *trunk_cfg,
    filter_cfg->hash           = trunk_cfg->data_cfg->key_hash;
    filter_cfg->data_cfg       = trunk_cfg->data_cfg;
    filter_cfg->log_index_size = 31 - __builtin_clz(filter_cfg->index_size);
-   filter_cfg->use_filter     = use_filter;
 
    uint64 filter_max_fingerprints = trunk_cfg->max_tuples_per_node;
    uint64 filter_quotient_size = 64 - __builtin_clzll(filter_max_fingerprints);
