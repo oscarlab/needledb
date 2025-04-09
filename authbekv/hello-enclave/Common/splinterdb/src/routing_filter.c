@@ -626,7 +626,7 @@ routing_filter_add(cache           *cc,
             (fps_added * remainder_and_value_size - 1) / 8 + 4;
          uint64 encoding_size = (fps_added + index_size - 1) / 8 + 4;
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
-         if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
+         if ((header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) || (filter_hdr->num_buckets_in_page == MAX_BUCKETS_PER_PAGE)) {
             trunk_hmac(filter_page->data + HASH_SIZE,
                        cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
