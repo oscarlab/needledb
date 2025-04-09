@@ -182,7 +182,7 @@ task_invoke_with_hooks(void *func_and_args)
 
    task_deregister_this_thread(thread_to_start->ts);
 
-   //platform_free(thread_to_start->heap_id, func_and_args);
+   platform_free(thread_to_start->heap_id, func_and_args);
    platform_set_tid(0);
 }
 
