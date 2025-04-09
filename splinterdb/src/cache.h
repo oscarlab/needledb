@@ -292,7 +292,8 @@ cache_get(cache *cc, page_reference *ref, bool blocking, page_type type, bool *s
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get(cc, ref, blocking, type, succeed);
+   page_reference tmp = *ref;
+   return cc->ops->page_get(cc, &tmp, blocking, type, succeed);
 }
 
 static inline page_handle *
@@ -301,7 +302,8 @@ cache_get_no_auth(cache *cc, page_reference *ref, bool blocking, page_type type)
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get_no_auth(cc, ref, blocking, type);
+   page_reference tmp = *ref;
+   return cc->ops->page_get_no_auth(cc, &tmp, blocking, type);
 }
 
 static inline page_handle *
@@ -310,7 +312,8 @@ cache_get_self_auth(cache *cc, page_reference *ref, bool blocking, page_type typ
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get_selfauth(cc, ref, blocking, type, succeed);
+   page_reference tmp = *ref;
+   return cc->ops->page_get_selfauth(cc, &tmp, blocking, type, succeed);
 }
 
 static inline void
