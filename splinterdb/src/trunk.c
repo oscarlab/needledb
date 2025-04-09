@@ -6910,15 +6910,14 @@ trunk_compacted_subbundle_lookup(trunk_handle      *spl,
          }
          routing_filter *filter =
             trunk_subbundle_filter(spl, node, sb, filter_no);
+   #ifdef SGX_TEST
+         debug_assert(filter->ref.addr != 0);
+   #else
          debug_assert(filter->addr != 0);
+   #endif
          platform_status rc = routing_filter_lookup(
             spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
          platform_assert_status_ok(rc);
-#ifdef SGX_TEST
-         debug_assert(filter->ref.addr != 0);
-#else
-         debug_assert(filter->addr != 0);
-#endif
       } else {
          found_values = 1;
       }
