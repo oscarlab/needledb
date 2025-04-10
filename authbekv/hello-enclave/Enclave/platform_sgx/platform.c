@@ -145,10 +145,9 @@ platform_buffer_getaddr(const buffer_handle *bh)
 platform_status
 platform_buffer_destroy(buffer_handle *bh)
 {
-   platform_status rv = platform_buffer_deinit(bh);
-   free(bh);
+   free(bh->addr);
 
-   return rv;
+   return CONST_STATUS(0);
 }
 
 platform_status
@@ -185,9 +184,9 @@ platform_thread_join(platform_thread thread)
 {
    int ret;
    void *retval;
-   platform_default_log("%s is started\n", __func__);
+   platform_default_log("%s is started\n", __func__); 
    ret = pthread_join(thread, &retval);
-   platform_default_log("%s is done\n", __func__);
+   platform_default_log("%s is done\n", __func__); 
    return CONST_STATUS(ret);
 }
 
@@ -410,3 +409,5 @@ platform_histo_create(platform_heap_id       heap_id,
    *histo = hh;
    return STATUS_OK;
 }
+
+
