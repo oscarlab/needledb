@@ -2271,17 +2271,9 @@ trunk_bundle_clear_subbundles(trunk_handle *spl,
    trunk_hdr *hdr          = (trunk_hdr *)node->data;
    // uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
    uint16     end_filter   = trunk_bundle_end_filter(spl, node, bundle);
-   // This is used to decrement the count for the subbundle filters
-   //    comment out to avoid missing bundle filters for read threads
+   // This was used to decrement the count for the subbundle filters
+   //    removed to avoid missing bundle filters for read threads
    //    the filters will be garbage collected after no other threads working on the old path
-   /*
-   for (uint16 filter_no = start_filter; filter_no != end_filter;
-        filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
-   {
-      routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
-      trunk_dec_filter(spl, filter);
-   }
-   */
    hdr->start_sb_filter = end_filter;
    hdr->start_subbundle = bundle->end_subbundle;
    return hdr->start_subbundle;
@@ -4151,10 +4143,9 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       }
       platform_assert(pos != TRUNK_MAX_PIVOTS);
       debug_assert(pdata->generation < compact_req->max_pivot_generation);
-      // This is used to decrement the count for the pivot filters
-      //    comment out to avoid missing pivot filters for read threads
+      // This was used to decrement the count for the pivot filters
+      //    removed to avoid missing pivot filters for read threads
       //    the filters will be garbage collected after no other threads working on the old path 
-      // trunk_dec_filter(spl, &pdata->filter);
       pdata->filter = filter_scratch->filter[pos];
       ZERO_CONTENTS(&filter_scratch->filter[pos]);
 
@@ -6355,7 +6346,7 @@ trunk_range_iterator_init(trunk_handle         *spl,
       if (compacted) {
          // We need to pass page reference for compacted memtable
          // fill the page reference with previously calculated hash
-         //    otherwise will failed at authentication
+         //    otherwise will fail at authentication
          memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE);
          btree_block_dec_ref(spl->cc, &spl->cfg.btree_cfg, root_addr);
       } else {
@@ -6910,11 +6901,11 @@ trunk_compacted_subbundle_lookup(trunk_handle      *spl,
          }
          routing_filter *filter =
             trunk_subbundle_filter(spl, node, sb, filter_no);
-   #ifdef SGX_TEST
+#ifdef SGX_TEST
          debug_assert(filter->ref.addr != 0);
-   #else
+#else
          debug_assert(filter->addr != 0);
-   #endif
+#endif
          platform_status rc = routing_filter_lookup(
             spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
          platform_assert_status_ok(rc);
