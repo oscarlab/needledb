@@ -123,7 +123,7 @@ run a different ycsb workloads by changing “-L workloads/load.spec” in the s
 
     cd authbekv/hello-enclave
     ./make.sh
-    sudo ./test.sh
+    ./test.sh
 
 The tests must run as root.
 
