@@ -114,7 +114,7 @@ static inline void get_index_offset(uint64 init_log, uint64 index, uint64 *binde
   *boffset = index - adj;
 }
 
-static inline void split_hash(uint64 hash, uint8 *fprint, uint64 *index, iceberg_metadata * metadata) {	
+static inline void split_hash(uint64 hash, uint8 *fprint, uint64 *index, iceberg_metadata * metadata) {
   *fprint = hash & ((1ULL << FPRINT_BITS) - 1);
   *index = (hash >> FPRINT_BITS) & ((1ULL << metadata->block_bits) - 1);
 }
@@ -339,7 +339,19 @@ int iceberg_init(iceberg_table *table, uint64 log_slots) {
 
 void iceberg_deinit(iceberg_table * table)
 {
-  platform_default_log("iceberg_deinit not implemented\n");
+  platform_buffer_deinit(&table->lv1_block_bh[0]);
+  platform_buffer_deinit(&table->lv2_block_bh[0]);
+  platform_buffer_deinit(&table->lv3_block_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv1_md_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv2_md_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv3_sizes_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv3_locks_bh[0]);
+#ifdef ENABLE_RESIZE
+  platform_buffer_deinit(&table->metadata.lv1_resize_marker_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv2_resize_marker_bh[0]);
+  platform_buffer_deinit(&table->metadata.lv3_resize_marker_bh[0]);
+#endif // ENABLE_RESIZE
+
 }
 
 #ifdef ENABLE_RESIZE
@@ -362,7 +374,7 @@ static inline bool is_lv3_resize_active(iceberg_table * table) {
 }
 
 static bool is_resize_active(iceberg_table * table) {
-  return is_lv3_resize_active(table) || is_lv2_resize_active(table) || is_lv1_resize_active(table); 
+  return is_lv3_resize_active(table) || is_lv2_resize_active(table) || is_lv1_resize_active(table);
 }
 
 /**
@@ -523,7 +535,7 @@ static bool iceberg_setup_resize(iceberg_table * table) {
   table->metadata.block_bits += 1;
   table->metadata.nblocks_parts[resize_cnt] = total_blocks;
 
-  // reset the block ctr 
+  // reset the block ctr
   table->metadata.lv1_resize_ctr = 0;
   table->metadata.lv2_resize_ctr = 0;
   table->metadata.lv3_resize_ctr = 0;
@@ -738,7 +750,7 @@ static inline bool iceberg_lv2_insert(iceberg_table * table, KeyType key, ValueT
 
 static bool iceberg_insert_internal(iceberg_table * table, KeyType key, ValueType value, uint8 fprint, uint64 bindex, uint64 boffset) {
   iceberg_metadata * metadata = &table->metadata;
-  iceberg_lv1_block * blocks = table->level1[bindex];	
+  iceberg_lv1_block * blocks = table->level1[bindex];
 start: ;
   __mmask64 md_mask = slot_mask_64(metadata->lv1_md[bindex][boffset].block_md, 0);
 
@@ -1052,7 +1064,7 @@ static inline bool iceberg_remove_internal(iceberg_table * table, KeyType key, V
   return ret;
 }
 
-bool iceberg_remove(iceberg_table * table, KeyType key) 
+bool iceberg_remove(iceberg_table * table, KeyType key)
 {
   //platform_default_log("iceberg_remove, %lu\n", key);
   bool ret = iceberg_remove_internal(table, key, NULL);
@@ -1269,7 +1281,7 @@ static bool iceberg_nuke_key(iceberg_table * table, uint64 level, uint64 index, 
 }
 
 static bool iceberg_lv1_move_block(iceberg_table * table, uint64 bnum) {
-  // grab a block 
+  // grab a block
   uint64 bctr = __atomic_fetch_add(&table->metadata.lv1_resize_ctr, 1, __ATOMIC_SEQ_CST);
   if (bctr >= (table->metadata.nblocks >> 1))
     return TRUE;
@@ -1311,7 +1323,7 @@ static bool iceberg_lv1_move_block(iceberg_table * table, uint64 bnum) {
 }
 
 static bool iceberg_lv2_move_block(iceberg_table * table, uint64 bnum) {
-  // grab a block 
+  // grab a block
   uint64 bctr = __atomic_fetch_add(&table->metadata.lv2_resize_ctr, 1, __ATOMIC_SEQ_CST);
   if (bctr >= (table->metadata.nblocks >> 1))
     return TRUE;
@@ -1362,7 +1374,7 @@ static bool iceberg_lv2_move_block(iceberg_table * table, uint64 bnum) {
 }
 
 static bool iceberg_lv3_move_block(iceberg_table * table, uint64 bnum) {
-  // grab a block 
+  // grab a block
   uint64 bctr = __atomic_fetch_add(&table->metadata.lv3_resize_ctr, 1, __ATOMIC_SEQ_CST);
   if (bctr >= (table->metadata.nblocks >> 1))
     return TRUE;
