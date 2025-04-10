@@ -339,19 +339,25 @@ int iceberg_init(iceberg_table *table, uint64 log_slots) {
 
 void iceberg_deinit(iceberg_table * table)
 {
-  platform_buffer_deinit(&table->lv1_block_bh[0]);
-  platform_buffer_deinit(&table->lv2_block_bh[0]);
-  platform_buffer_deinit(&table->lv3_block_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv1_md_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv2_md_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv3_sizes_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv3_locks_bh[0]);
+  int resize_cnt = 0;
 #ifdef ENABLE_RESIZE
-  platform_buffer_deinit(&table->metadata.lv1_resize_marker_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv2_resize_marker_bh[0]);
-  platform_buffer_deinit(&table->metadata.lv3_resize_marker_bh[0]);
-#endif // ENABLE_RESIZE
+  resize_cnt = table->metadata.resize_cnt;
+#endif
+  for(int i = 0; i < resize_cnt + 1; i++) {
+    platform_buffer_deinit(&table->lv1_block_bh[i]);
+    platform_buffer_deinit(&table->lv2_block_bh[i]);
+    platform_buffer_deinit(&table->lv3_block_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv1_md_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv2_md_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv3_sizes_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv3_locks_bh[i]);
 
+#ifdef ENABLE_RESIZE
+    platform_buffer_deinit(&table->metadata.lv1_resize_marker_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv2_resize_marker_bh[i]);
+    platform_buffer_deinit(&table->metadata.lv3_resize_marker_bh[i]);
+#endif // ENABLE_RESIZE
+  }
 }
 
 #ifdef ENABLE_RESIZE
