@@ -93,7 +93,7 @@ CTEST_DATA(splinter)
 
    // Following get setup pointing to allocated memory
    trunk_config          *splinter_cfg;
-   data_config          **data_cfg;
+   data_config           **data_cfg;
    clockcache_config     *cache_cfg;
    platform_io_handle    *io;
    clockcache            *clock_cache;

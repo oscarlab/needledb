@@ -94,7 +94,7 @@ CTEST_DATA(splinter)
 
    // Following get setup pointing to allocated memory
    trunk_config          *splinter_cfg;
-   data_config           *data_cfg;
+   data_config           **data_cfg;
    clockcache_config     *cache_cfg;
    platform_io_handle    *io;
    clockcache            *clock_cache;
@@ -148,7 +148,7 @@ CTEST_SETUP(splinter)
    ZERO_STRUCT(data->test_exec_cfg);
 
    rc = test_parse_args_n(data->splinter_cfg,
-                          &data->data_cfg,
+                          data->data_cfg,
                           &data->io_cfg,
                           &data->al_cfg,
                           data->cache_cfg,
@@ -240,6 +240,10 @@ CTEST_TEARDOWN(splinter)
 
    if (data->cache_cfg) {
       platform_free(data->hid, data->cache_cfg);
+   }
+
+   if (data->data_cfg) {
+      platform_free(data->hid, data->data_cfg);
    }
 
    if (data->splinter_cfg) {
