@@ -337,15 +337,31 @@ int iceberg_init(iceberg_table *table, uint64 log_slots) {
   return 0;
 }
 
+// helper function to free all the linked lists in the current resize level
+void free_lv3_list(iceberg_lv3_list * lists, uint64 cur_blocks, uint64 * lv3_sizes) {
+  for (uint64 i = 0; i < cur_blocks; i++) {
+    // free all the nodes in the ith linked list
+    iceberg_lv3_node *node = lists[i].head;
+    // the number of nodes in the ith linked list is tracked in lv3_sizes[i]
+    for (uint64 j = 0; j < lv3_sizes[i]; j++) {
+      iceberg_lv3_node *next = node->next_node;
+      free(node);
+      node = next;
+    }
+  }
+}
+
 void iceberg_deinit(iceberg_table * table)
 {
-  int resize_cnt = 0;
+  uint64 resize_cnt = 0;
 #ifdef ENABLE_RESIZE
   resize_cnt = table->metadata.resize_cnt;
 #endif
-  for(int i = 0; i < resize_cnt + 1; i++) {
+  for(uint64 i = 0; i < resize_cnt + 1; i++) {
     platform_buffer_deinit(&table->lv1_block_bh[i]);
     platform_buffer_deinit(&table->lv2_block_bh[i]);
+    // before freeing the level 3 blocks, free the linked lists in the blocks first
+    free_lv3_list(table->level3[i], table->metadata.nblocks_parts[i], table->metadata.lv3_sizes[i]);
     platform_buffer_deinit(&table->lv3_block_bh[i]);
     platform_buffer_deinit(&table->metadata.lv1_md_bh[i]);
     platform_buffer_deinit(&table->metadata.lv2_md_bh[i]);
