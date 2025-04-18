@@ -196,8 +196,8 @@ routing_get_header(cache          *cc,
    uint64 hdr_raw_addr = ((uint64 *)index_page->data)[index % addrs_per_page];
 
    platform_assert(hdr_raw_addr != 0);
-   uint64 header_addr =
-      hdr_raw_addr - (hdr_raw_addr % cache_config_page_size(cfg->cache_cfg));
+   uint64 hdr_page_offset    = hdr_raw_addr % cache_config_page_size(cfg->cache_cfg);
+   uint64 header_addr = hdr_raw_addr - hdr_page_offset;
 
    page_reference ref1 = {.addr = header_addr};
    *filter_page                = cache_get_self_auth(cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
@@ -205,9 +205,24 @@ routing_get_header(cache          *cc,
    // (1) verify filter_id matches
    platform_assert(filter_hdr->filter_id == filter_id);
    // (2) verify desired bucket is correct
-   if (!(index >= filter_hdr->bucket_id && index < filter_hdr->bucket_id + filter_hdr->num_buckets_in_page)) {
-      platform_default_log("index=%ld, filter_hdr->bucket_id=%ld, num_buckets_in_page=%d\n",
-                            index, filter_hdr->bucket_id, filter_hdr->num_buckets_in_page);
+   if (!(index >= filter_hdr->bucket_id
+         && index < filter_hdr->bucket_id + filter_hdr->num_buckets_in_page))
+   {
+      platform_default_log(
+         "index=%ld, filter_hdr->bucket_id=%ld, num_buckets_in_page=%d\n",
+         index,
+         filter_hdr->bucket_id,
+         filter_hdr->num_buckets_in_page);
+      platform_assert(0);
+   }
+   uint64 bucket_offset = index - filter_hdr->bucket_id;
+   // (2) verify bucket_offset is correct
+   if (filter_hdr->bucket_offsets[bucket_offset] != hdr_page_offset) {
+      platform_default_log(
+         "bucket_offset=%ld, filter_hdr->bucket_offsets[%ld]=%d\n",
+         bucket_offset,
+         bucket_offset,
+         filter_hdr->bucket_offsets[bucket_offset]);
       platform_assert(0);
    }
    // (3) verify signature is correct
@@ -219,8 +234,9 @@ routing_get_header(cache          *cc,
    //   platform_default_log("signature does not match for filter page");
    //   platform_assert(0);
    //}
-   uint64       header_off = hdr_raw_addr - header_addr;
-   routing_bucket_hdr *hdr = (routing_bucket_hdr *)((*filter_page)->data + sizeof(filter_page_hdr) + header_off);
+   routing_bucket_hdr *hdr =
+      (routing_bucket_hdr *)((*filter_page)->data + sizeof(filter_page_hdr)
+                             + hdr_page_offset);
    cache_unget(cc, index_page);
    return hdr;
 }
