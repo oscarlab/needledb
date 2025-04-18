@@ -53,7 +53,8 @@ void
 config_set_defaults(master_config *cfg)
 {
    *cfg = (master_config){
-      .io_filename              = "/mnt/authbekv.db",
+      // .io_filename              = "/mnt/authbekv.db",
+      .io_filename              = "authbekv.db",
       .cache_logfile            = "/mnt/authbekv.cache_log",
       .page_size                = TEST_CONFIG_DEFAULT_PAGE_SIZE,
       .extent_size              = TEST_CONFIG_DEFAULT_EXTENT_SIZE,
