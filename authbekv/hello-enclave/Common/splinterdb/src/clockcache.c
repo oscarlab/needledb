@@ -2051,6 +2051,9 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
                   "alloc: entry %lu addr %lu\n",
                   entry_no,
                   entry->page.disk_addr);
+   platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
+                        entry->page.disk_addr,
+                        entry_no, type);
    return &entry->page;
 }
 
