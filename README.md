@@ -158,4 +158,53 @@ The tests must run as root.
 run ycsb workload by changing “-L workloads/load.spec” to run different workloads.
 
 # Run Tweezer
-Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
+
+For convenience, we have a fork of the tweezer repository
+with the needed steps to compile YCSB with tweezer.
+The instructions in the README.md are the same as baseline
+tweezer, except for running the benchmark.
+
+To clone the module:
+
+   git submodule init
+
+Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer, recapped here for
+convenience:
+
+   cd tweezer
+
+## Installation using Docker
+* Please install docker before proceeding. [Install Docker](https://docs.docker.com/engine/install/ubuntu/)
+* Please register [scone container registry](https://sconedocs.github.io/) to pull cross compiler.
+~~~{.sh}
+# In project root directory
+$ docker build -t tweezer:0.0 ./
+~~~
+
+## Preparation for testing.
+* Compiling db_bench for each instance.
+* Each db_bench will installed in \{Root project dir\}/binary
+~~~{.sh}
+# Prepare vanilla rocksdb
+$ script/compile_unmodified.sh
+
+# Prepare tweezer & speicher version of rocksdb.
+$ script/compile.sh
+~~~
+
+~~~{.sh}
+# Generate tmpfs for untrusted memory
+$ cd script
+$ sudo ./generate_tmpfs.sh
+~~~
+
+When you are finished, you can delete the tempfs as follows:
+
+~~~{.sh}
+# Delete tmpfs
+$ cd script
+$ sudo ./delete_tmpfs.sh
+~~~
+
+This is actually invoked the same way as other YCSB variants, and will be run
+by the script in authbekv/hello-enclave/tests.py

@@ -1,4 +1,6 @@
+[submodule "tweezer"]
+	path = tweezer
+	url = git@github.com:oscarlab/tweezer
 [submodule "rocksdb"]
     path = rocksdb
     url = https://github.com/facebook/rocksdb.git
-
