@@ -276,6 +276,7 @@ int ycsb_test(const int argc, const char *argv[]) {
       for (unsigned int i = 0; i < num_threads; ++i) {
         pthread_join(work_threads[i], NULL);
         sum += work_args[i].oks_;
+        wls[i].DeInitRunWorkload();
       }
       if (pmode != no_progress) {
         //cout << "\n";

@@ -180,6 +180,12 @@ void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthr
   //batch_size_ = 1;
 }
 
+void CoreWorkload::DeInitRunWorkload() {
+  delete key_chooser_;
+  delete field_chooser_;
+  delete scan_len_chooser_;
+}
+
 ycsbc::Generator<uint64_t> *CoreWorkload::GetFieldLenGenerator(
     const utils::Properties &p) {
   string field_len_dist = p.GetProperty(FIELD_LENGTH_DISTRIBUTION_PROPERTY,
