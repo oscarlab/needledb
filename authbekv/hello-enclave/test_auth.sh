@@ -1,4 +1,8 @@
 
+# create authbekv with
+# sudo ./app --ycsb-test -db authbekv -threads 1 -L workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100000
+
+
 
 pos=$1
 # if no argument is given, print usage and exit
@@ -29,7 +33,7 @@ echo "new byte at position $pos: $new_byte"
 
 # test the splinter
 echo "Testing the splinter..."
-sudo ./app --ycsb-test -db authbekv -threads 1 -P workloads/workloada.spec -w operationcount 10000
+sudo ./app --ycsb-test -db authbekv -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100000
 
 # check the return code
 if [ $? -ne 0 ]; then
