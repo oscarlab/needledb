@@ -184,6 +184,10 @@ void CoreWorkload::DeInitRunWorkload() {
   delete key_chooser_;
   delete field_chooser_;
   delete scan_len_chooser_;
+  // Have to set to NULL; Otherwise, destructor will delete them again.
+  key_chooser_ = NULL;
+  field_chooser_ = NULL;
+  scan_len_chooser_ = NULL;
 }
 
 ycsbc::Generator<uint64_t> *CoreWorkload::GetFieldLenGenerator(

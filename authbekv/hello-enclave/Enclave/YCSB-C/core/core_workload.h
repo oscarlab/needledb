@@ -147,7 +147,7 @@ class CoreWorkload {
   ///
   virtual void InitLoadWorkload(const utils::Properties &p, unsigned int nthreads, unsigned int this_thread, BatchedCounterGenerator *key_generator);
   virtual void InitRunWorkload(const utils::Properties &p, unsigned int nthreads, unsigned int this_thread);
-  void CoreWorkload::DeInitRunWorkload()；
+  virtual void DeInitRunWorkload();
 
   void InitKeyBuffer(std::string &buffer);
 
