@@ -488,7 +488,6 @@ clockcache_assert_no_locks_held_virtual(cache *c)
 void
 clockcache_assert_me_no_refs_and_pins_virtual(cache *c)
 {
-#ifdef
    clockcache *cc = (clockcache *)c;
    clockcache_assert_me_no_refs_and_pins(cc);
 }
@@ -1226,14 +1225,14 @@ clockcache_get_write(clockcache *cc, uint64 entry_number)
    // Wait for readers to finish
    for (threadid thr_i = 0; thr_i < CC_RC_WIDTH; thr_i++) {
       if (tid % CC_RC_WIDTH != thr_i) {
-	while (clockcache_get_ref(cc, entry_number, thr_i)) {
+         while (clockcache_get_ref(cc, entry_number, thr_i)) {
+                  platform_sleep(1);
+               }
+      } else {
+         // we have a single ref, so wait for others to drop
+         while (clockcache_get_ref(cc, entry_number, thr_i) > 1) {
             platform_sleep(1);
          }
-      } else {
-	// we have a single ref, so wait for others to drop
-	while ((refs = clockcache_get_ref(cc, entry_number, thr_i)) > 1) {
-	  platform_sleep(1);
-	}
       }
    }
 
