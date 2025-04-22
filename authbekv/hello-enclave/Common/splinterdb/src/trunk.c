@@ -7936,11 +7936,6 @@ trunk_prepare_for_shutdown(trunk_handle *spl)
    cache_flush(spl->cc);
 
    print_hash_counters();
-
-   // release the log
-   if (spl->cfg.use_log) {
-      platform_free(spl->heap_id, spl->log);
-   }
 }
 
 bool
@@ -8010,6 +8005,10 @@ trunk_destroy(trunk_handle *spl)
       }
       platform_free(spl->heap_id, spl->stats);
    }
+   // release the log
+   if (spl->cfg.use_log) {
+      platform_free(spl->heap_id, spl->log);
+   }
 
    platform_free(spl->heap_id, spl);
 }
@@ -8038,6 +8037,10 @@ trunk_dismount(trunk_handle *spl)
                                 spl->stats[i].delete_latency_histo);
       }
       platform_free(spl->heap_id, spl->stats);
+   }
+   // release the log
+   if (spl->cfg.use_log) {
+      platform_free(spl->heap_id, spl->log);
    }
 
    platform_free(spl->heap_id, spl);
