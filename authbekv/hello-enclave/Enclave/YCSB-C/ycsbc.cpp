@@ -248,8 +248,8 @@ int ycsb_test(const int argc, const char *argv[]) {
   // Perform any Run phases
   for (unsigned int i = 0; i < run_workloads.size(); i++) {
     auto workload = run_workloads[i];
-    for (unsigned int i = 0; i < num_threads; ++i) {
-      wls[i].InitRunWorkload(workload.props, num_threads, i);
+    for (unsigned int j = 0; j < num_threads; ++j) {
+      wls[j].InitRunWorkload(workload.props, num_threads, j);
     }
     total_ops = stoi(workload.props[ycsbc::CoreWorkload::OPERATION_COUNT_PROPERTY]);
     timer.Start();
@@ -258,24 +258,24 @@ int ycsb_test(const int argc, const char *argv[]) {
       sgx_print("# Transaction count:\t %lu\n", total_ops);
       uint64_t run_progress = 0;
       uint64_t last_printed = 0;
-      for (unsigned int i = 0; i < num_threads; ++i) {
-        uint64_t start_op = (total_ops * i) / num_threads;
-        uint64_t end_op = (total_ops * (i + 1)) / num_threads;
+      for (unsigned int j = 0; j < num_threads; ++i) {
+        uint64_t start_op = (total_ops * j) / num_threads;
+        uint64_t end_op = (total_ops * (j + 1)) / num_threads;
 
-        work_args[i].db_ = db;
-        work_args[i].wl_ = &wls[i];
-        work_args[i].num_ops_ = end_op - start_op;
-        work_args[i].is_loading_ = false;
-        work_args[i].pmode_ = pmode;
-        work_args[i].total_ops_ = total_ops;
-        work_args[i].global_op_counter_ = &run_progress;
-        work_args[i].last_printed_ = &last_printed;
-        pthread_create(&work_threads[i], NULL, &DelegateClient, (void *)&work_args[i]);
+        work_args[j].db_ = db;
+        work_args[j].wl_ = &wls[j];
+        work_args[j].num_ops_ = end_op - start_op;
+        work_args[j].is_loading_ = false;
+        work_args[j].pmode_ = pmode;
+        work_args[j].total_ops_ = total_ops;
+        work_args[j].global_op_counter_ = &run_progress;
+        work_args[j].last_printed_ = &last_printed;
+        pthread_create(&work_threads[j], NULL, &DelegateClient, (void *)&work_args[j]);
       }
       sum = 0;
-      for (unsigned int i = 0; i < num_threads; ++i) {
-        pthread_join(work_threads[i], NULL);
-        sum += work_args[i].oks_;
+      for (unsigned int j = 0; j < num_threads; ++j) {
+        pthread_join(work_threads[j], NULL);
+        sum += work_args[j].oks_;
       }
       if (pmode != no_progress) {
         //cout << "\n";
