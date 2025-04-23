@@ -83,15 +83,15 @@ if it complains about public key not available, do
     sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
     sudo apt-get update
 
-Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
+Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
 
 To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Here is how to use:
 
-    source /opt/intel/sgxsdk/environment  
-    # Or you can put the above line in .bashrc or similar config files 
+    source /opt/intel/sgxsdk/environment
+    # Or you can put the above line in .bashrc or similar config files
     # so that you do not have to rerun this every time you create a new process
     sudo sgx-gdb ./app
-    
+
 
 ## Install Fortanix's Linux SGX Driver
 
@@ -166,7 +166,7 @@ tweezer, except for running the benchmark.
 
 To clone the module:
 
-   git submodule init
+   git submodule update --init
 
 Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer, recapped here for
 convenience:
