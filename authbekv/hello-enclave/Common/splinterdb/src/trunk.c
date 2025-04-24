@@ -8005,11 +8005,11 @@ trunk_destroy(trunk_handle *spl)
       }
       platform_free(spl->heap_id, spl->stats);
    }
-
    // release the log
    if (spl->cfg.use_log) {
       platform_free(spl->heap_id, spl->log);
    }
+
    platform_free(spl->heap_id, spl);
 }
 
@@ -8038,6 +8038,11 @@ trunk_dismount(trunk_handle *spl)
       }
       platform_free(spl->heap_id, spl->stats);
    }
+   // release the log
+   if (spl->cfg.use_log) {
+      platform_free(spl->heap_id, spl->log);
+   }
+
    platform_free(spl->heap_id, spl);
 }
 
