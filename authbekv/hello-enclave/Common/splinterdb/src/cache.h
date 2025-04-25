@@ -294,13 +294,25 @@ cache_get_ref(cache *cc, uint64 addr)
    return cc->ops->page_get_ref(cc, addr);
 }
 
+/*
+ * Note:
+ * - The 'page_get' function does not modify the original reference.
+ * - A temporary variable ('tmp') is introduced to capture the reference's
+ *   value at the time of the 'cache_get' call.
+ * - Without 'tmp', the reference might be updated with a new CoW address during
+ *   the 'cache_get' execution, which can lead to inconsistencies.
+ * - This inconsistency might cause errors, such as an authentication failure,
+ *   because the page retrieved from the cache would be associated with the old node,
+ *   while the reference points to the new CoW node
+ */
 static inline page_handle *
 cache_get(cache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed)
 {
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get(cc, ref, blocking, type, succeed);
+   page_reference tmp = *ref;
+   return cc->ops->page_get(cc, &tmp, blocking, type, succeed);
 }
 
 static inline page_handle *
@@ -309,7 +321,8 @@ cache_get_no_auth(cache *cc, page_reference *ref, bool blocking, page_type type)
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get_no_auth(cc, ref, blocking, type);
+   page_reference tmp = *ref;
+   return cc->ops->page_get_no_auth(cc, &tmp, blocking, type);
 }
 
 static inline page_handle *
@@ -318,7 +331,8 @@ cache_get_self_auth(cache *cc, page_reference *ref, bool blocking, page_type typ
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get_selfauth(cc, ref, blocking, type, succeed);
+   page_reference tmp = *ref;
+   return cc->ops->page_get_selfauth(cc, &tmp, blocking, type, succeed);
 }
 
 static inline void

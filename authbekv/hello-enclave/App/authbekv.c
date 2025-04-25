@@ -61,10 +61,11 @@ pthread_t host_timerdev_task;
 
 /* Timer device interface */
 
-/* Function to initialize the timer device configuration and set up shared
+/* Function to initialize and deinitialize the timer device configuration and set up shared
  * memory used to communicate changes in time
  */
 extern int timerdev_init(struct timer_dev** timer);
+extern int timerdev_deinit(struct timer_dev** timer);
 
 /* Timer device backend task that gets host monotonic time and updates a shared
  * counter
@@ -80,6 +81,22 @@ void create_timer_task() {
     pthread_create(&host_timerdev_task, NULL, timerdev_task, timer_dev_mem);
     pthread_setname_np(host_timerdev_task, "HOST_TIMER_DEVICE");
   }
+}
+
+void destroy_timer_task() {
+   if (!timer_dev_mem) {
+      platform_default_log("Timer device is not initialized\n");
+      return;
+   }
+
+   int ret = pthread_cancel(host_timerdev_task);
+   if (ret != 0 && ret != ESRCH) {
+      platform_default_log("Unable to cancel the thread, failed at %s: %d\n", __func__, ret);
+   }
+   pthread_join(host_timerdev_task, NULL);
+   
+   ret = timerdev_deinit(&timer_dev_mem);
+   timer_dev_mem = NULL;
 }
 
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {
