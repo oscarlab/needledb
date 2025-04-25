@@ -208,3 +208,8 @@ $ sudo ./delete_tmpfs.sh
 
 This is actually invoked the same way as other YCSB variants, and will be run
 by the script in authbekv/hello-enclave/tests.py
+
+# Misc Debugging Tips
+
+If you need to use a debugger in sgx, you need to set the optimization level to 0 in SGX_COMMON_CLFAGS
+in authbekv/hello-enclave/Makefile.
