@@ -113,6 +113,7 @@ Enclave_Cpp_Files := Enclave/Sealing/Sealing.cpp \
                      Enclave/YCSB-C/db/hashtable_db.cpp \
                      Enclave/YCSB-C/db/authbekv_db.cpp \
                      Enclave/YCSB-C/core/core_workload.cpp \
+					 Enclave/YCSB-C/core/uniform_generator.cpp \
                      Enclave/crypto/ks_crypto.cpp \
                      Enclave/crypto/sgxaes.cpp \
                      Enclave/crypto/util.cpp
@@ -536,3 +537,4 @@ clean:
 		Enclave/platform_sgx/platform.o Enclave/src/*.o \
 		Enclave/platform_sgx/laio.o Enclave/src/*.o Enclave/xxhash.o Enclave/*.o \
                 Enclave/tests/unit/*.o Enclave/tests/*.o
+

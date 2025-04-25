@@ -147,7 +147,7 @@ void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthr
   }
   
   if (request_dist == "uniform") {
-    key_chooser_ = new UniformGenerator(generator_, 0, record_count_ - 1);
+    key_chooser_ = UniformGenerator::get(generator_, 0, record_count_ - 1);
     
   } else if (request_dist == "zipfian") {
     // If the number of keys changes, we don't want to change popular keys.
@@ -166,10 +166,10 @@ void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthr
     throw utils::Exception("Unknown request distribution: " + request_dist);
   }
   
-  field_chooser_ = new UniformGenerator(generator_, 0, field_count_ - 1);
+  field_chooser_ = UniformGenerator::get(generator_, 0, field_count_ - 1);
   
   if (scan_len_dist == "uniform") {
-    scan_len_chooser_ = new UniformGenerator(generator_, 1, max_scan_len);
+    scan_len_chooser_ = UniformGenerator::get(generator_, 1, max_scan_len);
   } else if (scan_len_dist == "zipfian") {
     scan_len_chooser_ = new ZipfianGenerator(generator_, 1, max_scan_len);
   } else {
@@ -189,7 +189,7 @@ ycsbc::Generator<uint64_t> *CoreWorkload::GetFieldLenGenerator(
   if(field_len_dist == "constant") {
     return new ConstGenerator(field_len);
   } else if(field_len_dist == "uniform") {
-    return new UniformGenerator(generator_, 1, field_len);
+    return UniformGenerator::get(generator_, 1, field_len);
   } else if(field_len_dist == "zipfian") {
     return new ZipfianGenerator(generator_, 1, field_len);
   } else {
@@ -230,4 +230,5 @@ void CoreWorkload::BuildUpdate(std::vector<ycsbc::DB::KVPair> &update) {
   pair.second.append(field_len_generator_->Next(), uniform_letter_dist_(generator_));
   update.push_back(pair);
 }
+
 
