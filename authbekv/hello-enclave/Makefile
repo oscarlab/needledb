@@ -5,6 +5,9 @@ SGX_MODE ?= HW
 SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
 
+# For debugging in SGX, this must be -O0
+SGX_COMMON_CFLAGS += -O1 -Werror -g
+
 ifeq ($(shell getconf LONG_BIT), 32)
 	SGX_ARCH := x86
 else ifeq ($(findstring -m32, $(CXXFLAGS)), -m32)
@@ -28,8 +31,6 @@ ifeq ($(SGX_PRERELEASE), 1)
 $(error Cannot set SGX_DEBUG and SGX_PRERELEASE at the same time!!)
 endif
 endif
-
-SGX_COMMON_CFLAGS += -O1 -Werror -g
 
 ######## App Settings ########
 
