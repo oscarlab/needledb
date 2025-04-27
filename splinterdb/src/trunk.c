@@ -3033,17 +3033,17 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert((start_key == NULL && end_key == NULL)
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
-   // btree_dec_ref_range(spl->cc,
-   //                     &spl->cfg.btree_cfg,
-   //                     branch->root_addr,
-   //                     trunk_key_slice(spl, start_key),
-   //                     trunk_key_slice(spl, end_key),
-   //                     PAGE_TYPE_BRANCH);
-
-   trunk_enqueue_btree_dec_ref_range(
-      spl, branch->root_addr, key_create_from_slice(trunk_key_slice(spl, start_key)),
-                       key_create_from_slice(trunk_key_slice(spl, end_key)),
+   btree_dec_ref_range(spl->cc,
+                       &spl->cfg.btree_cfg,
+                       branch->root_addr,
+                       trunk_key_slice(spl, start_key),
+                       trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
+
+   // trunk_enqueue_btree_dec_ref_range(
+   //    spl, branch->root_addr, key_create_from_slice(trunk_key_slice(spl, start_key)),
+   //                     key_create_from_slice(trunk_key_slice(spl, end_key)),
+   //                     PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -5016,18 +5016,18 @@ trunk_branch_iterator_deinit(trunk_handle   *spl,
    if (itor->root_ref.addr == 0) {
       return;
    }
-   // cache        *cc        = spl->cc;
-   // btree_config *btree_cfg = &spl->cfg.btree_cfg;
+   cache        *cc        = spl->cc;
+   btree_config *btree_cfg = &spl->cfg.btree_cfg;
    slice         min_key   = itor->min_key;
    slice         max_key   = itor->max_key;
    btree_iterator_deinit(itor);
    if (should_dec_ref) {
-      // btree_dec_ref_range(
-      //    cc, btree_cfg, itor->root_ref.addr, min_key, max_key, PAGE_TYPE_BRANCH);
-      trunk_enqueue_btree_dec_ref_range(spl, itor->root_ref.addr,
-                                        key_create_from_slice(min_key),
-                                        key_create_from_slice(max_key),
-                                        PAGE_TYPE_BRANCH);
+      btree_dec_ref_range(
+         cc, btree_cfg, itor->root_ref.addr, min_key, max_key, PAGE_TYPE_BRANCH);
+      // trunk_enqueue_btree_dec_ref_range(spl, itor->root_ref.addr,
+      //                                   key_create_from_slice(min_key),
+      //                                   key_create_from_slice(max_key),
+      //                                   PAGE_TYPE_BRANCH);
    }
 }
 
