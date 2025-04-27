@@ -57,6 +57,9 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   if (!splinterdb_cfg.use_filter) {
     sgx_print("Filter is disabled in authbeKV\n");
   }
+  if (preloaded) {
+    sgx_print("db is preloaded\n");
+  }
 }
 
 AuthBeKV::~AuthBeKV()
