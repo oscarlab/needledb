@@ -10,7 +10,7 @@ pipeline {
     stage('Build') {
       steps {
         timeout(time: 20, unit: 'MINUTES') {
-	  dir("rocksdb") { 
+	  dir("rocksdb") {
             sh '''
             make shared_lib
             '''
@@ -38,9 +38,11 @@ pipeline {
     stage('Testing') {
       steps {
         timeout(time: 15, unit: 'MINUTES') {
-          sh '''
-          echo "Bye!"
-          '''
+	  dir("splinterdb") {
+            sh '''
+	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test splinterdb_quick
+	    '''
+	  }
         }
       }
     }
