@@ -137,7 +137,7 @@ def main() :
 
     results, tweezer_data_hashed = parse_tweezer_log(directory + "/" + params2filename(db="tweezer"))
     if (results) :
-            write_single_run_csv(directory+"/ycsb-tweezer-sgx1.csv", "needledb", results)
+            write_single_run_csv(directory+"/ycsb-tweezer-sgx1.csv", "tweezer", results)
 
     # Write the comparison of hashed data CSV vile
     if needledb_data_hashed or tweezer_data_hashed:
