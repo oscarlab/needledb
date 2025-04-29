@@ -708,8 +708,8 @@ void                               trunk_bundle_build_filters      (void *arg, v
 static inline void                 trunk_inc_filter                (trunk_handle *spl, routing_filter *filter);
 static inline void                 trunk_dec_filter                (trunk_handle *spl, routing_filter *filter);
 void                               trunk_compact_bundle            (void *arg, void *scratch);
-platform_status                    trunk_flush                     (trunk_handle *spl, trunk_pivot_data *pdata, int pivot_no, bool is_space_rec, page_reference *root_ref, page_handle **node_path, page_reference *ref_array,int *idx);
-platform_status                    trunk_flush_fullest             (trunk_handle *spl, int node_height, page_reference *root_ref, page_handle **node_path, page_reference *ref_array, int *idx);
+platform_status                    trunk_flush                     (trunk_handle *spl, page_handle *parent, trunk_pivot_data *pdata, bool is_space_rec);
+platform_status                    trunk_flush_fullest             (trunk_handle *spl, page_handle *node);
 static inline bool                 trunk_needs_split               (trunk_handle *spl, page_handle *node);
 int                                trunk_split_index               (trunk_handle *spl, page_handle *parent, page_handle *child, uint64 pivot_no);
 void                               trunk_split_leaf                (trunk_handle *spl, page_handle *parent, page_handle *leaf, page_reference *ref_p, page_reference *ref_ch, uint16 child_idx);
@@ -3776,11 +3776,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
 
    uint64 wait = 1;
    while (trunk_node_is_full(spl, root)) {
-      // release the lock on the root
-      trunk_node_unlock(spl, root, &new_root_ref, __LINE__);
-      trunk_node_unclaim(spl, root);
-      memcpy(&ref_array[root_height], &new_root_ref, sizeof(new_root_ref));
-      platform_status rc = trunk_flush_fullest(spl, root_height, &new_root_ref, node_path, ref_array, idx);
+      platform_status rc = trunk_flush_fullest(spl, root);
       if (!SUCCESS(rc)) {
          // TODO(yizheng.jiao): need to figure the argument for unlock
          platform_assert(0);
@@ -3789,12 +3785,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          wait = wait > 2048 ? 2048 : 2 * wait;
          trunk_node_lock(spl, root);
       }
-      trunk_node_unget(spl, &root);
-      // update root to the new root and acquire the write lock
-      new_root_ref = ref_array[root_height];
-      root = trunk_node_get(spl, &new_root_ref);
-      trunk_node_claim(spl, &root);
-      trunk_node_lock(spl, root);
    }
 
    // X. If necessary, split the root
@@ -4677,14 +4667,9 @@ trunk_room_to_flush(trunk_handle     *spl,
  */
 platform_status
 trunk_flush(trunk_handle     *spl,
-            // page_handle      *parent,
+            page_handle      *parent,
             trunk_pivot_data *pdata,
-            int               pivot_no,
-            bool              is_space_rec,
-            page_reference   *root_ref,
-            page_handle     **node_path,
-            page_reference   *ref_array,
-            int              *idx)
+            bool              is_space_rec)
 {
    platform_status rc;
 
@@ -4702,34 +4687,26 @@ trunk_flush(trunk_handle     *spl,
    page_handle *child = trunk_node_get(spl, &ref);
 
    int node_height = trunk_height(spl, child);
-   char *start_key = trunk_min_key(spl, child);
+
+   // only copy the target child
+   page_handle *cow_node = trunk_alloc(spl, node_height);
+   memcpy(cow_node->data, child->data, trunk_page_size(&spl->cfg));
+   pdata->ref.addr = cow_node->disk_addr;
+   trunk_node_unlock(spl, cow_node, &pdata->ref, __LINE__);
    trunk_node_unget(spl, &child);
 
-   int root_height;
-
-   // cow path to the target child
-   trunk_get_cow_path(spl, root_ref, start_key, node_path, ref_array, idx,
-                      &root_height, node_height);
-   *root_ref = ref_array[root_height];
-   page_reference cow_child_ref = ref_array[node_height];
-   page_handle *cow_child = trunk_node_get(spl, &cow_child_ref);
-   page_reference cow_parent_ref = ref_array[node_height + 1];
-   page_handle *cow_parent = trunk_node_get(spl, &cow_parent_ref);
-   trunk_pivot_data *cow_pdata = trunk_get_pivot_data(spl, cow_parent, pivot_no);
-   trunk_node_claim(spl, &cow_child);
-
-   if (!trunk_room_to_flush(spl, cow_parent, cow_child, cow_pdata)) {
+   if (!trunk_room_to_flush(spl, parent, cow_node, pdata)) {
       platform_error_log(
-         "Flush failed: %lu %lu\n", cow_parent->disk_addr, cow_child->disk_addr);
+         "Flush failed: %lu %lu\n", parent->disk_addr, cow_node->disk_addr);
       if (spl->cfg.use_stats) {
-         if (cow_parent->disk_addr == root_ref->addr) {
+         if (parent->disk_addr == spl->root_ref.addr) {
             spl->stats[tid].root_failed_flushes++;
          } else {
-            spl->stats[tid].failed_flushes[trunk_height(spl, cow_parent)]++;
+            spl->stats[tid].failed_flushes[trunk_height(spl, parent)]++;
          }
       }
-      trunk_node_unclaim(spl, cow_child);
-      trunk_node_unget(spl, &cow_child);
+      trunk_node_unclaim(spl, cow_node);
+      trunk_node_unget(spl, &cow_node);
       return STATUS_INVALID_STATE;
    }
 
@@ -4743,16 +4720,16 @@ trunk_flush(trunk_handle     *spl,
       pdata->srq_idx = -1;
    }
 
-   trunk_node_lock(spl, cow_child);
+   trunk_node_lock(spl, cow_node);
 
-   debug_assert(trunk_verify_node(spl, cow_child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
    if (spl->cfg.use_stats) {
-      if (cow_parent->disk_addr == root_ref->addr) {
+      if (parent->disk_addr == spl->root_ref.addr) {
          spl->stats[tid].root_flush_wait_time_ns +=
             platform_timestamp_elapsed(wait_start);
       } else {
-         spl->stats[tid].flush_wait_time_ns[trunk_height(spl, cow_parent)] +=
+         spl->stats[tid].flush_wait_time_ns[trunk_height(spl, parent)] +=
             platform_timestamp_elapsed(wait_start);
       }
       flush_start = platform_get_timestamp();
@@ -4761,73 +4738,56 @@ trunk_flush(trunk_handle     *spl,
    // flush the branch references into a new bundle in the child
    trunk_compact_bundle_req *req = TYPED_ZALLOC(spl->heap_id, req);
    trunk_bundle             *bundle =
-      trunk_flush_into_bundle(spl, cow_parent, cow_child, cow_pdata, req);
+      trunk_flush_into_bundle(spl, parent, cow_node, pdata, req);
 
    trunk_tuples_in_bundle(spl,
-                          cow_child,
+                          cow_node,
                           bundle,
                           req->input_pivot_tuple_count,
                           req->input_pivot_kv_byte_count);
    trunk_pivot_add_bundle_tuple_counts(spl,
-                                       cow_child,
+                                       cow_node,
                                        bundle,
                                        req->input_pivot_tuple_count,
                                        req->input_pivot_kv_byte_count);
-   trunk_bundle_inc_pivot_rc(spl, cow_child, bundle);
+   trunk_bundle_inc_pivot_rc(spl, cow_node, bundle);
    req->type = is_space_rec ? TRUNK_COMPACTION_TYPE_FLUSH
                             : TRUNK_COMPACTION_TYPE_SPACE_REC;
 
-   debug_assert(trunk_verify_node(spl, cow_child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
    // split child if necessary
-   if (trunk_needs_split(spl, cow_child)) {
-      // need to hold parent and child's lock before entering
-      trunk_node_claim(spl, &cow_parent);
-      trunk_node_lock(spl, cow_parent);
-      if (trunk_is_leaf(spl, cow_child)) {
+   if (trunk_needs_split(spl, cow_node)) {
+      if (trunk_is_leaf(spl, cow_node)) {
          platform_free(spl->heap_id, req);
-         uint16 child_idx = trunk_pdata_to_pivot_index(spl, cow_parent, cow_pdata);
-         debug_assert(trunk_verify_node(spl, cow_child));
+         uint16 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
+         debug_assert(trunk_verify_node(spl, cow_node));
          // the splits happens in place in cow_parent
-         trunk_split_leaf(spl, cow_parent, cow_child, &ref_p, &ref_ch, child_idx);
-         // release the lock on the parent
-         trunk_node_unlock(spl, cow_parent, &ref_array[node_height + 1], __LINE__);
-         trunk_node_unclaim(spl, cow_parent);
-         trunk_node_unget(spl, &cow_parent);
-         // need to reacquire the left child's lock for hash update
-         // trunk_node_lock(spl, cow_child);
-         // the child's hash is updated in trunk_split_leaf, need to update the ref array
-         // ref_array[node_height] = ref_ch;
-         // cow_child_ref = ref_ch;
-         debug_assert(trunk_verify_node(spl, cow_child));
-         // need to update ancestors' hash
-         trunk_node_pre_unlock(spl, cow_child, root_ref, &cow_child_ref,
-                              node_height, root_height, ref_array, idx, __LINE__);
-         trunk_node_unlock(spl, cow_child, NULL, __LINE__);
-
-         trunk_node_unclaim(spl, cow_child);
-         trunk_node_unget(spl, &cow_child);
+         trunk_split_leaf(spl, parent, cow_node, &ref_p, &ref_ch, child_idx);
+         // platform_default_log("AUTH: split_leaf addr: %lu\n", cow_node->disk_addr);
+         debug_assert(trunk_verify_node(spl, cow_node));
+         // trunk_node_unclaim(spl, cow_node);
+         // trunk_node_unget(spl, &cow_node);
          return STATUS_OK;
       } else {
-         uint64 child_idx = trunk_pdata_to_pivot_index(spl, cow_parent, cow_pdata);
-         // parent node is updated, need to update the ref array
-         trunk_split_index(spl, cow_parent, cow_child, child_idx);
-         trunk_node_unlock(spl, cow_parent, &ref_array[node_height + 1], __LINE__);
-         trunk_node_unclaim(spl, cow_parent);
+         uint64 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
+         trunk_split_index(spl, parent, cow_node, child_idx);
+         // platform_default_log("AUTH: split_index addr: %lu\n", cow_node->disk_addr);
       }
    }
+   // platform_default_log("AUTH: split if necessary addr: %lu\n", cow_node->disk_addr);
 
-   debug_assert(trunk_verify_node(spl, cow_child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
    if (spl->cfg.use_stats) {
       flush_start = platform_timestamp_elapsed(flush_start);
-      if (cow_parent->disk_addr == root_ref->addr) {
+      if (parent->disk_addr == spl->root_ref.addr) {
          spl->stats[tid].root_flush_time_ns += flush_start;
          if (flush_start > spl->stats[tid].root_flush_time_max_ns) {
             spl->stats[tid].root_flush_time_max_ns = flush_start;
          }
       } else {
-         const uint32 h = trunk_height(spl, cow_parent);
+         const uint32 h = trunk_height(spl, parent);
          spl->stats[tid].flush_time_ns[h] += flush_start;
          if (flush_start > spl->stats[tid].flush_time_max_ns[h]) {
             spl->stats[tid].flush_time_max_ns[h] = flush_start;
@@ -4835,17 +4795,10 @@ trunk_flush(trunk_handle     *spl,
       }
    }
 
-   trunk_node_unget(spl, &cow_parent);
-   trunk_node_pre_unlock(spl, cow_child, root_ref, &cow_child_ref,
-                         node_height, root_height, ref_array, idx, __LINE__);
-   // trunk_node_unlock(spl, cow_child, &ref, __LINE__);
-   trunk_node_unlock(spl, cow_child, NULL, __LINE__);
+   trunk_node_unlock(spl, cow_node, &pdata->ref, __LINE__);
 
-   // TODO(yizheng.jiao): Get rid of this copy
-   // memcpy(&pdata->ref, &ref, sizeof(ref));
-
-   trunk_node_unclaim(spl, cow_child);
-   trunk_node_unget(spl, &cow_child);
+   trunk_node_unclaim(spl, cow_node);
+   trunk_node_unget(spl, &cow_node);
 
    trunk_default_log_if_enabled(
       spl,
@@ -4868,13 +4821,7 @@ trunk_flush(trunk_handle     *spl,
  * If the node is still full, it then flushes the pivot with the most tuples.
  */
 platform_status
-trunk_flush_fullest(trunk_handle     *spl, 
-                  //   page_handle      *node,
-                    int               node_height,
-                    page_reference   *root_ref,
-                    page_handle     **node_path,
-                    page_reference   *ref_array,
-                    int              *idx)
+trunk_flush_fullest(trunk_handle *spl, page_handle *node)
 {
    platform_status rc               = STATUS_OK;
    uint16          fullest_pivot_no = TRUNK_INVALID_PIVOT_NO;
@@ -4883,9 +4830,6 @@ trunk_flush_fullest(trunk_handle     *spl,
    if (spl->cfg.use_stats) {
       tid = platform_get_tid();
    }
-
-   page_reference ref = ref_array[node_height];
-   page_handle *node = trunk_node_get(spl, &ref);
 
    /*
     * Note that trunk_num_children *must* be called at every loop iteration,
@@ -4897,7 +4841,7 @@ trunk_flush_fullest(trunk_handle     *spl,
       trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
       // if a pivot has too many branches, just flush it here
       if (trunk_pivot_needs_flush(spl, node, pdata)) {
-         rc = trunk_flush(spl, pdata, pivot_no, FALSE, root_ref, node_path, ref_array, idx);
+         rc = trunk_flush(spl, node, pdata, FALSE);
          if (!SUCCESS(rc)) {
             return rc;
          }
@@ -4914,9 +4858,6 @@ trunk_flush_fullest(trunk_handle     *spl,
       {
          fullest_pivot_no = pivot_no;
       }
-      trunk_node_unget(spl, &node);
-      ref = ref_array[node_height];
-      node = trunk_node_get(spl, &ref);
    }
    if (trunk_node_is_full(spl, node)) {
       if (spl->cfg.use_stats) {
@@ -4929,9 +4870,9 @@ trunk_flush_fullest(trunk_handle     *spl,
       platform_assert(fullest_pivot_no != TRUNK_INVALID_PIVOT_NO);
       trunk_pivot_data *pdata =
          trunk_get_pivot_data(spl, node, fullest_pivot_no);
-      rc = trunk_flush(spl, pdata, fullest_pivot_no, FALSE, root_ref, node_path, ref_array, idx);
+      rc = trunk_flush(spl, node, pdata, FALSE);
    }
-   trunk_node_unget(spl, &node);
+   
    return rc;
 }
 
@@ -5245,28 +5186,18 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    bool flush_happened = FALSE;
    uint16 height = trunk_height(spl, node);
    if (height != 0 && trunk_node_is_full(spl, node)) {
-      // trunk_node_claim(spl, &node);
-      // trunk_node_lock(spl, node);
-      rc = STATUS_OK;
-      while (SUCCESS(rc) && trunk_node_is_full(spl, node)) {
-         rc = trunk_flush_fullest(spl, height, &new_root_ref, node_path, ref_array, idx);
-         flush_happened = TRUE;
-      }
-      trunk_node_unget(spl, &node);
-      // need to update the hash based on the new node
-      new_root_ref = ref_array[root_height];
-      node_ref = ref_array[req->height];
-      node = trunk_node_get(spl, &node_ref);
       trunk_node_claim(spl, &node);
       trunk_node_lock(spl, node);
+      rc = STATUS_OK;
+      while (SUCCESS(rc) && trunk_node_is_full(spl, node)) {
+         rc = trunk_flush_fullest(spl, node);
+         flush_happened = TRUE;
+      }
       trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref, 
                             node_height, root_height, ref_array, idx, __LINE__);
 
       trunk_node_unlock(spl, node, NULL, __LINE__);
       trunk_node_unclaim(spl, node);
-      // trunk_node_unget(spl, &node);
-      // node_ref = ref_array[req->height];
-      // node = trunk_node_get(spl, &node_ref);
    }
 
    // timers for stats if enabled
@@ -5675,8 +5606,8 @@ trunk_flush_node(trunk_handle *spl, page_reference *ref, void *arg)
            pivot_no++) {
          trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
          if (trunk_pivot_branch_count(spl, node, pdata) != 0) {
-            // platform_status rc = trunk_flush(spl, node, pdata, FALSE);
-            // platform_assert_status_ok(rc);
+            platform_status rc = trunk_flush(spl, node, pdata, FALSE);
+            platform_assert_status_ok(rc);
          }
       }
    }
@@ -5833,8 +5764,6 @@ trunk_split_index(trunk_handle *spl,
    trunk_close_log_stream_if_enabled(spl, &stream);
 
    // need to set the ancestor's ref for the right node
-   // trunk_pivot_data *pdata = trunk_get_pivot_data(spl, parent, pivot_no + 1);
-   // trunk_node_unlock(spl, right_node, pdata->ref, __LINE__);
    trunk_set_pivot_data_ref(spl, parent, pivot_no + 1, right_node);
    trunk_node_unlock(spl, right_node, NULL, __LINE__);
    trunk_node_unclaim(spl, right_node);
@@ -6243,14 +6172,10 @@ trunk_split_leaf(trunk_handle *spl,
 
          debug_assert(trunk_verify_node(spl, leaf));
          trunk_set_pivot_data_ref(spl, parent, leaf_no + child_idx - 1, leaf);
-         if (leaf_no == 1) {
-            // need to store the left node's updated hash
-            // trunk_node_unlock(spl, leaf, ref_leaf, __LINE__);
-         }else {
-            trunk_node_unlock(spl, leaf, NULL, __LINE__);
-            trunk_node_unclaim(spl, leaf);
-            trunk_node_unget(spl, &leaf);
-         }
+         
+         trunk_node_unlock(spl, leaf, NULL, __LINE__);
+         trunk_node_unclaim(spl, leaf);
+         trunk_node_unget(spl, &leaf);
       }
 
       leaf = new_leaf;
@@ -6819,7 +6744,7 @@ trunk_reclaim_space(trunk_handle *spl)
          if (spl->cfg.use_stats) {
             sr_start = platform_get_timestamp();
          }
-         // platform_status rc = trunk_flush(spl, node, pdata, TRUE);
+         platform_status rc = trunk_flush(spl, node, pdata, TRUE);
          if (spl->cfg.use_stats) {
             const threadid tid    = platform_get_tid();
             uint16         height = trunk_height(spl, node);
@@ -6827,12 +6752,12 @@ trunk_reclaim_space(trunk_handle *spl)
             spl->stats[tid].space_rec_time_ns[height] +=
                platform_timestamp_elapsed(sr_start);
          }
-         // if (!SUCCESS(rc)) {
-         //    trunk_node_unlock(spl, node, &space_rec.ref, __LINE__);
-         //    trunk_node_unclaim(spl, node);
-         //    trunk_node_unget(spl, &node);
-         //    continue;
-         // }
+         if (!SUCCESS(rc)) {
+            trunk_node_unlock(spl, node, &space_rec.ref, __LINE__);
+            trunk_node_unclaim(spl, node);
+            trunk_node_unget(spl, &node);
+            continue;
+         }
       }
       trunk_node_unlock(spl, node, &space_rec.ref, __LINE__);
       trunk_node_unclaim(spl, node);
