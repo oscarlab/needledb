@@ -44,7 +44,8 @@ pipeline {
 	    '''
 	  }
 	  dir("authbekv/hello-enclave") {
-            sh '''
+            sh '''#!/bin/bash
+	    source /opt/intel/sgxsdk/environment
 	    ./app --unit_test splinterdb_quick
 	    '''
 	  }
