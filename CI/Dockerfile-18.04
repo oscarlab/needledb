@@ -52,10 +52,10 @@ RUN cd linux-sgx && make sdk_install_pkg
 RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
 
 # (a) Install PSW
-# RUN cd linux-sgx && make deb_psw_pkg
+RUN cd linux-sgx && make deb_psw_pkg
 # RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-headers/*.deb
 # RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-enclave-common/*.deb
-# RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
 # RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-epid/*.deb
 # RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-launch/*.deb
 # RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-quote-ex/*.deb
