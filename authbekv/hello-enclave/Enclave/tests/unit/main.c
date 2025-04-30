@@ -483,3 +483,72 @@ ctest_usage(const char *progname, int program_is_unit_test)
 }
 
 
+/*
+ * Implements equality assertion check.
+ */
+void
+assert_equal(intmax_t    exp,
+             intmax_t    real,
+             const char *caller,
+             int         line,
+             const char *message,
+             ...)
+{
+   if (exp != real) {
+     platform_default_log(message);
+     platform_default_log("%s:%d  expected %" PRIdMAX ", got %" PRIdMAX,
+			  caller,
+			  line,
+			  exp,
+			  real);
+   }
+}
+
+void
+assert_not_equal(intmax_t    exp,
+                 intmax_t    real,
+                 const char *caller,
+                 int         line,
+                 const char *message,
+                 ...)
+{
+   if ((exp) == (real)) {
+      platform_default_log(message);
+      platform_default_log("%s:%d  Value should not be %" PRIdMAX, caller, line, real);
+   }
+}
+
+
+void
+assert_null(void *real, const char *caller, int line)
+{
+   if ((real) != NULL) {
+      platform_default_log("%s:%d  should be NULL", caller, line);
+   }
+}
+
+void
+assert_not_null(const void *real, const char *caller, int line)
+{
+   if (real == NULL) {
+      platform_default_log("%s:%d  should not be NULL", caller, line);
+   }
+}
+
+void
+assert_true(int real, const char *caller, int line, const char *message, ...)
+{
+   if ((real) == 0) {
+      platform_default_log(message);
+      platform_default_log("%s:%d  should be true", caller, line);
+   }
+}
+
+void
+assert_false(int real, const char *caller, int line, const char *message, ...)
+{
+   if ((real) != 0) {
+      platform_default_log(message);
+      platform_default_log("%s:%d  should be false", caller, line);
+   }
+}

@@ -165,6 +165,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
         Enclave/tests/unit/writable_buffer_test.c \
         Enclave/tests/unit/btree_stress_test.c \
         Enclave/tests/unit/splinter_test.c \
+        Enclave/tests/unit/splinterdb_quick_test.c \
         Enclave/tests/unit/util_test.c \
         Enclave/tests/unit/main.c \
 	Enclave/tests/functional/test_async.c \
@@ -403,6 +404,9 @@ Enclave/tests/unit/writable_buffer_test.o: Enclave/tests/unit/writable_buffer_te
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 Enclave/tests/unit/btree_stress_test.o: Enclave/tests/unit/btree_stress_test.c
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+	@echo "CC   <=  $<"
+Enclave/tests/unit/splinterdb_quick_test.o: Enclave/tests/unit/splinterdb_quick_test.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 Enclave/tests/unit/splinter_test.o: Enclave/tests/unit/splinter_test.c
