@@ -43,7 +43,12 @@ pipeline {
 	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test splinterdb_quick
 	    '''
 	  }
-        }
+	  dir("authbekv/hello-enclave") {
+            sh '''
+	    ./app --unit_test splinterdb_quick
+	    '''
+	  }
+	}
       }
     }
   }
