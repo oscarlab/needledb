@@ -501,6 +501,7 @@ assert_equal(intmax_t    exp,
 			  line,
 			  exp,
 			  real);
+     assert(0);
    }
 }
 
@@ -515,6 +516,7 @@ assert_not_equal(intmax_t    exp,
    if ((exp) == (real)) {
       platform_default_log(message);
       platform_default_log("%s:%d  Value should not be %" PRIdMAX, caller, line, real);
+      assert(0);
    }
 }
 
@@ -532,6 +534,7 @@ assert_not_null(const void *real, const char *caller, int line)
 {
    if (real == NULL) {
       platform_default_log("%s:%d  should not be NULL", caller, line);
+      assert(0);
    }
 }
 
@@ -541,6 +544,7 @@ assert_true(int real, const char *caller, int line, const char *message, ...)
    if ((real) == 0) {
       platform_default_log(message);
       platform_default_log("%s:%d  should be true", caller, line);
+      assert(0);
    }
 }
 
@@ -550,5 +554,6 @@ assert_false(int real, const char *caller, int line, const char *message, ...)
    if ((real) != 0) {
       platform_default_log(message);
       platform_default_log("%s:%d  should be false", caller, line);
+      assert(0);
    }
 }
