@@ -225,9 +225,8 @@ CTEST2(splinterdb_quick, test_apis_for_max_key_length)
 
    // **** Should not find this large-key once it's deleted
    rc = splinterdb_lookup(data->kvsb, large_key, &result);
-   //ASSERT_EQUAL(0, rc);
-   /* Test that a failure makes it out in CI */
-   ASSERT_EQUAL(1, rc);
+   ASSERT_EQUAL(0, rc);
+
    ASSERT_FALSE(splinterdb_lookup_found(&result));
 }
 

@@ -83,15 +83,15 @@ if it complains about public key not available, do
     sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
     sudo apt-get update
 
-Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
+Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
 
 To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Here is how to use:
 
-    source /opt/intel/sgxsdk/environment  
-    # Or you can put the above line in .bashrc or similar config files 
+    source /opt/intel/sgxsdk/environment
+    # Or you can put the above line in .bashrc or similar config files
     # so that you do not have to rerun this every time you create a new process
     sudo sgx-gdb ./app
-    
+
 
 ## Install Fortanix's Linux SGX Driver
 
@@ -120,7 +120,7 @@ Note: You need to reboot the machine to make sgx module take effect
     git clone git@github.com:intel/intel-sgx-ssl.git
     cd intel-sgx-ssl/openssl_source
     source /opt/intel/sgxsdk/environment
-    wget https://github.com/openssl/openssl/releases/download/openssl-3.0.13/openssl-3.0.13.tar.gz
+    wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
     cd ../Linux
     make all
     sudo make install
