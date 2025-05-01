@@ -27,6 +27,7 @@ RUN apt-get install -y                      \
 		       gcc                  \
     	    	       git                  \
 		       libaio-dev           \
+		       libcap-dev           \
 		       libcurl4-openssl-dev \
 		       libprotobuf-dev      \
 		       libssl-dev           \
@@ -65,5 +66,9 @@ RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-uae-service/*.deb
 RUN git clone https://github.com/intel/intel-sgx-ssl.git
 RUN cd intel-sgx-ssl/openssl_source && wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
 RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all FIPS=1 && make install
+
+# And install sgx-test, for debugging
+RUN git clone https://github.com/ayeks/SGX-hardware.git
+RUN cd SGX-hardware && make
 
 CMD ["bash"]
