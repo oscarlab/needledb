@@ -27,8 +27,12 @@ pipeline {
 	  }
 	  dir("authbekv/hello-enclave") {
 	    sh '''#!/bin/bash
-	    source /opt/intel/sgxsdk/environment
-	    ./make.sh
+	    ls -l /opt/
+	    ls -l /opt/intel
+	    ls -l /opt/intel/sgxssl
+	    ls -l /opt/intel/sgxssl/include
+	    ls -l /opt/intel/sgxssl/include/nofilefunc
+	    source /opt/intel/sgxsdk/environment && ./make.sh
             '''
 	  }
         }
