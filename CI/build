@@ -3,6 +3,7 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
+    args '--device=/dev/isgx:/dev/isgx'
     label 'sgx'}
   }
 
