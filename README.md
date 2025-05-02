@@ -64,26 +64,9 @@ and run
 
     sudo dpkg -i *.deb
 
-(c) install debugging symbols
+If you want to install debugging symbols, also run
 
-First, you likely have to add an additional repository list file to find the packages
-
-    sudo vim /etc/apt/sources.list.d/intel-sgx.list
-    # paste the following line into the file:
-    deb [arch=amd64] https://download.01.org/intel-sgx/sgx_repo/ubuntu bionic main
-
-Then, try
-
-    sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym=CORRECT_VERSION
-    # example
-    sudo apt-get install libsgx-urts-dbgsym=2.12.100.3-bionic1
-
-if it complains about public key not available, do
-
-    sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
-    sudo apt-get update
-
-Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
+    sudo dpkg -i *.ddeb
 
 To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Here is how to use:
 
