@@ -3,6 +3,7 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
+    args '--device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd'
     label 'sgx'}
   }
 
@@ -10,7 +11,7 @@ pipeline {
     stage('Build') {
       steps {
         timeout(time: 20, unit: 'MINUTES') {
-	  dir("rocksdb") { 
+	  dir("rocksdb") {
             sh '''
             make shared_lib
             '''
@@ -38,10 +39,24 @@ pipeline {
     stage('Testing') {
       steps {
         timeout(time: 15, unit: 'MINUTES') {
-          sh '''
-          echo "Bye!"
-          '''
-        }
+	  dir("splinterdb") {
+            sh '''
+	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test splinterdb_quick
+	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test writable_buffer
+	    '''
+	  }
+	  dir("authbekv/hello-enclave") {
+            sh '''#!/bin/bash
+	    source /opt/intel/sgxsdk/environment
+	    /SGX-hardware/test-sgx
+	    ls -l /dev/isgx
+	    ls -l /var/run/aesmd
+	    ./app --unit_test splinterdb_quick
+	    ./app --unit_test writable_buffer
+#   	    ./app --unit_test btree
+	    '''
+	  }
+	}
       }
     }
   }
