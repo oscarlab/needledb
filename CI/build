@@ -42,6 +42,7 @@ pipeline {
 	  dir("splinterdb") {
             sh '''
 	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test splinterdb_quick
+	    LD_LIBRARY_PATH=./build/lib ./build/bin/unit_test writable_buffer
 	    '''
 	  }
 	  dir("authbekv/hello-enclave") {
@@ -51,6 +52,8 @@ pipeline {
 	    ls -l /dev/isgx
 	    ls -l /var/run/aesmd
 	    ./app --unit_test splinterdb_quick
+	    ./app --unit_test writable_buffer
+#   	    ./app --unit_test btree
 	    '''
 	  }
 	}
