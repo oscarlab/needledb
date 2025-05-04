@@ -13,110 +13,6 @@
 #include "splinterdb/data.h"
 #include "util.h"
 
-
-/*
- * KEYS
- *
- * Structures for passing around and manipulating keys in memory.
- * These functions are like those for slices: they do not manage the
- * underlying memory that holds the bytes of they key.  So they are
- * essentially just pointers that carry around a little metadata.
- *
- * We also define two special keys, +/-infinity, for specifying
- * iterator ranges and similar applications.
- *
- * The key type is not exposed to the user in any way, since the API
- * does not require them to deal with infinite keys.
- */
-
-typedef enum {
-   NEGATIVE_INFINITY = 1,
-   USER_KEY          = 2,
-   POSITIVE_INFINITY = 3,
-} key_type;
-
-typedef struct key {
-   key_type kind;
-   slice    user_slice;
-} key;
-
-#define NEGATIVE_INFINITY_KEY                                                  \
-   ((key){.kind = NEGATIVE_INFINITY, .user_slice = INVALID_SLICE})
-#define POSITIVE_INFINITY_KEY                                                  \
-   ((key){.kind = POSITIVE_INFINITY, .user_slice = INVALID_SLICE})
-#define NULL_KEY ((key){.kind = USER_KEY, .user_slice = NULL_SLICE})
-
-static inline bool
-key_is_negative_infinity(key k)
-{
-   return k.kind == NEGATIVE_INFINITY;
-}
-
-static inline bool
-key_is_positive_infinity(key k)
-{
-   return k.kind == POSITIVE_INFINITY;
-}
-
-static inline bool
-key_is_user_key(key k)
-{
-   return k.kind == USER_KEY;
-}
-
-static inline slice
-key_slice(key k)
-{
-   debug_assert(k.kind == USER_KEY);
-   return k.user_slice;
-}
-
-static inline key
-key_create_from_slice(slice user_slice)
-{
-   return (key){.kind = USER_KEY, .user_slice = user_slice};
-}
-
-static inline key
-key_create(uint64 length, const void *data)
-{
-   return (key){.kind = USER_KEY, .user_slice = slice_create(length, data)};
-}
-
-static inline bool
-key_equals(key a, key b)
-{
-   return a.kind == b.kind
-          && IMPLIES(a.kind == USER_KEY,
-                     slices_equal(a.user_slice, b.user_slice));
-}
-
-static inline bool
-key_is_null(key k)
-{
-   return k.kind == USER_KEY && slice_is_null(k.user_slice);
-}
-
-static inline uint64
-key_length(key k)
-{
-   return k.kind == USER_KEY ? slice_length(k.user_slice) : 0;
-}
-
-static inline const void *
-key_data(key k)
-{
-   debug_assert(k.kind == USER_KEY);
-   return slice_data(k.user_slice);
-}
-
-static inline void
-key_copy_contents(void *dst, key k)
-{
-   debug_assert(k.kind == USER_KEY);
-   slice_copy_contents(dst, k.user_slice);
-}
-
 /*
  * KEY BUFFERS
  *
@@ -128,7 +24,6 @@ key_copy_contents(void *dst, key k)
 
 #define DEFAULT_KEY_BUFFER_SIZE (128)
 typedef struct {
-   key_type        kind;
    writable_buffer wb;
    char            default_buffer[DEFAULT_KEY_BUFFER_SIZE];
 } gc_key_buffer;
@@ -137,22 +32,9 @@ typedef struct {
  * gc_key_buffer functions
  */
 
-static inline key
-key_buffer_key(gc_key_buffer *kb)
-{
-   if (kb->kind == NEGATIVE_INFINITY) {
-      return NEGATIVE_INFINITY_KEY;
-   } else if (kb->kind == POSITIVE_INFINITY) {
-      return POSITIVE_INFINITY_KEY;
-   } else {
-      return key_create_from_slice(writable_buffer_to_slice(&kb->wb));
-   }
-}
-
 static inline void
 key_buffer_init(gc_key_buffer *kb, platform_heap_id hid)
 {
-   kb->kind = USER_KEY;
    writable_buffer_init_with_buffer(
       &kb->wb, hid, sizeof(kb->default_buffer), kb->default_buffer, 0);
 }
@@ -160,28 +42,14 @@ key_buffer_init(gc_key_buffer *kb, platform_heap_id hid)
 static inline platform_status
 key_buffer_copy_slice(gc_key_buffer *kb, slice src)
 {
-   kb->kind = USER_KEY;
    return writable_buffer_copy_slice(&kb->wb, src);
 }
 
 static inline platform_status
-key_buffer_copy_key(gc_key_buffer *kb, key src)
-{
-   if (key_is_negative_infinity(src)) {
-      kb->kind = NEGATIVE_INFINITY;
-   } else if (key_is_positive_infinity(src)) {
-      kb->kind = POSITIVE_INFINITY;
-   } else {
-      return key_buffer_copy_slice(kb, key_slice(src));
-   }
-   return STATUS_OK;
-}
-
-static inline platform_status
-key_buffer_init_from_key(gc_key_buffer *kb, platform_heap_id hid, key src)
+key_buffer_init_from_key(gc_key_buffer *kb, platform_heap_id hid, slice src)
 {
    key_buffer_init(kb, hid);
-   return key_buffer_copy_key(kb, src);
+   return key_buffer_copy_slice(kb, src);
 }
 
 static inline uint64
@@ -194,14 +62,12 @@ key_buffer_length(gc_key_buffer *kb)
 static inline platform_status
 key_buffer_resize(gc_key_buffer *kb, uint64 length)
 {
-   kb->kind = USER_KEY;
    return writable_buffer_resize(&kb->wb, length);
 }
 
 static inline void *
 key_buffer_data(gc_key_buffer *kb)
 {
-   debug_assert(kb->kind == USER_KEY);
    return writable_buffer_data(&kb->wb);
 }
 
@@ -210,17 +76,6 @@ key_buffer_deinit(gc_key_buffer *kb)
 {
    writable_buffer_deinit(&kb->wb);
 }
-
-#define DECLARE_AUTO_KEY_BUFFER(kb, hid)                                       \
-   gc_key_buffer kb __attribute__((cleanup(key_buffer_deinit)));               \
-   key_buffer_init(&kb, hid)
-
-/* Success will be stored in rc, which must already be declared. */
-#define KEY_CREATE_LOCAL_COPY(rc, dst, hid, src)                               \
-   DECLARE_AUTO_KEY_BUFFER(dst##kb, hid);                                      \
-   rc      = key_buffer_copy_key(&dst##kb, src);                               \
-   key dst = key_buffer_key(&dst##kb)
-
 
 /*
  * ON-DISK KEY REPRESENTATION
@@ -254,43 +109,6 @@ sizeof_ondisk_key_data(const ondisk_key *odk)
       return odk->length;
    }
 }
-
-/*
- * How much space would be required for the bytes field of an ondisk_key
- * holding k.
- */
-static inline uint64
-ondisk_key_required_data_capacity(key k)
-{
-   return key_length(k);
-}
-
-static inline key
-ondisk_key_to_key(const ondisk_key *odk)
-{
-   if (odk->length == ONDISK_KEY_NEGATIVE_INFINITY) {
-      return NEGATIVE_INFINITY_KEY;
-   } else if (odk->length == ONDISK_KEY_POSITIVE_INFINITY) {
-      return POSITIVE_INFINITY_KEY;
-   } else {
-      return key_create(odk->length, odk->bytes);
-   }
-}
-
-static inline void
-copy_key_to_ondisk_key(ondisk_key *odk, key k)
-{
-   odk->flags = ONDISK_KEY_DEFAULT_FLAGS;
-   if (key_is_user_key(k)) {
-      odk->length = key_length(k);
-      memcpy(odk->bytes, key_data(k), key_length(k));
-   } else if (key_is_negative_infinity(k)) {
-      odk->length = ONDISK_KEY_NEGATIVE_INFINITY;
-   } else if (key_is_positive_infinity(k)) {
-      odk->length = ONDISK_KEY_POSITIVE_INFINITY;
-   }
-}
-
 
 static inline char *
 message_type_string(message_type type)

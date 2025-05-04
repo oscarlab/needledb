@@ -2726,19 +2726,19 @@ trunk_replace_bundle_branches(trunk_handle             *spl,
 
    // de-ref the dead branches
    uint16 num_children = trunk_num_children(spl, node);
-   for (uint16 branch_no = bundle_start_branch; branch_no != bundle_end_branch;
-        branch_no        = trunk_add_branch_number(spl, branch_no, 1))
-   {
-      trunk_branch *branch = trunk_get_branch(spl, node, branch_no);
-      for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
-         if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
-            const char *start_key = trunk_get_pivot(spl, node, pivot_no);
-            const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
-            trunk_zap_branch_range(
-               spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
-         }
-      }
-   }
+   // for (uint16 branch_no = bundle_start_branch; branch_no != bundle_end_branch;
+   //      branch_no        = trunk_add_branch_number(spl, branch_no, 1))
+   // {
+   //    trunk_branch *branch = trunk_get_branch(spl, node, branch_no);
+   //    for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
+   //       if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
+   //          const char *start_key = trunk_get_pivot(spl, node, pivot_no);
+   //          const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
+   //          trunk_zap_branch_range(
+   //             spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
+   //       }
+   //    }
+   // }
 
    // add new branch
    uint16 new_branch_no = UINT16_MAX;
@@ -2959,12 +2959,19 @@ trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
                routing_filter_zap(spl->cc, &task->args.filter);
                break;
             case TRUNK_GC_TYPE_BTREE_DEC_REF_RANGE:
+               // platform_default_log("gc branch: start_key: %s, end_key: %s\n",
+               //                      task->args.btree_dec_ref_range.min_key.wb.length == 0
+               //                         ? "NULL"
+               //                         : task->args.btree_dec_ref_range.min_key.default_buffer,
+               //                      task->args.btree_dec_ref_range.max_key.wb.length == 0
+               //                         ? "NULL"
+               //                         : task->args.btree_dec_ref_range.max_key.default_buffer);
                btree_dec_ref_range(
                   spl->cc,
                   &spl->cfg.btree_cfg,
                   task->args.btree_dec_ref_range.root_addr,
-                  key_buffer_key(&task->args.btree_dec_ref_range.min_key).user_slice,
-                  key_buffer_key(&task->args.btree_dec_ref_range.max_key).user_slice,
+                  task->args.btree_dec_ref_range.min_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.min_key.default_buffer),
+                  task->args.btree_dec_ref_range.max_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.max_key.default_buffer),
                   PAGE_TYPE_BRANCH);
                key_buffer_deinit(&task->args.btree_dec_ref_range.min_key);
                key_buffer_deinit(&task->args.btree_dec_ref_range.max_key);
@@ -3002,8 +3009,8 @@ trunk_enqueue_routing_filter_zap(trunk_handle *spl, routing_filter *filter)
 static inline void
 trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
                                   uint64        btree_root_addr,
-                                  key           start_key,
-                                  key           end_key,
+                                  slice           start_key,
+                                  slice           end_key,
                     page_type           type)
 {
    debug_assert(type == PAGE_TYPE_BRANCH);
@@ -3036,17 +3043,15 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert((start_key == NULL && end_key == NULL)
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
-   btree_dec_ref_range(spl->cc,
-                       &spl->cfg.btree_cfg,
-                       branch->root_addr,
-                       trunk_key_slice(spl, start_key),
-                       trunk_key_slice(spl, end_key),
-                       PAGE_TYPE_BRANCH);
-
-   // trunk_enqueue_btree_dec_ref_range(
-   //    spl, branch->root_addr, key_create_from_slice(trunk_key_slice(spl, start_key)),
-   //                     key_create_from_slice(trunk_key_slice(spl, end_key)),
+   // btree_dec_ref_range(spl->cc,
+   //                     &spl->cfg.btree_cfg,
+   //                     branch->root_addr,
+   //                     trunk_key_slice(spl, start_key),
+   //                     trunk_key_slice(spl, end_key),
    //                     PAGE_TYPE_BRANCH);
+
+   trunk_enqueue_btree_dec_ref_range(
+      spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -4237,9 +4242,6 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       }
       platform_assert(pos != TRUNK_MAX_PIVOTS);
       debug_assert(pdata->generation < compact_req->max_pivot_generation);
-      // This was used to decrement the count for the pivot filters
-      //    removed to avoid missing pivot filters for read threads
-      //    the filters will be garbage collected after no other threads working on the old path 
       trunk_dec_filter(spl, &pdata->filter);
       pdata->filter = filter_scratch->filter[pos];
       ZERO_CONTENTS(&filter_scratch->filter[pos]);
