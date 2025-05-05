@@ -160,7 +160,7 @@ void* DelegateClient(void *arg) {
 
 extern "C"
 int ycsb_scan_test(const int argc, const char *argv[], const char* key_name) {
-    utils::Properties props;
+  utils::Properties props;
   WorkloadProperties load_workload;
   vector<WorkloadProperties> run_workloads;
   ParseCommandLine(argc, argv, props, load_workload, run_workloads);
