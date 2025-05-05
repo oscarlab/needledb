@@ -3051,9 +3051,6 @@ trunk_zap_branch_range(trunk_handle *spl,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
-
-   // trunk_enqueue_btree_dec_ref_range(
-   //    spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 static inline void
@@ -3068,13 +3065,6 @@ trunk_zap_branch_range_async(trunk_handle *spl,
    platform_assert((start_key == NULL && end_key == NULL)
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
-   // btree_dec_ref_range(spl->cc,
-   //                     &spl->cfg.btree_cfg,
-   //                     branch->root_addr,
-   //                     trunk_key_slice(spl, start_key),
-   //                     trunk_key_slice(spl, end_key),
-   //                     PAGE_TYPE_BRANCH);
-
    trunk_enqueue_btree_dec_ref_range(
       spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
@@ -3991,7 +3981,6 @@ trunk_dec_filter(trunk_handle *spl, routing_filter *filter)
    }
    cache *cc = spl->cc;
    routing_filter_zap(cc, filter);
-   // trunk_enqueue_routing_filter_zap(spl, filter);
 }
 
 static inline void
@@ -4000,8 +3989,6 @@ trunk_dec_filter_async(trunk_handle *spl, routing_filter *filter)
    if (filter->addr == 0) {
       return;
    }
-   // cache *cc = spl->cc;
-   // routing_filter_zap(cc, filter);
    trunk_enqueue_routing_filter_zap(spl, filter);
 }
 
@@ -4506,7 +4493,7 @@ out:
    spl->root_ref = new_root_ref;
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
-   // trunk_maybe_reclaim_space(spl);
+   trunk_maybe_reclaim_space(spl);
    trunk_update_unlock(spl);
    
    return;

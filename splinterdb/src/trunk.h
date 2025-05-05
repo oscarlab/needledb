@@ -182,7 +182,7 @@ typedef struct trunk_compacted_memtable {
  * circumstances garbage-collect a branch or filter while there still exist
  * readers that could access it.  A new version of the trunk without the race
  * will be merged soon.  In the meantime, the gc system just delays garbage
- * collection of branches and filters by 10 seconds, which should be pleanty
+ * collection of branches and filters by 10 seconds, which should be plenty
  * enough time to ensure that any old readers will have finished. */
 
 typedef enum trunk_gc_type {
