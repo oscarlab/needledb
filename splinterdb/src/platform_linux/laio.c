@@ -87,6 +87,9 @@ io_handle_init(laio_handle         *io,
    } else {
       io->fd = open(cfg->filename, cfg->flags);
    }
+   if (io->fd == -1){
+     platform_error_log("Failed to open database file %s with error: %s\n", cfg->filename, strerror(errno));
+   }
    platform_assert(io->fd != -1);
 
    req_size =
