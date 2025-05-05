@@ -7081,7 +7081,8 @@ trunk_lookup(trunk_handle *spl, char *key, merge_accumulator *result)
    }
 
    // hold root read lock to prevent memtable flush
-   page_handle *node = trunk_node_get(spl, &spl->root_ref);
+   page_reference root_ref = spl->root_ref;
+   page_handle *node = trunk_node_get(spl, &root_ref);
 
    // release memtable lookup lock
    memtable_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
