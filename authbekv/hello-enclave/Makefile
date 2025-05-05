@@ -5,6 +5,9 @@ SGX_MODE ?= HW
 SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
 
+# For debugging in SGX, this must be -O0
+SGX_COMMON_CFLAGS += -O1 -Werror -g
+
 ifeq ($(shell getconf LONG_BIT), 32)
 	SGX_ARCH := x86
 else ifeq ($(findstring -m32, $(CXXFLAGS)), -m32)
@@ -21,6 +24,7 @@ else
 	SGX_LIBRARY_PATH := $(SGX_SDK)/lib64
 	SGX_ENCLAVE_SIGNER := $(SGX_SDK)/bin/x64/sgx_sign
 	SGX_EDGER8R := $(SGX_SDK)/bin/x64/sgx_edger8r
+	SGX_SSL := /opt/intel/sgxssl
 endif
 
 ifeq ($(SGX_DEBUG), 1)
@@ -28,8 +32,6 @@ ifeq ($(SGX_PRERELEASE), 1)
 $(error Cannot set SGX_DEBUG and SGX_PRERELEASE at the same time!!)
 endif
 endif
-
-SGX_COMMON_CFLAGS += -O1 -Werror -g
 
 ######## App Settings ########
 
@@ -164,6 +166,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
         Enclave/tests/unit/writable_buffer_test.c \
         Enclave/tests/unit/btree_stress_test.c \
         Enclave/tests/unit/splinter_test.c \
+        Enclave/tests/unit/splinterdb_quick_test.c \
         Enclave/tests/unit/util_test.c \
         Enclave/tests/unit/main.c \
 	Enclave/tests/functional/test_async.c \
@@ -230,7 +233,7 @@ endif
 ######## App Objects ########
 
 App/Enclave_u.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include
+	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
 App/Enclave_u.o: App/Enclave_u.c
@@ -266,7 +269,7 @@ $(App_Name): App/Enclave_u.o $(App_Cpp_Objects) $(App_C_Objects)
 ######## Enclave Objects ########
 
 Enclave/Enclave_t.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include
+	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/filefunc
 	@echo "GEN  =>  $@"
 
 Enclave/Enclave_t.o: Enclave/Enclave_t.c
@@ -402,6 +405,9 @@ Enclave/tests/unit/writable_buffer_test.o: Enclave/tests/unit/writable_buffer_te
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 Enclave/tests/unit/btree_stress_test.o: Enclave/tests/unit/btree_stress_test.c
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+	@echo "CC   <=  $<"
+Enclave/tests/unit/splinterdb_quick_test.o: Enclave/tests/unit/splinterdb_quick_test.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 Enclave/tests/unit/splinter_test.o: Enclave/tests/unit/splinter_test.c

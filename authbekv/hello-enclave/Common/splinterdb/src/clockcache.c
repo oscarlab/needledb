@@ -1989,6 +1989,7 @@ clockcache_init(clockcache          *cc,   // OUT
 
 alloc_error:
    clockcache_deinit(cc);
+   return STATUS_NO_MEMORY;
 iceberg_error:
    iceberg_deinit(&cc->lookup);
    return STATUS_NO_MEMORY;

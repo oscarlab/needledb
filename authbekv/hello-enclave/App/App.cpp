@@ -13,6 +13,7 @@ extern "C" void print_hex(const char *buf, int length, int width, int error);
 extern "C" void authbekv_init_untrusted_cache(int argc, const char **argv);
 extern "C" void authbekv_deinit_untrusted_cache(void);
 extern "C" void create_timer_task();
+extern "C" void destroy_timer_task();
 extern "C" uint64_t host_nanos();
 
 // Global EID shared by multiple threads
@@ -33,6 +34,7 @@ int main(int argc, char const *argv[]) {
 
    authbekv_init_untrusted_cache(argc, argv);
 
+   // worth noting that the timer_dev_mem is allocated by malloc
    create_timer_task();
    uint64_t start = host_nanos();
 
@@ -48,10 +50,12 @@ int main(int argc, char const *argv[]) {
    uint64_t end = host_nanos();
    authbekv_deinit_untrusted_cache();
 
-   char ch;
+   // char ch;
    std::cout << "total time = " << end - start << " ns" << std::endl;
    //std::cout << "Success, hit a key to exit..." << std::endl;
    //std::cin >> ch;
+
+   destroy_timer_task();
 
    return 0;
 }

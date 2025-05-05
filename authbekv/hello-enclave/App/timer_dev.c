@@ -48,6 +48,18 @@ int timerdev_init(struct timer_dev** timer)
     return 0;
 }
 
+int timerdev_deinit(struct timer_dev** timer)
+{
+    if (*timer == NULL)
+    {
+        platform_default_log("Timer device deinit failed\n");
+        return -1;
+    }
+
+    free(*timer);
+    return 0;
+}
+
 /*
  * Task run by an indepedent pthread to update a shared data structure with
  * a monontonically increasing counter of time advancing outside of the enclave.

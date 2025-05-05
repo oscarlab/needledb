@@ -221,6 +221,14 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
   } else if (!strncmp(argv[1], "--btree_stress_test", sizeof("--btree_stress_test"))) {
      const char *argv_new[] = {"btree_stress_test"};
      rc = sgx_test_main(1, argv_new);
+  } else if (!strncmp(argv[1], "--unit_test", sizeof("--unit_test"))) {
+    const char **argv_new = alloca(argc - 1);
+    argv_new[0] = "unit_test";
+    platform_assert(argc >= 2);
+    for (int i = 1; i < argc - 1; i++) {
+      argv_new[i] = argv[i+1];
+    }
+    rc = sgx_test_main(argc - 1, argv_new);
   } else if (!strncmp(argv[1], "--util_test", sizeof("--util_test"))) {
      const char *argv_new[] = {"util_test"};
      rc = sgx_test_main(1, argv_new);
