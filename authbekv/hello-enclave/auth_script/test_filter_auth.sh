@@ -14,7 +14,7 @@ if [ -z "$test_key" ]; then
 fi
 # create authbekv with
 echo "Creating authbekv database..."
-sudo ./app --ycsb-test -db authbekv -threads 1 -L workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100  -W workloads/workloadb.spec -w operationcount 100 > tmp.log 2>&1
+./app --ycsb-test -db authbekv -threads 1 -L workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100  -W workloads/workloadb.spec -w operationcount 100 > tmp.log 2>&1
 
 if [ $? -ne 0 ]; then
     echo "Failed to create authbekv database. Check tmp.log for details."
@@ -25,7 +25,7 @@ fi
 
 # first lookup and see which filter page is accessed
 echo "Running first scan test to find filter page..."
-sudo ./app --scan_test $test_key -db authbekv -attack-flag -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > test_scan.log 2>&1
+./app --scan_test $test_key -db authbekv -attack-flag -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > test_scan.log 2>&1
 
 if [ $? -ne 0 ]; then
     echo "Failed to run scan test. Check test_scan.log for details."
@@ -62,14 +62,13 @@ else
     new_byte="\xFF"
 fi
 # replace the byte at this position with the new byte
-printf $new_byte | sudo dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
+printf $new_byte | dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
 # print the new byte
 echo "new byte at position $pos: $new_byte"
 
 # test the splinter
 echo "Testing the splinter..."
-# sudo ./app --ycsb-test -db authbekv -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100000
-sudo ./app --scan_test $test_key -db authbekv -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > result.txt
+./app --scan_test $test_key -db authbekv -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > result.txt
 
 # check the return code
 if [ $? -ne 0 ]; then
@@ -78,10 +77,10 @@ if [ $? -ne 0 ]; then
 else
 
     # change the byte back to the original value
-    printf "\x$orig_byte" | sudo dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
+    printf "\x$orig_byte" | dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
     echo "Splinter test passed unexpectedly."
     exit 1
 fi
 
 # change the byte back to the original value
-printf "\x$orig_byte" | sudo dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
+printf "\x$orig_byte" | dd of=authbekv.db bs=1 seek=$pos count=1 conv=notrunc
