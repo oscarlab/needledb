@@ -3168,13 +3168,10 @@ btree_iterator_init(cache          *cc,
       node. We can't do this earlier because we needed to set up the
       prefetching state, and setting up the prefetching state can't be
       done until we've found the end node. */
-   int get_here = 0;
    if (!btree_iterator_is_at_end(itor)
        && itor->idx[itor->height]
              == btree_num_entries(itor->curr[itor->height].hdr))
    {
-      get_here = 1;
-      platform_default_log("(%lu) GET HERE %d\n", platform_get_tid(), get_here);
       if (itor->page_type == PAGE_TYPE_MEMTABLE) {
          btree_iterator_advance_node(itor);
       } else {

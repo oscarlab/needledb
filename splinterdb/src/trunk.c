@@ -3645,7 +3645,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
                            const threadid tid)
 {
    trunk_update_lock(spl);
-   platform_default_log("trunkincorp root_ref addr=%lu\n", spl->root_ref.addr);
    // X. Get, claim and lock the lookup lock
    page_handle *mt_lookup_lock_page =
       memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
