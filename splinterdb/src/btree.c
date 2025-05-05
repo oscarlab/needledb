@@ -3079,29 +3079,6 @@ btree_iterator_init(cache          *cc,
       return;
    }
 
-   /* Find our starting index in curr. */
-   bool  found;
-   int64 tmp;
-   if (slice_is_null(min_key)) {
-      tmp = 0;
-   } else if (itor->height == 0) {
-      tmp = btree_find_tuple(
-         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
-      if (!found) {
-         tmp++;
-      }
-   } else if (itor->height > itor->curr[itor->height].hdr->height) {
-      tmp = 0;
-   } else {
-      tmp = btree_find_pivot(
-         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
-      if (!found) {
-         tmp++;
-      }
-      platform_assert(0 <= tmp);
-   }
-   itor->idx[itor->height] = tmp;
-
    /* Now we find the ending node and index. */
 
    if (page_type == PAGE_TYPE_MEMTABLE) {
@@ -3139,6 +3116,30 @@ btree_iterator_init(cache          *cc,
       }
    }
 
+   
+   /* Find our starting index in curr. */
+   bool  found;
+   int64 tmp;
+   if (slice_is_null(min_key)) {
+      tmp = 0;
+   } else if (itor->height == 0) {
+      tmp = btree_find_tuple(
+         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
+      if (!found) {
+         tmp++;
+      }
+   } else if (itor->height > itor->curr[itor->height].hdr->height) {
+      tmp = 0;
+   } else {
+      tmp = btree_find_pivot(
+         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
+      if (!found) {
+         tmp++;
+      }
+      platform_assert(0 <= tmp);
+   }
+   itor->idx[itor->height] = tmp;
+
    /* Find the end node and index. */
    btree_iterator_find_end(itor);
 
@@ -3167,10 +3168,13 @@ btree_iterator_init(cache          *cc,
       node. We can't do this earlier because we needed to set up the
       prefetching state, and setting up the prefetching state can't be
       done until we've found the end node. */
+   int get_here = 0;
    if (!btree_iterator_is_at_end(itor)
        && itor->idx[itor->height]
              == btree_num_entries(itor->curr[itor->height].hdr))
    {
+      get_here = 1;
+      platform_default_log("(%lu) GET HERE %d\n", platform_get_tid(), get_here);
       if (itor->page_type == PAGE_TYPE_MEMTABLE) {
          btree_iterator_advance_node(itor);
       } else {

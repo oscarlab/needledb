@@ -2726,19 +2726,19 @@ trunk_replace_bundle_branches(trunk_handle             *spl,
 
    // de-ref the dead branches
    uint16 num_children = trunk_num_children(spl, node);
-   // for (uint16 branch_no = bundle_start_branch; branch_no != bundle_end_branch;
-   //      branch_no        = trunk_add_branch_number(spl, branch_no, 1))
-   // {
-   //    trunk_branch *branch = trunk_get_branch(spl, node, branch_no);
-   //    for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
-   //       if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
-   //          const char *start_key = trunk_get_pivot(spl, node, pivot_no);
-   //          const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
-   //          trunk_zap_branch_range(
-   //             spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
-   //       }
-   //    }
-   // }
+   for (uint16 branch_no = bundle_start_branch; branch_no != bundle_end_branch;
+        branch_no        = trunk_add_branch_number(spl, branch_no, 1))
+   {
+      trunk_branch *branch = trunk_get_branch(spl, node, branch_no);
+      for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
+         if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
+            const char *start_key = trunk_get_pivot(spl, node, pivot_no);
+            const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
+            trunk_zap_branch_range(
+               spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
+         }
+      }
+   }
 
    // add new branch
    uint16 new_branch_no = UINT16_MAX;
