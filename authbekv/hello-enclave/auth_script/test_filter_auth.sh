@@ -7,6 +7,11 @@ rm -f tmp.log test_scan.log
 # clean up the database
 sudo rm -f authbekv.db
 
+test_key=$1
+if [ -z "$test_key" ]; then
+    echo "Usage: $0 <key>"
+    exit 1
+fi
 # create authbekv with
 echo "Creating authbekv database..."
 sudo ./app --ycsb-test -db authbekv -threads 1 -L workloads/load.spec -w fieldlength 512 -w recordcount 40000 -W workloads/workloada.spec -w operationcount 100  -W workloads/workloadb.spec -w operationcount 100 > tmp.log 2>&1
@@ -16,16 +21,11 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-test_key=$1
-if [ -z "$test_key" ]; then
-    echo "Usage: $0 <key>"
-    exit 1
-fi
 
 
 # first lookup and see which filter page is accessed
 echo "Running first scan test to find filter page..."
-sudo ./app --scan_test $test_key -db authbekv -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > test_scan.log 2>&1
+sudo ./app --scan_test $test_key -db authbekv -attack-flag -threads 1 -P workloads/load.spec -w fieldlength 512 -w recordcount 40000 > test_scan.log 2>&1
 
 if [ $? -ne 0 ]; then
     echo "Failed to run scan test. Check test_scan.log for details."

@@ -73,6 +73,9 @@ typedef struct {
    uint64 max_branches_per_node;
    uint64 use_stats;
    uint64 reclaim_threshold;
+   
+   // attack flag
+   bool attack_flag;
 } splinterdb_config;
 
 // Opaque handle to an opened instance of SplinterDB

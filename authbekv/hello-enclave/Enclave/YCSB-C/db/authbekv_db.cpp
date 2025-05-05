@@ -46,6 +46,7 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   splinterdb_cfg.filter_remainder_size    = props.GetIntProperty("splinterdb.filter_remainder_size");
   splinterdb_cfg.filter_index_size        = props.GetIntProperty("splinterdb.filter_index_size");
   splinterdb_cfg.use_log                  = props.GetIntProperty("splinterdb.use_log");
+  splinterdb_cfg.attack_flag              = (props.GetIntProperty("splinterdb.attack_flag") == 1);
   splinterdb_cfg.memtable_capacity        = props.GetIntProperty("splinterdb.memtable_capacity");
   splinterdb_cfg.fanout                   = props.GetIntProperty("splinterdb.fanout");
   splinterdb_cfg.max_branches_per_node    = props.GetIntProperty("splinterdb.max_branches_per_node");
@@ -57,8 +58,9 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   if (!splinterdb_cfg.use_filter) {
     sgx_print("Filter is disabled in authbeKV\n");
   }
-  if (preloaded) {
-    sgx_print("db is preloaded\n");
+  if (splinterdb_cfg.attack_flag) {
+    sgx_print("Attack mode is enabled in authbeKV\n");
+    sgx_print("splinterdb_cfg.attack_flag=%d\n", splinterdb_cfg.attack_flag);
   }
 }
 
