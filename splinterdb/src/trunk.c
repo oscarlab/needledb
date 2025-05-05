@@ -4786,20 +4786,14 @@ trunk_flush(trunk_handle     *spl,
          platform_free(spl->heap_id, req);
          uint16 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
          debug_assert(trunk_verify_node(spl, cow_node));
-         // the splits happens in place in cow_parent
          trunk_split_leaf(spl, parent, cow_node, &ref_p, &ref_ch, child_idx);
-         // platform_default_log("AUTH: split_leaf addr: %lu\n", cow_node->disk_addr);
          debug_assert(trunk_verify_node(spl, cow_node));
-         // trunk_node_unclaim(spl, cow_node);
-         // trunk_node_unget(spl, &cow_node);
          return STATUS_OK;
       } else {
          uint64 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
          trunk_split_index(spl, parent, cow_node, child_idx);
-         // platform_default_log("AUTH: split_index addr: %lu\n", cow_node->disk_addr);
       }
    }
-   // platform_default_log("AUTH: split if necessary addr: %lu\n", cow_node->disk_addr);
 
    debug_assert(trunk_verify_node(spl, cow_node));
 
@@ -4970,10 +4964,6 @@ trunk_branch_iterator_deinit(trunk_handle   *spl,
    if (should_dec_ref) {
       btree_dec_ref_range(
          cc, btree_cfg, itor->root_ref.addr, min_key, max_key, PAGE_TYPE_BRANCH);
-      // trunk_enqueue_btree_dec_ref_range(spl, itor->root_ref.addr,
-      //                                   key_create_from_slice(min_key),
-      //                                   key_create_from_slice(max_key),
-      //                                   PAGE_TYPE_BRANCH);
    }
 }
 
@@ -6401,7 +6391,8 @@ trunk_range_iterator_init(trunk_handle         *spl,
       range_itor->num_branches++;
    }
 
-   page_handle *node = trunk_node_get(spl, &spl->root_ref);
+   page_reference root_ref = spl->root_ref;
+   page_handle *node = trunk_node_get(spl, &root_ref);
    memtable_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
 
    // index btrees
@@ -7225,7 +7216,7 @@ trunk_btree_async_callback(btree_async_ctxt *btree_ctxt)
  * every time a child node needs to be looked up from the cache, it
  * uses the async get api. A reference to the parent node is held in
  * trunk_async_ctxt->trunk_node while a reference to the child page
- * is obtained by the  async() into
+ * is obtained by the cache_get_async() into
  * trunk_async_ctxt->cache_ctxt->page
  *
  * Returns:
