@@ -701,12 +701,14 @@ static inline uint16               trunk_add_branch_number         (trunk_handle
 static inline uint16               trunk_subtract_branch_number    (trunk_handle *spl, uint16 branch_no, uint16 offset);
 static inline void                 trunk_dec_ref                   (trunk_handle *spl, trunk_branch *branch, bool is_memtable);
 static inline void                 trunk_zap_branch_range          (trunk_handle *spl, trunk_branch *branch, const char *start_key, const char *end_key, page_type type);
+static inline void                 trunk_zap_branch_range_async    (trunk_handle *spl, trunk_branch *branch, const char *start_key, const char *end_key, page_type type);
 static inline void                 trunk_inc_intersection          (trunk_handle *spl, trunk_branch *branch, const char *key, bool is_memtable);
 void                               trunk_memtable_flush_virtual    (void *arg, uint64 generation);
 platform_status                    trunk_memtable_insert           (trunk_handle *spl, char *key, message data);
 void                               trunk_bundle_build_filters      (void *arg, void *scratch);
 static inline void                 trunk_inc_filter                (trunk_handle *spl, routing_filter *filter);
 static inline void                 trunk_dec_filter                (trunk_handle *spl, routing_filter *filter);
+static inline void                 trunk_dec_filter_async          (trunk_handle *spl, routing_filter *filter);
 void                               trunk_compact_bundle            (void *arg, void *scratch);
 platform_status                    trunk_flush                     (trunk_handle *spl, page_handle *parent, trunk_pivot_data *pdata, bool is_space_rec);
 platform_status                    trunk_flush_fullest             (trunk_handle *spl, page_handle *node);
@@ -2275,7 +2277,7 @@ trunk_bundle_clear_subbundles(trunk_handle *spl,
          filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
    {
       routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
-      trunk_dec_filter(spl, filter);
+      trunk_dec_filter_async(spl, filter);
    }
    hdr->start_sb_filter = end_filter;
    hdr->start_subbundle = bundle->end_subbundle;
@@ -2734,7 +2736,7 @@ trunk_replace_bundle_branches(trunk_handle             *spl,
          if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
             const char *start_key = trunk_get_pivot(spl, node, pivot_no);
             const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
-            trunk_zap_branch_range(
+            trunk_zap_branch_range_async(
                spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
          }
       }
@@ -3033,6 +3035,29 @@ trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
 
 static inline void
 trunk_zap_branch_range(trunk_handle *spl,
+                       trunk_branch *branch,
+                       const char   *start_key,
+                       const char   *end_key,
+                       page_type     type)
+{
+   trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
+   platform_assert(type == PAGE_TYPE_BRANCH);
+   platform_assert((start_key == NULL && end_key == NULL)
+                   || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
+   platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
+   btree_dec_ref_range(spl->cc,
+                       &spl->cfg.btree_cfg,
+                       branch->root_addr,
+                       trunk_key_slice(spl, start_key),
+                       trunk_key_slice(spl, end_key),
+                       PAGE_TYPE_BRANCH);
+
+   // trunk_enqueue_btree_dec_ref_range(
+   //    spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
+}
+
+static inline void
+trunk_zap_branch_range_async(trunk_handle *spl,
                        trunk_branch *branch,
                        const char   *start_key,
                        const char   *end_key,
@@ -3964,6 +3989,17 @@ trunk_dec_filter(trunk_handle *spl, routing_filter *filter)
    if (filter->addr == 0) {
       return;
    }
+   cache *cc = spl->cc;
+   routing_filter_zap(cc, filter);
+   // trunk_enqueue_routing_filter_zap(spl, filter);
+}
+
+static inline void
+trunk_dec_filter_async(trunk_handle *spl, routing_filter *filter)
+{
+   if (filter->addr == 0) {
+      return;
+   }
    // cache *cc = spl->cc;
    // routing_filter_zap(cc, filter);
    trunk_enqueue_routing_filter_zap(spl, filter);
@@ -4241,7 +4277,7 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       }
       platform_assert(pos != TRUNK_MAX_PIVOTS);
       debug_assert(pdata->generation < compact_req->max_pivot_generation);
-      trunk_dec_filter(spl, &pdata->filter);
+      trunk_dec_filter_async(spl, &pdata->filter);
       pdata->filter = filter_scratch->filter[pos];
       ZERO_CONTENTS(&filter_scratch->filter[pos]);
 

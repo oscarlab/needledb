@@ -204,7 +204,7 @@ typedef struct trunk_gc_task {
 } trunk_gc_task;
 
 #define TRUNK_GC_TASK_QUEUE_SIZE (10 * 1024)
-#define TRUNK_GC_DELAY           (10ULL * 1000 * 1000 * 1000) // 10s
+#define TRUNK_GC_DELAY           (5ULL * 1000 * 1000 * 1000) // 5s
 
 
 struct trunk_handle {
