@@ -19,6 +19,7 @@ typedef struct slice {
 } slice;
 
 extern const slice NULL_SLICE;
+extern const slice INVALID_SLICE;
 
 static inline bool
 slice_is_null(const slice b)
