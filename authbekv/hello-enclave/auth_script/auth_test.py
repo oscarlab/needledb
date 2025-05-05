@@ -190,8 +190,13 @@ class AuthBEKVTester:
 
     def find_filter_page_position(self):
         """Run a scan test to find the filter page position."""
-        print(f"Running first scan test to find filter page for key '{self.test_key}'...")
         
+        if self.test_key == "sundry":
+            # random generate a key of length 1-10
+            length = random.randint(1, 10)
+            self.test_key = ''.join(random.choices("abcdefghijklmnopqrstuvwxyz", k=length))
+        print(f"Running first scan test to find filter page for key '{self.test_key}'...")
+
         cmd = [
             "./app", "--scan_test", self.test_key,
             "-db", "authbekv",
