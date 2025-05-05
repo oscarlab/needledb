@@ -1,76 +1,12 @@
-#ifdef ASSERT_EQUAL
-#undef ASSERT_EQUAL
-#endif
+// Copyright 2021 VMware, Inc.
+// SPDX-License-Identifier: Apache-2.0
+/*
+ * unit_tests.h: SplinterDB Unit tests common header file.
+ *  Define things in here that are going to be needed across most unit tests.
+ */
 
-#ifdef ASSERT_NOT_EQUAL
-#undef ASSERT_NOT_EQUAL
-#endif
+/* Name of SplinterDB device created for unit-tests */
+#define TEST_DB_NAME "unit_tests_db"
 
-#ifdef ASSERT_TRUE
-#undef ASSERT_TRUE
-#endif
-
-#ifdef ASSERT_FALSE
-#undef ASSERT_FALSE
-#endif
-
-#ifdef ASSERT_NOT_NULL
-#undef ASSERT_NOT_NULL
-#endif
-
-#ifdef ASSERT_NULL
-#undef ASSERT_NULL
-#endif
-
-
-#define ASSERT_EQUAL(arg1, arg2, ...)                                                \
-  do {                                                                               \
-     if ((arg1) != (arg2)) {                                                         \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-#define ASSERT_NOT_EQUAL(arg1, arg2, ...)                                                \
-  do {                                                                               \
-     if ((arg1) == (arg2)) {                                                         \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-
-#define ASSERT_TRUE(exp, ...)                                                        \
-  do {                                                                               \
-     if (!(exp)) {                                                                   \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-#define ASSERT_NOT_NULL(exp)                                                         \
-  do {                                                                               \
-     if ((exp) == NULL) {                                                            \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-#define ASSERT_FALSE(exp)                                                            \
-  do {                                                                               \
-     if ((exp)) {                                                                    \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-
-#define ASSERT_NULL(exp)                                                             \
-  do {                                                                               \
-     if ((exp) != NULL) {                                                            \
-        platform_default_log("assertion failed in %s at %d\n", __func__, __LINE__);  \
-        platform_assert(0);                                                          \
-     }                                                                               \
-  } while (0)                                                                        \
-
-
+#define Mega (1024UL * 1024UL)
+#define Giga (1024UL * Mega)
