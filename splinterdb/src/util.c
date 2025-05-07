@@ -9,6 +9,7 @@
 #include "poison.h"
 
 const slice NULL_SLICE = (slice){0, NULL};
+const slice INVALID_SLICE = (slice){-1, NULL};
 
 uint64 log2_ceil(uint64 value)
 {
