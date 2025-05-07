@@ -1914,7 +1914,16 @@ clockcache_init(clockcache          *cc,   // OUT
    platform_assert(cc->cfg->page_capacity % PLATFORM_CACHELINE_SIZE == 0);
    platform_assert(cc->cfg->capacity == debug_capacity);
    platform_assert(cc->cfg->page_capacity % CC_ENTRIES_PER_BATCH == 0);
-
+   platform_default_log("Cache Capacity: %lu\n", cc->cfg->capacity);
+#ifdef SGX_TEST
+   if (cc->cfg->capacity > ENCLAVE_CACHE_MAX_SIZE) {
+      platform_error_log(
+         "Cache size %lu is larger than max %lu\n",
+         cc->cfg->capacity,
+         ENCLAVE_CACHE_MAX_SIZE);
+      platform_assert(0);
+   }
+#endif
    cc->cleaner_gap = CC_CLEANER_GAP;
 
 #if defined(CC_LOG) || defined(ADDR_TRACING)
