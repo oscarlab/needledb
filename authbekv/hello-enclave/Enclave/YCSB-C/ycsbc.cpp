@@ -70,6 +70,9 @@ std::map<string, string> default_props = {
   {"splinterdb.reclaim_threshold", "0"},
 
   {"rocksdb.database_filename", "/mnt/rocksdb.db"},
+
+  // Default enclave cache size
+  {"authbekv.enclave_cache_size_mb", "80"}
 };
 
 void exit(int line) {

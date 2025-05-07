@@ -13,6 +13,103 @@
 #include "splinterdb/data.h"
 #include "util.h"
 
+/*
+ * KEY BUFFERS
+ *
+ * A key buffer is a piece of managed memory for holding a key.
+ * There are two primary uses.  Occasionally, we need to make a local
+ * copy of a key (see, e.g. uses of KEY_CREATE_LOCAL_COPY).  And, in
+ * the tests, we need to construct keys for inserts, queries, etc.
+ */
+
+#define DEFAULT_KEY_BUFFER_SIZE (128)
+typedef struct {
+   writable_buffer wb;
+   char            default_buffer[DEFAULT_KEY_BUFFER_SIZE];
+} gc_key_buffer;
+
+/*
+ * gc_key_buffer functions
+ */
+
+static inline void
+key_buffer_init(gc_key_buffer *kb, platform_heap_id hid)
+{
+   writable_buffer_init_with_buffer(
+      &kb->wb, hid, sizeof(kb->default_buffer), kb->default_buffer, 0);
+}
+
+static inline platform_status
+key_buffer_copy_slice(gc_key_buffer *kb, slice src)
+{
+   return writable_buffer_copy_slice(&kb->wb, src);
+}
+
+static inline platform_status
+key_buffer_init_from_key(gc_key_buffer *kb, platform_heap_id hid, slice src)
+{
+   key_buffer_init(kb, hid);
+   return key_buffer_copy_slice(kb, src);
+}
+
+static inline uint64
+key_buffer_length(gc_key_buffer *kb)
+{
+   return writable_buffer_length(&kb->wb);
+}
+
+/* Converts kb to a user key if it isn't already. */
+static inline platform_status
+key_buffer_resize(gc_key_buffer *kb, uint64 length)
+{
+   return writable_buffer_resize(&kb->wb, length);
+}
+
+static inline void *
+key_buffer_data(gc_key_buffer *kb)
+{
+   return writable_buffer_data(&kb->wb);
+}
+
+static inline void
+key_buffer_deinit(gc_key_buffer *kb)
+{
+   writable_buffer_deinit(&kb->wb);
+}
+
+/*
+ * ON-DISK KEY REPRESENTATION
+ */
+typedef uint16 ondisk_key_length;
+typedef uint8  ondisk_flags;
+
+typedef struct ONDISK ondisk_key {
+   ondisk_key_length length;
+   ondisk_flags      flags;
+   char              bytes[];
+} ondisk_key;
+
+#define ONDISK_KEY_LENGTH_BITS (bitsizeof(ondisk_key_length))
+#define ONDISK_KEY_NEGATIVE_INFINITY                                           \
+   ((((ondisk_key_length)1) << ONDISK_KEY_LENGTH_BITS) - 1)
+#define ONDISK_KEY_POSITIVE_INFINITY                                           \
+   ((((ondisk_key_length)1) << ONDISK_KEY_LENGTH_BITS) - 2)
+
+#define ONDISK_KEY_DEFAULT_FLAGS (0)
+
+/* How big is the flexible array field of the given ondisk_key */
+static inline uint64
+sizeof_ondisk_key_data(const ondisk_key *odk)
+{
+   if (odk->length == ONDISK_KEY_NEGATIVE_INFINITY
+       || odk->length == ONDISK_KEY_POSITIVE_INFINITY)
+   {
+      return 0;
+   } else {
+      return odk->length;
+   }
+}
+
 static inline char *
 message_type_string(message_type type)
 {
