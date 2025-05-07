@@ -55,7 +55,7 @@ btree_leaf_incorporate_tuple(const btree_config    *cfg,
    platform_status rc =
       btree_create_leaf_incorporate_spec(cfg, hid, hdr, key, msg, spec);
 
-   //ASSERT_TRUE(SUCCESS(rc));
+   ASSERT_TRUE(SUCCESS(rc));
    if (!SUCCESS(rc)) {
        platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
        platform_assert(0);
@@ -99,7 +99,7 @@ CTEST_SETUP(btree)
                                                 &data->cache_cfg.super,
                                                 data->data_cfg))
    {
-      //ASSERT_TRUE(FALSE, "Failed to parse args\n");
+      ASSERT_TRUE(FALSE, "Failed to parse args\n");
       platform_default_log("Failed to parse args\n");
       platform_assert(0);
    }
@@ -114,7 +114,7 @@ CTEST_TEARDOWN(btree) {}
 CTEST2(btree, test_leaf_hdr)
 {
    int rc = leaf_hdr_tests(&data->dbtree_cfg, &data->test_scratch, data->hid);
-   //ASSERT_EQUAL(0, rc);
+   ASSERT_EQUAL(0, rc);
    if (0 != rc) {
        platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
        platform_assert(0);
@@ -127,7 +127,7 @@ CTEST2(btree, test_leaf_hdr)
 CTEST2(btree, test_leaf_hdr_search)
 {
    int rc = leaf_hdr_search_tests(&data->dbtree_cfg, data->hid);
-   //ASSERT_EQUAL(0, rc);
+   ASSERT_EQUAL(0, rc);
    if (0 != rc) {
        platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
        platform_assert(0);
@@ -140,7 +140,7 @@ CTEST2(btree, test_leaf_hdr_search)
 CTEST2(btree, test_index_hdr)
 {
    int rc = index_hdr_tests(&data->dbtree_cfg, &data->test_scratch, data->hid);
-   //ASSERT_EQUAL(0, rc);
+   ASSERT_EQUAL(0, rc);
    if (0 != rc) {
        platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
        platform_assert(0);
@@ -153,7 +153,7 @@ CTEST2(btree, test_index_hdr)
 CTEST2(btree, test_index_hdr_search)
 {
    int rc = index_hdr_search_tests(&data->dbtree_cfg, data->hid);
-   //ASSERT_EQUAL(0, rc);
+   ASSERT_EQUAL(0, rc);
    if (0 != rc) {
        platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
        platform_assert(0);
@@ -168,7 +168,7 @@ CTEST2(btree, test_leaf_split)
    for (int nkvs = 2; nkvs < 100; nkvs++) {
       int rc = leaf_split_tests(
          &data->dbtree_cfg, &data->test_scratch, nkvs, data->hid);
-      //ASSERT_EQUAL(0, rc);
+      ASSERT_EQUAL(0, rc);
       if (0 != rc) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -203,7 +203,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
          i,
          slice_create(i % sizeof(i), &i),
          message_create(MESSAGE_TYPE_INSERT, slice_create(i % sizeof(i), &i)));
-       //ASSERT_TRUE(rv, "Failed to insert 4-byte %d\n", i);
+       ASSERT_TRUE(rv, "Failed to insert 4-byte %d\n", i);
        if (!rv) {
           platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
           platform_assert(0);
@@ -215,7 +215,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice   key = btree_get_tuple_key(cfg, hdr, i);
       message msg = btree_get_tuple_message(cfg, hdr, i);
       cmp_rv      = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -224,7 +224,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       cmp_rv = message_lex_cmp(
          message_create(MESSAGE_TYPE_INSERT, slice_create(i % sizeof(i), &i)),
          msg);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -239,7 +239,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
          i,
          slice_create(i % sizeof(i), &i),
          message_create(MESSAGE_TYPE_INSERT, slice_create(i % sizeof(i), &i)));
-      //ASSERT_TRUE(rv, "Failed to insert 8-byte %ld\n", i);
+      ASSERT_TRUE(rv, "Failed to insert 8-byte %ld\n", i);
       if (!rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -251,7 +251,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice   key = btree_get_tuple_key(cfg, hdr, i);
       message msg = btree_get_tuple_message(cfg, hdr, i);
       cmp_rv      = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -259,7 +259,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       cmp_rv = message_lex_cmp(
          message_create(MESSAGE_TYPE_INSERT, slice_create(i % sizeof(i), &i)),
          msg);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -273,7 +273,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice   key = btree_get_tuple_key(cfg, hdr, i);
       message msg = btree_get_tuple_message(cfg, hdr, i);
       cmp_rv      = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -282,7 +282,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       cmp_rv = message_lex_cmp(
          message_create(MESSAGE_TYPE_INSERT, slice_create(i % sizeof(i), &i)),
          msg);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte message %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -317,13 +317,13 @@ leaf_hdr_search_tests(btree_config *cfg, platform_heap_id hid)
       leaf_incorporate_spec spec;
       bool                  result = btree_leaf_incorporate_tuple(
          cfg, hid, hdr, key, msg, &spec, &generation);
-      //ASSERT_TRUE(result, "Could not incorporate kv pair %d\n", i);
+      ASSERT_TRUE(result, "Could not incorporate kv pair %d\n", i);
       if (!result) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
       }
 
-      //ASSERT_EQUAL(generation, i, "Bad generation=%lu, i=%d\n", generation, i);
+      ASSERT_EQUAL(generation, i, "Bad generation=%lu, i=%d\n", generation, i);
       if (generation != i) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -335,7 +335,7 @@ leaf_hdr_search_tests(btree_config *cfg, platform_heap_id hid)
       slice key    = btree_get_tuple_key(cfg, hdr, i);
       uint8 ui     = i;
       int   cmp_rv = slice_lex_cmp(slice_create(1, &ui), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -366,7 +366,7 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
    for (uint32 i = 0; i < nkvs; i++) {
       rv = btree_set_index_entry(
          cfg, hdr, i, slice_create(i % sizeof(i), &i), i, 0, 0, 0);
-      //ASSERT_TRUE(rv, "Failed to insert 4-byte %d\n", i);
+      ASSERT_TRUE(rv, "Failed to insert 4-byte %d\n", i);
       if (!rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -377,12 +377,12 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice  key       = btree_get_pivot(cfg, hdr, i);
       uint64 childaddr = btree_get_child_ref(cfg, hdr, i).addr;
       cmp_rv           = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
       }
-      //ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
+      ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
       if (i != childaddr) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -392,7 +392,7 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
    for (uint64 i = 0; i < nkvs; i++) {
       rv = btree_set_index_entry(
          cfg, hdr, i, slice_create(i % sizeof(i), &i), i, 0, 0, 0);
-      //ASSERT_TRUE(rv, "Failed to insert 8-byte %ld\n", i);
+      ASSERT_TRUE(rv, "Failed to insert 8-byte %ld\n", i);
       if (!rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -403,13 +403,13 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice  key       = btree_get_pivot(cfg, hdr, i);
       uint64 childaddr = btree_get_child_ref(cfg, hdr, i).addr;
       cmp_rv           = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
       }
 
-      //ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
+      ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
       if (childaddr != i) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -422,13 +422,13 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       slice  key       = btree_get_pivot(cfg, hdr, i);
       uint64 childaddr = btree_get_child_ref(cfg, hdr, i).addr;
       cmp_rv           = slice_lex_cmp(slice_create(i % sizeof(i), &i), key);
-      //ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
+      ASSERT_EQUAL(0, cmp_rv, "Bad 4-byte key %d\n", i);
       if (0 != cmp_rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
       }
 
-      //ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
+      ASSERT_EQUAL(childaddr, i, "Bad childaddr %d\n", i);
       if (childaddr != i) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -455,7 +455,7 @@ index_hdr_search_tests(btree_config *cfg, platform_heap_id hid)
       slice key = slice_create(1, &keybuf);
 
       rv = btree_set_index_entry(cfg, hdr, i / 2, key, i, 0, 0, 0);
-      //ASSERT_TRUE(rv, "Could not insert pivot %d\n", i);
+      ASSERT_TRUE(rv, "Could not insert pivot %d\n", i);
       if (!rv) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -468,8 +468,8 @@ index_hdr_search_tests(btree_config *cfg, platform_heap_id hid)
       keybuf[0] = i;
       slice key = slice_create(1, &keybuf);
       int64 idx = btree_find_pivot(cfg, hdr, key, &found);
-      //ASSERT_EQUAL(
-      //   (i / 2), idx, "Bad pivot search result idx=%ld for i=%d\n", idx, i);
+      ASSERT_EQUAL(
+		   (i / 2), idx, "Bad pivot search result idx=%ld for i=%d\n", idx, i);
       if ((i / 2) != idx) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
@@ -525,19 +525,19 @@ leaf_split_tests(btree_config    *cfg,
          cfg, scratch, hdr, key, bigger_msg, &spec, &generation);
       if (success) {
          btree_print_locked_node(Platform_error_log_handle, cfg, 0, hdr);
-         //ASSERT_FALSE(success,
-         //             "Weird.  An incorporate that was supposed to fail "
-         //             "actually succeeded (nkvs=%d, realnkvs=%d, i=%d).\n",
-         //             nkvs,
-         //              realnkvs,
-         //             i);
+         ASSERT_FALSE(success,
+                      "Weird.  An incorporate that was supposed to fail "
+                      "actually succeeded (nkvs=%d, realnkvs=%d, i=%d).\n",
+                      nkvs,
+                       realnkvs,
+                      i);
          if (!success) {
             platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
             platform_assert(0);
          }
 
          btree_print_locked_node(Platform_error_log_handle, cfg, 0, hdr);
-         //ASSERT_FALSE(success);
+         ASSERT_FALSE(success);
          if (!success) {
             platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
             platform_assert(0);
@@ -545,19 +545,19 @@ leaf_split_tests(btree_config    *cfg,
       }
       leaf_splitting_plan plan =
          btree_build_leaf_splitting_plan(cfg, hdr, &spec);
-      //ASSERT_TRUE((realnkvs / 2 - 1) <= plan.split_idx,
-      //            "realnkvs = %d, plan.split_idx = %d",
-      //            realnkvs,
-      //            plan.split_idx);
+      ASSERT_TRUE((realnkvs / 2 - 1) <= plan.split_idx,
+                  "realnkvs = %d, plan.split_idx = %d",
+                  realnkvs,
+                  plan.split_idx);
       if ((realnkvs / 2 - 1) > plan.split_idx) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
       }
 
-      //ASSERT_TRUE((plan.split_idx) <= (realnkvs / 2 + 1),
-      //            "realnkvs = %d, plan.split_idx = %d",
-      //            realnkvs,
-      //            plan.split_idx);
+      ASSERT_TRUE((plan.split_idx) <= (realnkvs / 2 + 1),
+                  "realnkvs = %d, plan.split_idx = %d",
+                  realnkvs,
+                  plan.split_idx);
       if ((plan.split_idx) > (realnkvs / 2 + 1)) {
          platform_default_log("failed in %s at line %d\n", __func__, __LINE__);
          platform_assert(0);
