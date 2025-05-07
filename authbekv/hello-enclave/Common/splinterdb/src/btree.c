@@ -3079,29 +3079,6 @@ btree_iterator_init(cache          *cc,
       return;
    }
 
-   /* Find our starting index in curr. */
-   bool  found;
-   int64 tmp;
-   if (slice_is_null(min_key)) {
-      tmp = 0;
-   } else if (itor->height == 0) {
-      tmp = btree_find_tuple(
-         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
-      if (!found) {
-         tmp++;
-      }
-   } else if (itor->height > itor->curr[itor->height].hdr->height) {
-      tmp = 0;
-   } else {
-      tmp = btree_find_pivot(
-         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
-      if (!found) {
-         tmp++;
-      }
-      platform_assert(0 <= tmp);
-   }
-   itor->idx[itor->height] = tmp;
-
    /* Now we find the ending node and index. */
 
    if (page_type == PAGE_TYPE_MEMTABLE) {
@@ -3138,6 +3115,30 @@ btree_iterator_init(cache          *cc,
                            NULL);
       }
    }
+
+   
+   /* Find our starting index in curr. */
+   bool  found;
+   int64 tmp;
+   if (slice_is_null(min_key)) {
+      tmp = 0;
+   } else if (itor->height == 0) {
+      tmp = btree_find_tuple(
+         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
+      if (!found) {
+         tmp++;
+      }
+   } else if (itor->height > itor->curr[itor->height].hdr->height) {
+      tmp = 0;
+   } else {
+      tmp = btree_find_pivot(
+         itor->cfg, itor->curr[itor->height].hdr, min_key, &found);
+      if (!found) {
+         tmp++;
+      }
+      platform_assert(0 <= tmp);
+   }
+   itor->idx[itor->height] = tmp;
 
    /* Find the end node and index. */
    btree_iterator_find_end(itor);
