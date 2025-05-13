@@ -3664,14 +3664,21 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    page_handle *mt_lookup_lock_page =
       memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
 
-   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
-
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
    page_reference ref_array[TRUNK_MAX_HEIGHT] = {0};
    int root_height;
    trunk_default_log_if_enabled(spl, "%s pid=%lu: trunk_get_cow_path is called at %d\n", __func__, platform_get_tid(), __LINE__);
    trunk_get_cow_path(spl, &spl->root_ref, "", node_path, ref_array, idx, &root_height, TRUNK_MAX_HEIGHT);
+   
+   page_reference old_root_ref = spl->root_ref;
+   page_handle *old_root = trunk_node_get(spl, &old_root_ref);
+   trunk_node_claim(spl, &old_root);
+   platform_assert(trunk_has_vacancy(spl, old_root, 1));
+   trunk_node_lock(spl, old_root);
+
+   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
+
 
    // X. Release lookup lock
    memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
@@ -3829,9 +3836,17 @@ trunk_memtable_incorporate(trunk_handle  *spl,
       }
    }
 
+
    spl->root_ref = new_root_ref;
+   // X. Unlock the old root
+   // Must be later than the root_ref update.
+   trunk_node_unlock(spl, old_root, &old_root_ref, __LINE__);
+   trunk_node_unclaim(spl, old_root);
+   trunk_node_unget(spl, &old_root);
+
    trunk_update_unlock(spl);
 }
+
 
 /*
  * Main wrapper function to carry out incorporation of a memtable.
