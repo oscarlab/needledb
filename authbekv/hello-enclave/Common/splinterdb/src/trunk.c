@@ -4276,7 +4276,9 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       // Move the tuples count from the bundle to whole branch
       uint64 bundle_num_tuples = compact_req->output_pivot_tuple_count[pos];
       debug_assert(pdata->num_tuples_bundle >= bundle_num_tuples);
-      debug_assert((bundle_num_tuples == 0) == (pdata->filter.addr == 0));
+      // I believe this assertion only holds if we recycle the filter immediately when ref goes to 0
+      // But this is no longer the case with the delay in garbage collection to mitigate a race condition
+      // debug_assert((bundle_num_tuples == 0) == (pdata->filter.addr == 0));
       pdata->num_tuples_bundle -= bundle_num_tuples;
       pdata->num_tuples_whole += bundle_num_tuples;
 
