@@ -68,17 +68,14 @@ pipeline {
             sh '''#!/bin/bash
             source /opt/intel/sgxsdk/environment
             
-            # Ensure the Python script is executable
-            chmod +x auth_script/auth_test.py
-            
             echo "Running rc_allocator corruption test..."
-            python3 auth_script/auth_test.py --strategy rc_allocator --sudo
+            python3 auth_script/auth_test.py --strategy rc_allocator
 
             echo "Running filter page corruption test..."
-            python3 auth_script/auth_test.py --strategy filter --sudo --key sundry
+            python3 auth_script/auth_test.py --strategy filter --key sundry
             
             echo "Running superblock corruption test..."
-            python3 auth_script/auth_test.py --strategy superblock --sudo
+            python3 auth_script/auth_test.py --strategy superblock
             '''
           }
         }
