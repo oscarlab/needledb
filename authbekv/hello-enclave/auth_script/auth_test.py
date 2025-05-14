@@ -43,7 +43,6 @@ class AuthBEKVTester:
         
         # Default test parameters
         self.test_key = "sundry"
-        self.use_sudo = False
         self.position = None
         self.strategy = PositionStrategy.RC_ALLOCATOR
         self.position_range = (1, 240)  # Default range for rc_allocator strategy
@@ -63,9 +62,6 @@ class AuthBEKVTester:
         
         parser.add_argument('--key', dest='test_key', default=self.test_key,
                           help=f'Test key (default: {self.test_key})')
-        
-        parser.add_argument('--sudo', action='store_true',
-                          help='Use sudo for database operations')
         
         parser.add_argument('--strategy', choices=[s.value for s in PositionStrategy],
                           default=self.strategy.value,
@@ -106,7 +102,6 @@ class AuthBEKVTester:
         
         # Update object attributes from parsed arguments
         self.test_key = args.test_key
-        self.use_sudo = args.sudo
         self.strategy = PositionStrategy(args.strategy)
         self.position_range = (args.min_pos, args.max_pos)
         
@@ -130,10 +125,7 @@ class AuthBEKVTester:
         return args
 
     def run_command(self, command, output_file=None, check=True):
-        """Run a shell command with optional sudo."""
-        if self.use_sudo and not command[0].startswith("sudo"):
-            command.insert(0, "sudo")
-        
+
         print(f"Running: {' '.join(command)}")
         
         if output_file:
@@ -160,10 +152,7 @@ class AuthBEKVTester:
                 os.remove(file)
         
         if os.path.exists(self.db_file):
-            if self.use_sudo:
-                subprocess.run(["sudo", "rm", "-f", self.db_file])
-            else:
-                os.remove(self.db_file)
+            os.remove(self.db_file)
 
     def create_database(self):
         """Create the AuthBEKV database."""
@@ -258,9 +247,6 @@ class AuthBEKVTester:
         """Read the byte at the specified position in the database file."""
         cmd = ["dd", "if=" + self.db_file, "bs=1", f"skip={position}", "count=1"]
         
-        # We need to use subprocess directly here to capture binary output
-        if self.use_sudo:
-            cmd.insert(0, "sudo")
         
         dd_proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         od_proc = subprocess.Popen(["od", "-An", "-t", "x1"], stdin=dd_proc.stdout, stdout=subprocess.PIPE)
@@ -272,9 +258,7 @@ class AuthBEKVTester:
     def write_byte_at_position(self, position, byte_value):
         """Write a byte at the specified position in the database file."""
         cmd = ["dd", "of=" + self.db_file, "bs=1", f"seek={position}", "count=1", "conv=notrunc"]
-        
-        if self.use_sudo:
-            cmd.insert(0, "sudo")
+
         
         # Use subprocess.Popen for writing binary data
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
