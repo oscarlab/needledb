@@ -69,13 +69,13 @@ pipeline {
             source /opt/intel/sgxsdk/environment
             
             echo "Running rc_allocator corruption test..."
-            python auth_script/auth_test.py --strategy rc_allocator
+            python3 auth_script/auth_test.py --strategy rc_allocator
 
             echo "Running filter page corruption test..."
-            python auth_script/auth_test.py --strategy filter --key sundry
+            python3 auth_script/auth_test.py --strategy filter --key sundry
             
             echo "Running superblock corruption test..."
-            python auth_script/auth_test.py --strategy superblock
+            python3 auth_script/auth_test.py --strategy superblock
             '''
           }
         }
