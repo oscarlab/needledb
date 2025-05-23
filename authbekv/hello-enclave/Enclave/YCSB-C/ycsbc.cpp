@@ -68,7 +68,7 @@ std::map<string, string> default_props = {
   {"splinterdb.max_branches_per_node", "0"},
   {"splinterdb.use_stats", "0"},
   {"splinterdb.reclaim_threshold", "0"},
-  {"splinterdb.attack_flag", "0"},
+  {"splinterdb.authentication_debug_mode", "0"},
 
   {"rocksdb.database_filename", "/mnt/rocksdb.db"},
 
@@ -387,7 +387,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         UsageMessage(argv[0]);
         exit(__LINE__);
       }
-      props.SetProperty("splinterdb.attack_flag", "1");
+      props.SetProperty("splinterdb.authentication_debug_mode", "1");
       argindex++;
     } else if (strcmp(argv[argindex], "-progress") == 0) {
       argindex++;

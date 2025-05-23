@@ -75,7 +75,7 @@ typedef struct {
    uint64 reclaim_threshold;
    
    // attack flag
-   bool attack_flag;
+   bool authentication_debug_mode;
 } splinterdb_config;
 
 // Opaque handle to an opened instance of SplinterDB

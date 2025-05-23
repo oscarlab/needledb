@@ -1862,7 +1862,7 @@ clockcache_config_init(clockcache_config *cache_cfg,
                        uint64             capacity,
                        const char        *cache_logfile,
                        uint64             use_stats,
-                       bool               attack_flag)   
+                       bool               authentication_debug_mode)   
 {
    int rc;
    ZERO_CONTENTS(cache_cfg);
@@ -1879,7 +1879,7 @@ clockcache_config_init(clockcache_config *cache_cfg,
 #else
    cache_cfg->use_stats     = TRUE;
 #endif
-   cache_cfg->attack_flag   = attack_flag;
+   cache_cfg->authentication_debug_mode   = authentication_debug_mode;
 
    rc = snprintf(cache_cfg->logfile, MAX_STRING_LENGTH, "%s", cache_logfile);
    platform_assert(rc < MAX_STRING_LENGTH);
@@ -2063,7 +2063,7 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
                   "alloc: entry %lu addr %lu\n",
                   entry_no,
                   entry->page.disk_addr);
-   if (cc->cfg->attack_flag)
+   if (cc->cfg->authentication_debug_mode)
       platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
                         entry->page.disk_addr,
                         entry_no, type);
@@ -2481,7 +2481,7 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
          if (!clockcache_page_skip_check(type)) {
             clockcache_authenticate_page(cc, handle, ref, type, succeed);
          }
-         if (cc->cfg->attack_flag) 
+         if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
@@ -2512,7 +2512,7 @@ clockcache_get_self_auth(clockcache *cc, page_reference *ref, bool blocking, pag
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
       if (!retry) {
          clockcache_self_authenticate_page(cc, handle, succeed);
-         if (cc->cfg->attack_flag) 
+         if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get self_auth page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
@@ -2545,7 +2545,7 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, TRUE, type, &handle);
       if (!retry) {
-         if (cc->cfg->attack_flag) 
+         if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;

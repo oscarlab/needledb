@@ -39,7 +39,7 @@ class AuthBEKVTester:
         self.tmp_log = "tmp.log"
         self.scan_log = "test_scan.log"
         self.result_file = "result.txt"
-        self.attack_flag = True
+        self.authentication_debug_mode = True
         
         # Default test parameters
         self.test_key = "sundry"
@@ -195,7 +195,7 @@ class AuthBEKVTester:
             "-w", "recordcount", str(self.db_params["recordcount"])
         ]
         
-        if self.attack_flag:
+        if self.authentication_debug_mode:
             cmd.append("-attack-flag")
         
         result = self.run_command(cmd, output_file=self.scan_log)

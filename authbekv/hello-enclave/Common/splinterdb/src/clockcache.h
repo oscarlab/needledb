@@ -35,7 +35,7 @@ typedef struct clockcache_config {
    io_config   *io_cfg;
    uint64       capacity;
    bool         use_stats;
-   bool         attack_flag;
+   bool         authentication_debug_mode;
    char         logfile[MAX_STRING_LENGTH];
 
    // computed
@@ -165,7 +165,7 @@ clockcache_config_init(clockcache_config *cache_config,
                        uint64             capacity,
                        const char        *cache_logfile,
                        uint64             use_stats,
-                       bool               attack_flag);
+                       bool               authentication_debug_mode);
 
 platform_status
 clockcache_init(clockcache          *cc,   // OUT
