@@ -42,8 +42,8 @@ def parse_needledb_log(filename):
             match = re.search(r'hash_compute_count=(\d+)', line)
             if  match :
                 bytes = int(match.group(1))
-                gib = round(bytes / 1073741824, 1)
-                data_hashed.append(str(gib))
+                gib = round(bytes / 1073741824, 3)
+                data_hashed.append(f"{gib:.3f}")
 
     if (len(phases) != 7):
         print ("Test failed: " + filename + ", len is " + str(len(phases)))
@@ -83,8 +83,8 @@ def parse_tweezer_log(filename):
             match2 = re.search(r'total hashed bytes:(\d+)', line)
             if match2 :
                 bytes = int(match2.group(1))
-                gib = round(bytes / 1073741824, 1)
-                data_hashed.append(str(gib))
+                gib = round(bytes / 1073741824, 3)
+                data_hashed.append(f"{gib:.3f}")
 
     if (len(phases) != 7) :
         print ("Test failed: " + filename + ", len is " + str(len(phases)))
@@ -141,7 +141,7 @@ def main() :
 
     # Write the comparison of hashed data CSV vile
     if needledb_data_hashed or tweezer_data_hashed:
-        fields = ['db', 'Load', 'A', 'B', 'C', 'D', 'E', 'F']
+        fields = ['DB', 'Load', 'A', 'B', 'C', 'D', 'E', 'F']
         hash_csvfile =  open(directory + "/ycsb-hashed-data.csv", 'w+')
         hash_csvwriter = csv.writer(hash_csvfile, delimiter=' ')
         hash_csvwriter.writerow(fields)
