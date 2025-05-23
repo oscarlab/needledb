@@ -33,7 +33,10 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     # Set a reasonable timeout for hung jobs.
     # Say 2 minutes for startup/teardown
     # If we can easily do 1k ops/s in range workload, then ops / 1k * 7?
-    my_timeout = 120 + ((int(operation_count) * 7) / 1000)
+    #
+    # 5/23: Empirically, running one thread x 1m ops takes about
+    # 1911 minutes, which comes to about 11 s/op
+    my_timeout = 120 + ((int(operation_count) * 11) / 100)
 
     if db == 'authbekv' :
         cmdline = ['./app', '--ycsb-test']
