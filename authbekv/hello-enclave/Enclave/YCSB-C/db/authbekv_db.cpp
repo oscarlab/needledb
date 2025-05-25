@@ -83,7 +83,10 @@ int AuthBeKV::Read(const string &table,
                      const string &key,
                      const vector<string> *fields,
                      vector<KVPair> &result) {
-  assert(!authbekv_read(key.c_str(), key.size()));
+  if (!authbekv_read(key.c_str(), key.size())) {
+    sgx_print("FAILED lookup\n");
+    return DB::kErrorNoData;
+  }
   return DB::kOK;
 }
 
