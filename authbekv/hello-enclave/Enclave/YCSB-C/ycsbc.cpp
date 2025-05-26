@@ -381,7 +381,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       }
       props.SetProperty("splinterdb.use_filter", "0");
       argindex++;
-    } else if (strcmp(argv[argindex], "-attack-flag") == 0) {
+    } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
       if (props["dbname"] != "authbekv") {
         sgx_print("Option -attack-mode is only valid for SplinterDB\n");
         UsageMessage(argv[0]);

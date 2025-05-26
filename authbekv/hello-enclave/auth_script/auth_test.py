@@ -196,7 +196,7 @@ class AuthBEKVTester:
         ]
         
         if self.authentication_debug_mode:
-            cmd.append("-attack-flag")
+            cmd.append("-authentication-debug-mode")
         
         result = self.run_command(cmd, output_file=self.scan_log)
         
