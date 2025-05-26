@@ -49,6 +49,7 @@ platform_buffer_create(size_t length,
                             strerror(errno));
          goto error;
       }
+      memset(bh->addr, 0, length + padding);
    }
 
    bh->length = length;

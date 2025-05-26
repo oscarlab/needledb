@@ -105,7 +105,7 @@ Note: You need to reboot the machine to make sgx module take effect
     source /opt/intel/sgxsdk/environment
     wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
     cd ../Linux
-    make all
+    make all FIPS=1
     sudo make install
 
 
