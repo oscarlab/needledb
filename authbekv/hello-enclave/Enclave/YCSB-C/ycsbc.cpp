@@ -240,7 +240,7 @@ int ycsb_test(const int argc, const char *argv[]) {
     //cerr << sum / load_duration / 1000 << endl;
     sgx_print("# Load throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
-    sgx_print("Thoughput\t=%f\n", sum * 1e6 / load_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / load_duration);
 
     delete db;
   }
@@ -302,7 +302,7 @@ int ycsb_test(const int argc, const char *argv[]) {
 
     sgx_print("# Transaction throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
-    sgx_print("Throught\t=%f\n", sum * 1e6 / run_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / run_duration);
 
     //cerr << "# Transaction throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';

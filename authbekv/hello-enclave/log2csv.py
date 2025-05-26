@@ -31,13 +31,9 @@ def parse_needledb_log(filename):
         return None, None
     with open(filename, 'r') as log:
         for line in log:
-            match = re.search(r'Thoughput\s+=(\d+\.\d+)', line)
+            match = re.search(r'Throughput\s+=(\d+\.\d+)', line)
             if match :
                 phases.append(match.group(1))
-            else :
-                match2 = re.search(r'Throught\s+=(\d+\.\d+)', line)
-                if match2:
-                    phases.append(match2.group(1))
 
             match = re.search(r'hash_compute_count=(\d+)', line)
             if  match :
