@@ -56,7 +56,7 @@ platform_get_timestamp(void)
 static inline timestamp
 platform_timestamp_elapsed(timestamp tv)
 {
-   return tv;
+   return enclave_nanos() - tv;
 }
 static inline timestamp
 platform_timestamp_diff(timestamp start,
