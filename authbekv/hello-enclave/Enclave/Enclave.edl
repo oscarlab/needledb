@@ -41,8 +41,8 @@ enclave {
         void ocall_print_hex([in, count=len] const char *buf, int len);
         int ocall_open([in, count=len] char *name, int len, int flags, unsigned int perms);
         int ocall_close(int fd);
-        unsigned long ocall_pread([out, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
-        unsigned long ocall_pwrite([in, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
+        unsigned long ocall_pread([out, count=bytes] char *buf, unsigned long bytes, unsigned long addr, unsigned long tid);
+        unsigned long ocall_pwrite([in, count=bytes] char *buf, unsigned long bytes, unsigned long addr, unsigned long tid);
         unsigned long ocall_malloc(int bytes);
         void ocall_free(unsigned long addr);
         unsigned long ocall_host_nanos();

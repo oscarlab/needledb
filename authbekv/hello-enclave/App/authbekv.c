@@ -209,8 +209,9 @@ uint64 ocall_host_nanos() {
    return ts;
 }
 
-unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
+unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
+   platform_set_tid(tid + 1);
    uint64 start = host_nanos();
 
    // Make sure bytes and adddr are page-aligned
@@ -232,8 +233,9 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
    return bytes;
 }
 
-unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
+unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
+   platform_set_tid(tid + 1);
    int page_size = g_al.cfg->io_cfg->page_size;
    platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
    // Make sure bytes and adddr are page-aligned
