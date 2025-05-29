@@ -270,7 +270,7 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr, u
       cache_page_sync(cc, ph, TRUE, PAGE_TYPE_MISC);
       copied_len += page_size;
    }
-   platform_default_log("%s is done\n", __func__);
+   // platform_default_log("%s is done\n", __func__);
    return bytes;
 }
 

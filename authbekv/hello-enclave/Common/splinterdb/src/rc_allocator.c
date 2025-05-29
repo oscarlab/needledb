@@ -230,6 +230,7 @@ rc_allocator_config_init(rc_allocator_config *allocator_cfg,
 {
    ZERO_CONTENTS(allocator_cfg);
 
+   platform_default_log("rc_allocator capacity: %lu GB\n", capacity / 1024 / 1024 / 1024);
    allocator_cfg->io_cfg          = io_cfg;
    allocator_cfg->capacity        = capacity;
    allocator_cfg->page_capacity   = capacity / io_cfg->page_size;

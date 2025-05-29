@@ -21,6 +21,7 @@
 #include "poison.h"
 #include "sig.h"
 
+#include <pthread.h>
 /*
  *-----------------------------------------------------------------------------
  * Constants and Fixed Parameters
@@ -146,7 +147,7 @@ uint8
 clockcache_get_allocator_ref(clockcache *cc, uint64 addr);
 
 page_handle *
-clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed);
+clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed, int line);
 
 page_handle *
 clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_type type);
@@ -327,10 +328,10 @@ clockcache_get_allocator_ref_virtual(cache *c, uint64 addr)
 }
 
 page_handle *
-clockcache_get_virtual(cache *c, page_reference *ref, bool blocking, page_type type, bool *succeed)
+clockcache_get_virtual(cache *c, page_reference *ref, bool blocking, page_type type, bool *succeed, int line)
 {
    clockcache *cc = (clockcache *)c;
-   return clockcache_get(cc, ref, blocking, type, succeed);
+   return clockcache_get(cc, ref, blocking, type, succeed, line);
 }
 
 page_handle *
@@ -1647,10 +1648,23 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 
    /* move the hand a batch forward */
    uint64          evict_hand = cc->per_thread[tid].free_hand;
-   debug_only bool was_busy   = TRUE;
+   bool was_busy   = TRUE;
    if (evict_hand != CC_UNMAPPED_ENTRY) {
       evict_batch_busy = &cc->batch_busy[evict_hand];
+      bool prev_busy = *evict_batch_busy;
       was_busy = __sync_bool_compare_and_swap(evict_batch_busy, TRUE, FALSE);
+      bool after_busy = *evict_batch_busy;
+      if (!was_busy) {
+         platform_default_log(
+            "%s: tid=%lu, evict_hand %lu is busy, prev_busy=%d after_busy=%d was_busy=%d threadid=%lu\n",
+            __func__,
+            tid,
+            evict_hand,
+            prev_busy,
+            after_busy,
+            was_busy,
+            (unsigned long)pthread_self());
+      }
 #ifdef SGX_TEST
       //platform_default_log("%s: was_busy=%d\n", __func__, was_busy);
       debug_assert(was_busy);
@@ -1662,7 +1676,7 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 #ifdef SGX_TEST
    //platform_default_log("%s start\n", __func__);
 #endif
-
+   uint64 evict_hand_start = evict_hand;
    do {
       evict_hand =
          __sync_add_and_fetch(&cc->evict_hand, 1) % cc->cfg->batch_capacity;
@@ -2192,7 +2206,7 @@ clockcache_get_allocator_ref(clockcache *cc, uint64 addr)
 
 static void
 clockcache_authenticate_page(clockcache *cc, page_handle *handle,
-                             page_reference *disk_ref, page_type type, bool *succeed)
+                             page_reference *disk_ref, page_type type, bool *succeed, int line)
 {
    clockcache_entry *entry = clockcache_lookup_entry(cc, handle->disk_addr);
 
@@ -2202,8 +2216,8 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       print_sig(disk_ref->hash, HASH_SIZE, buf);
       snprintf(buf, 64, "entry->sig-%lu\n",  handle->disk_addr);
       print_sig(entry->sig, HASH_SIZE, buf);
-      platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
-                            platform_get_tid(), __func__, handle->disk_addr, entry);
+      platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p line=%d\n",
+                            platform_get_tid(), __func__, handle->disk_addr, entry, line);
 
       trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), buf, HASH_SIZE, type);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
@@ -2461,7 +2475,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
  *----------------------------------------------------------------------
  */
 page_handle *
-clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed)
+clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed, int line)
 {
    bool         retry;
    page_handle *handle;
@@ -2473,7 +2487,7 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
       if (!retry) {
          if (!clockcache_page_skip_check(type)) {
-            clockcache_authenticate_page(cc, handle, ref, type, succeed);
+            clockcache_authenticate_page(cc, handle, ref, type, succeed, line);
          }
          return handle;
       }

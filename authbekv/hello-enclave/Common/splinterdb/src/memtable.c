@@ -50,7 +50,7 @@ memtable_maybe_rotate_and_get_insert_lock(memtable_context *ctxt,
    page_reference lock_ref = ctxt->insert_lock_ref;
    uint64 wait      = 100;
    while (TRUE) {
-      *lock_page      = cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL);
+      *lock_page      = cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL, __LINE__);
       *generation     = ctxt->generation;
       uint64    mt_no = *generation % ctxt->cfg.max_memtables;
       memtable *mt    = &ctxt->mt[mt_no];
@@ -155,7 +155,7 @@ page_handle *
 memtable_get_lookup_lock(memtable_context *ctxt)
 {
    return cache_get(
-      ctxt->cc, &ctxt->lookup_lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL);
+      ctxt->cc, &ctxt->lookup_lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL, __LINE__);
 }
 
 void
@@ -214,13 +214,13 @@ memtable_force_finalize(memtable_context *ctxt)
    page_reference       lock_ref = ctxt->insert_lock_ref;
    cache       *cc        = ctxt->cc;
    page_handle *lock_page =
-      cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL);
+      cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL, __LINE__);
    uint64 wait = 100;
    while (!cache_claim(cc, lock_page)) {
       cache_unget(cc, lock_page);
       platform_sleep(wait);
       wait *= 2;
-      lock_page = cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL);
+      lock_page = cache_get(cc, &lock_ref, TRUE, PAGE_TYPE_LOCK_NO_DATA, NULL, __LINE__);
    }
    cache_lock(cc, lock_page);
 

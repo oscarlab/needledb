@@ -106,11 +106,38 @@ int authbekv_fs_close(int fd) {
 
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
+   // unsigned long read_bytes;
+   // ret = ocall_pread(&read_bytes, buf, bytes, addr);
+   // platform_assert(ret == SGX_SUCCESS);
+   // platform_assert(read_bytes == bytes);
+   // return bytes;
+   // /*
    unsigned long read_bytes;
-   ret = ocall_pread(&read_bytes, buf, bytes, addr, platform_get_tid());
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(read_bytes == bytes);
+   unsigned long total = 0;
+   const unsigned long CHUNK = 25 * 4 * 1024;          // keep ocall buffers small
+
+   // platform_default_log("%s is called\n", __func__);
+   // platform_default_log("ocall_pread  length=%lu, addr=%lx\n", bytes, addr);
+
+   while (total < bytes) {
+      unsigned long todo = (bytes - total > CHUNK) ? CHUNK : (bytes - total);
+
+      sgx_status_t st = ocall_pread(&read_bytes,
+                                    (void *)((uintptr_t)buf + total),   // advance dest ptr
+                                    todo,
+                                    addr + total,                    // advance file offset
+                                    platform_get_tid());
+
+      if (st != SGX_SUCCESS || read_bytes != todo)
+         return st;                      // or map to your own error code
+
+      total += read_bytes;
+   }
+
+   // platform_default_log("ocall_pread  returned\n");
+   platform_assert(total == bytes);
    return bytes;
+   // */
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
@@ -118,10 +145,26 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
 
    unsigned long written_bytes;
-   platform_default_log("%s is called\n", __func__);
-   ret = ocall_pwrite(&written_bytes, buf, bytes, addr, platform_get_tid());
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(written_bytes == bytes);
+   // platform_default_log("%s is called\n", __func__);
+   // platform_default_log("ocall_pwrite length=%ld, addr=%lx\n", bytes);
+   // ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
+   unsigned long total = 0;
+   const unsigned long CHUNK = 25 * 4 * 1024;
+
+   while (total < bytes) {
+      unsigned long todo = (bytes - total > CHUNK) ? CHUNK : (bytes - total);
+      sgx_status_t st = ocall_pwrite(&written_bytes,
+                                    buf + total,
+                                    todo,
+                                    addr + total,
+                                    platform_get_tid());
+      if (st != SGX_SUCCESS || written_bytes != todo)
+         return st;                     // or handle error
+      total += todo;
+   }
+   // platform_default_log("ocall_pwrite returned\n");
+   // platform_assert(ret == SGX_SUCCESS);
+   platform_assert(total == bytes);
    return bytes;
 }
 

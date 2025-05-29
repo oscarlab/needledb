@@ -1305,7 +1305,7 @@ mini_unkeyed_print(cache *cc, uint64 meta_head, page_type type)
 
    do {
       page_reference ref = { .addr = next_meta_addr };
-      page_handle *meta_page = cache_get(cc, &ref, TRUE, type, NULL);
+      page_handle *meta_page = cache_get(cc, &ref, TRUE, type, NULL, __LINE__);
 
       platform_default_log("| meta addr %31lu |\n", next_meta_addr);
       platform_default_log("|-------------------------------------------|\n");

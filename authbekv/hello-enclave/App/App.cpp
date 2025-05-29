@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <iostream>
+#include <pthread.h>
 
 #include "Enclave_u.h"
 #include "sgx_urts.h"
@@ -21,7 +22,37 @@ sgx_enclave_id_t global_eid = 0;
 
 extern struct timer_dev* timer_dev_mem;
 
+typedef struct ms_ocall_pread_t {
+	unsigned long int ms_retval;
+	char* ms_buf;
+	unsigned long int ms_bytes;
+	unsigned long int ms_addr;
+} ms_ocall_pread_t;
+
+typedef struct ms_ocall_pwrite_t {
+	unsigned long int ms_retval;
+	char* ms_buf;
+	unsigned long int ms_bytes;
+	unsigned long int ms_addr;
+} ms_ocall_pwrite_t;
+
 int main(int argc, char const *argv[]) {
+   pthread_attr_t attr;
+    void *stack_base = NULL;
+    size_t stack_size = 0;
+
+    if (pthread_getattr_np(pthread_self(), &attr) == 0) {
+        pthread_attr_getstack(&attr, &stack_base, &stack_size);
+        pthread_attr_destroy(&attr);
+        printf("Thread stack: base=%p, size=%zu bytes (%.1f KiB)\n",
+                  stack_base, stack_size, stack_size / 1024.0);
+    } else {
+        printf("pthread_getattr_np failed – cannot read stack size\n");
+    }
+
+   printf("Size of ms_ocall_pread_t %lu\n", sizeof(ms_ocall_pread_t));
+   printf("Size of ms_ocall_pwrite_t %lu\n", sizeof(ms_ocall_pwrite_t));
+
    if (initialize_enclave(&global_eid, "enclave.token", "enclave.signed.so") < 0) {
       std::cout << "Fail to initialize enclave." << std::endl;
       return 1;

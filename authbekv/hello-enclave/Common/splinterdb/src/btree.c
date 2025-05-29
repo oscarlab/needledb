@@ -1134,7 +1134,7 @@ btree_node_get(cache              *cc,
                bool *              succeed)
 {
    debug_assert(node->ref.addr != 0);
-   node->page = cache_get(cc, &node->ref, TRUE, type, succeed);
+   node->page = cache_get(cc, &node->ref, TRUE, type, succeed, __LINE__);
    node->hdr  = (btree_hdr *)(node->page->data);
 }
 

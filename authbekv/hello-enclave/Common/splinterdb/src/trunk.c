@@ -778,7 +778,7 @@ trunk_set_super_block(trunk_handle *spl,
       rc = allocator_get_super_addr(spl->al, spl->id, &super_ref);
    }
    platform_assert_status_ok(rc);
-   super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL);
+   super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL, __LINE__);
    while (!cache_claim(spl->cc, super_page)) {
       platform_sleep(wait);
       wait *= 2;
@@ -825,7 +825,7 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
 
    platform_status rc = allocator_get_super_addr(spl->al, spl->id, &super_ref);
    platform_assert_status_ok(rc);
-   *super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL);
+   *super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL, __LINE__);
    super       = (trunk_super_block *)(*super_page)->data;
 
    char hash[HASH_SIZE];
@@ -979,7 +979,7 @@ trunk_btree_config(trunk_handle *spl)
 static inline page_handle *
 trunk_node_get(trunk_handle *spl, page_reference *ref)
 {
-   return cache_get(spl->cc, ref, TRUE, PAGE_TYPE_TRUNK, NULL);
+   return cache_get(spl->cc, ref, TRUE, PAGE_TYPE_TRUNK, NULL, __LINE__);
 }
 
 static inline cache_async_result
@@ -3816,6 +3816,10 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    trunk_node_unclaim(spl, root);
    trunk_node_unget(spl, &root);
 
+   // switch the root earlier
+   spl->root_ref = new_root_ref;
+   trunk_update_unlock(spl);
+
    // X. Dec-ref the now-incorporated memtable
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
 
@@ -3828,9 +3832,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          spl->stats[tid].memtable_flush_time_max_ns = flush_start;
       }
    }
-
-   spl->root_ref = new_root_ref;
-   trunk_update_unlock(spl);
 }
 
 /*
@@ -7047,7 +7048,6 @@ trunk_lookup(trunk_handle *spl, char *key, merge_accumulator *result)
    //     --- 2. for [mt_no = mt->generation..mt->gen_to_incorp]
    // 2. for gen = mt->generation; mt[gen % ...].gen == gen; gen --;
    //                also handles switch to READY ^^^^^
-
    merge_accumulator_set_to_null(result);
 
    bool         found_in_memtable   = FALSE;

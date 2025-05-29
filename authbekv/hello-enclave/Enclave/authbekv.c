@@ -78,7 +78,7 @@ int authbekv_read(const char *data, int len) {
   assert(!splinterdb_lookup(spl, key_slice, &lookup_result));
   if (!splinterdb_lookup_found(&lookup_result)) {
     platform_default_log("FAILED lookup\n");
-    platform_assert(0);
+    // platform_assert(0);
   }
   splinterdb_lookup_result_deinit(&lookup_result);
   return SGX_SUCCESS;

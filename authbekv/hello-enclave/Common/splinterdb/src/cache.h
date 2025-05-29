@@ -163,6 +163,13 @@ typedef page_handle *(*page_get_fn)(cache    *cc,
                                     page_reference *ref,
                                     bool      blocking,
                                     page_type type,
+                                    bool *succeed,
+                                    int line);
+
+typedef page_handle *(*page_get_selffn)(cache    *cc,
+                                    page_reference *ref,
+                                    bool      blocking,
+                                    page_type type,
                                     bool *succeed);
 
 typedef page_handle *(*page_get_no_auth_fn)(cache    *cc,
@@ -226,7 +233,7 @@ typedef struct cache_ops {
    page_get_ref_fn      page_get_ref;
    page_get_fn          page_get;
    page_get_no_auth_fn  page_get_no_auth;
-   page_get_fn          page_get_selfauth;
+   page_get_selffn          page_get_selfauth;
    page_get_async_fn    page_get_async;
    page_async_done_fn   page_async_done;
    page_generic_fn      page_unget;
@@ -287,12 +294,12 @@ cache_get_ref(cache *cc, uint64 addr)
 }
 
 static inline page_handle *
-cache_get(cache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed)
+cache_get(cache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed, int line)
 {
    //if (enable_print) {
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
-   return cc->ops->page_get(cc, ref, blocking, type, succeed);
+   return cc->ops->page_get(cc, ref, blocking, type, succeed, line);
 }
 
 static inline page_handle *
