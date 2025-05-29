@@ -3816,6 +3816,9 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    trunk_node_unclaim(spl, root);
    trunk_node_unget(spl, &root);
 
+   spl->root_ref = new_root_ref;
+   trunk_update_unlock(spl);
+
    // X. Dec-ref the now-incorporated memtable
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
 
@@ -3828,9 +3831,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          spl->stats[tid].memtable_flush_time_max_ns = flush_start;
       }
    }
-
-   spl->root_ref = new_root_ref;
-   trunk_update_unlock(spl);
 }
 
 /*
