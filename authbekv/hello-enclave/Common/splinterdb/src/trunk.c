@@ -3832,7 +3832,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    memtable_transition(
          mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
 
-   spl->root_ref = new_root_ref;
    trunk_update_unlock(spl);
 
    // X. Dec-ref the now-incorporated memtable
