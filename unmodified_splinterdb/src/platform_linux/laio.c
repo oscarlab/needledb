@@ -83,7 +83,11 @@ io_handle_init(laio_handle         *io,
    platform_assert(status == 0);
    if (cfg->flags & O_CREAT) {
       io->fd = open(cfg->filename, cfg->flags, cfg->perms);
-      fallocate(io->fd, 0, 0, 128 * 1024);
+      int rc = fallocate(io->fd, 0, 0, 128 * 1024);
+      if (rc) {
+         platform_error_log("fallocate failed: %s\n", strerror(errno));
+         return STATUS_IO_ERROR;
+      }
    } else {
       io->fd = open(cfg->filename, cfg->flags);
    }
