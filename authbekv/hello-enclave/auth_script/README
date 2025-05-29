@@ -1,0 +1,15 @@
+# script to test authentication by flipping bits
+
+This directory contains several scripts to test the authentication of the enclave.
+<!-- a table here -->
+| Script Name | Description | Usage |
+| ----------- | ----------- | -------- |
+| `auth_test.py` | **Combined Test Script** | `python3 auth_test.py [--key <key>] --sudo --strategy {superblock \| filter \| rc_allocator}`
+| `test_allocator_auth.sh` | Test the rc allocator authentication | `./test_allocator_auth.sh` |
+| `test_super_block_auth.sh` | Test the super block auth of the enclave | `./test_super_block_auth.sh` |
+| `test_filter_auth.sh` | Test the filter page of the enclave | `./test_filter_auth.sh {test_key}` |
+
+<!-- notice -->
+For `test_filter_auth.sh`, the second argument is required but can be any string. The idea is to make up a lookup and find a random but in-use filter page to flip bits in.
+
+**Must lookup the `result.txt` in hello-enclave everytime to make sure that the fault is due to the enclave (authentication) and not the test itself.**

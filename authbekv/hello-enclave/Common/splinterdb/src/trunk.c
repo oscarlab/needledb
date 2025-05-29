@@ -779,6 +779,7 @@ trunk_set_super_block(trunk_handle *spl,
    }
    platform_assert_status_ok(rc);
    super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL);
+   cache_pin(spl->cc, super_page);
    while (!cache_claim(spl->cc, super_page)) {
       platform_sleep(wait);
       wait *= 2;
@@ -833,6 +834,7 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
                hash, sizeof(hash), PAGE_TYPE_SUPERBLOCK);
    if (0 != memcmp(super->hash, hash, sizeof(hash))) {
       cache_unget(spl->cc, *super_page);
+      platform_default_log("super block auth failed\n");
       *super_page = NULL;
       return NULL;
    }
