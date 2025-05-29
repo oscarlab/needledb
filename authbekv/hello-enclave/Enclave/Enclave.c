@@ -178,6 +178,7 @@ int splinter_test_pthread_ts(int argc, const char **argv);
 int sgx_test_main(int argc, const char *argv[]);
 int sgx_driver_test(int argc, const char *argv[]);
 int ycsb_test(const int argc, const char *argv[]);
+int ycsb_scan_test(const int argc, const char *argv[], const char *key_name);
 
 int ecall_btree_basic_test(int total_inserts) {
 #if 0
@@ -239,6 +240,8 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
   } else if (!strncmp(argv[1], "--hash_bench", sizeof("--hash_bench"))) {
      hash_bench();
      rc = 0;
+   } else if (!strncmp(argv[1], "--scan_test", sizeof("--scan_test"))) {
+      rc = ycsb_scan_test(argc - 2, &argv[2], argv[2]);
   } else {
      platform_default_log("Fail to run this test: %s\n", argv[1]);
   }
