@@ -68,6 +68,7 @@ std::map<string, string> default_props = {
   {"splinterdb.max_branches_per_node", "0"},
   {"splinterdb.use_stats", "0"},
   {"splinterdb.reclaim_threshold", "0"},
+  {"splinterdb.authentication_debug_mode", "0"},
 
   {"rocksdb.database_filename", "/mnt/rocksdb.db"},
 
@@ -158,6 +159,44 @@ void* DelegateClient(void *arg) {
   extra->db_->Close();
   sgx_print("Workload is done\n");
   return NULL;
+}
+
+extern "C"
+int ycsb_scan_test(const int argc, const char *argv[], const char* key_name) {
+  utils::Properties props;
+  WorkloadProperties load_workload;
+  vector<WorkloadProperties> run_workloads;
+  ParseCommandLine(argc, argv, props, load_workload, run_workloads);
+
+  const unsigned int num_threads = stoi(props.GetProperty("threadcount", "1"));
+  progress_mode pmode = no_progress;
+  if (props.GetProperty("progress", "none") == "hash") {
+    pmode = hash_progress;
+  } else if (props.GetProperty("progress", "none") == "percent") {
+    pmode = percent_progress;
+  }
+
+  pthread_t* threads = (pthread_t*)malloc(sizeof(pthread_t)*num_threads);
+  thread_extra_t * load_args = (thread_extra_t*)malloc(sizeof(thread_extra_t)*num_threads);
+
+  uint64_t record_count;
+  uint64_t total_ops;
+  uint64_t sum;
+  utils::Timer<double> timer;
+
+  ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
+  if (!db) {
+    //cout << "Unknown database name " << props["dbname"] << endl;
+    sgx_print("Unknown database name %s\n", props["dbname"]);
+    exit(__LINE__);
+  }
+
+  const std::string key(key_name);
+  vector<std::pair<std::string, std::string>> result_holder;
+
+  db->Read("table", key, NULL, result_holder);
+  delete db;
+  return 0;
 }
 
 extern "C"
@@ -352,6 +391,14 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         exit(__LINE__);
       }
       props.SetProperty("splinterdb.use_filter", "0");
+      argindex++;
+    } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
+      if (props["dbname"] != "authbekv") {
+        sgx_print("Option -attack-mode is only valid for SplinterDB\n");
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      props.SetProperty("splinterdb.authentication_debug_mode", "1");
       argindex++;
     } else if (strcmp(argv[argindex], "-progress") == 0) {
       argindex++;
