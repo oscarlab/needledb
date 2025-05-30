@@ -46,8 +46,7 @@ init_clockcache_config_from_master_config(clockcache_config *cache_cfg,
                           io_cfg,
                           master_cfg->cache_capacity,
                           master_cfg->cache_logfile,
-                          master_cfg->use_stats,
-                          FALSE);
+                          master_cfg->use_stats);
    return 1;
 }
 

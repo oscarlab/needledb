@@ -348,8 +348,7 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
                           &kvs->io_cfg,
                           cfg.cache_size,
                           cfg.cache_logfile,
-                          cfg.use_stats,
-                          cfg.authentication_debug_mode);
+                          cfg.use_stats);
 
    shard_log_config_init(
       &kvs->log_cfg, &kvs->cache_cfg.super, &kvs->shim_data_cfg.super);
