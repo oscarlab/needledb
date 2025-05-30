@@ -183,12 +183,6 @@ int ycsb_test(const int argc, const char *argv[]) {
   uint64_t sum;
   utils::Timer<double> timer;
 
-  ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
-  if (!db) {
-    //cout << "Unknown database name " << props["dbname"] << endl;
-    sgx_print("Unknown database name %s\n", props["dbname"]);
-    exit(__LINE__);
-  }
 
   record_count = stoi(load_workload.props[ycsbc::CoreWorkload::RECORD_COUNT_PROPERTY]);
   uint64_t batch_size = sqrt(record_count);
@@ -205,6 +199,13 @@ int ycsb_test(const int argc, const char *argv[]) {
 
   // Perform the Load phase
   if (!load_workload.preloaded) {
+    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
+    if (!db) {
+      //cout << "Unknown database name " << props["dbname"] << endl;
+      sgx_print("Unknown database name %s\n", props["dbname"]);
+      exit(__LINE__);
+    }
+
     timer.Start();
     {
       sgx_print("# Loading records:\t %ld\n", record_count);
@@ -239,17 +240,27 @@ int ycsb_test(const int argc, const char *argv[]) {
     //cerr << sum / load_duration / 1000 << endl;
     sgx_print("# Load throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
-    sgx_print("Thoughput\t=%f\n", sum * 1e6 / load_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / load_duration);
+
+    delete db;
   }
 
   free(threads);
   free(load_args);
+
 
   pthread_t* work_threads = (pthread_t*)malloc(sizeof(pthread_t)*num_threads);
   thread_extra_t * work_args = (thread_extra_t*)malloc(sizeof(thread_extra_t)*num_threads);
 
   // Perform any Run phases
   for (unsigned int i = 0; i < run_workloads.size(); i++) {
+    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, true);
+    if (!db) {
+      //cout << "Unknown database name " << props["dbname"] << endl;
+      sgx_print("Unknown database name %s\n", props["dbname"]);
+      exit(__LINE__);
+    }
+
     auto workload = run_workloads[i];
     for (unsigned int i = 0; i < num_threads; ++i) {
       wls[i].InitRunWorkload(workload.props, num_threads, i);
@@ -291,17 +302,17 @@ int ycsb_test(const int argc, const char *argv[]) {
 
     sgx_print("# Transaction throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
-    sgx_print("Throught\t=%f\n", sum * 1e6 / run_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / run_duration);
 
     //cerr << "# Transaction throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / run_duration / 1000 << endl;
+    delete db;
   }
 
   free(work_threads);
   free(work_args);
 
-  delete db;
   return 0;
 }
 
