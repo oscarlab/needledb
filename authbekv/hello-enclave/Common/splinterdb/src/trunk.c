@@ -3836,6 +3836,8 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    // This will allow the memtable to be used for future insertions
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
 
+   trunk_update_unlock(spl);
+
    if (spl->cfg.use_stats) {
       const threadid tid = platform_get_tid();
       flush_start        = platform_timestamp_elapsed(flush_start);
