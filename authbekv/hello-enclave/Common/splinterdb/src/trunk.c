@@ -8090,6 +8090,13 @@ trunk_dismount(trunk_handle *spl)
    trunk_prepare_for_shutdown(spl);
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
+
+   platform_default_log("in trunk dis mount, spl->log_addr: %lu, "
+                        "spl->log_gen_id: %lu\n",
+                        (uint64)spl->log, spl->log_gen_id);
+   platform_default_log("print current log\n");
+   shard_log_print((shard_log*)spl->log);
+
    // destroy trunk update lock
    platform_mutex_destroy(&spl->update_lock);
 
