@@ -290,7 +290,6 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
 
    if (free_space < new_entry_size) {
       memset(cursor, 0, free_space);
-      hdr->checksum = shard_log_checksum(log->cfg, page);
       // char buf[64] = { 0 };
       // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
       // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
@@ -305,6 +304,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
       platform_default_log("new page addr: %lu, new page disk addr: %lu\n",
                            (uint64)page, page->disk_addr);
       hdr->next_extent_addr = page->disk_addr;
+      hdr->checksum = shard_log_checksum(log->cfg, page);
       cache_unlock(cc, old_page);
       cache_unclaim(cc, old_page);
       cache_page_sync(cc, old_page, FALSE, PAGE_TYPE_LOG);
@@ -325,6 +325,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    thread_data->offset += new_entry_size;
    debug_assert(thread_data->offset <= shard_log_page_size(log->cfg));
 
+   // hdr->next_extent_addr = 0;
    // Caclculate the hash for every write
    hdr->checksum = shard_log_checksum(log->cfg, page);
    // char buf[64] = { 0 };
@@ -552,9 +553,12 @@ shard_log_print(shard_log *log)
                  !terminal_log_entry(cfg, page->data, le);
                  le = log_entry_next(le))
             {
-               platform_default_log("%s -- %s : %lu\n",
-                                    key_string(dcfg, log_entry_key(le)),
-                                    message_string(dcfg, log_entry_message(le)),
+               // platform_default_log("%s -- %s : %lu\n",
+               //                      key_string(dcfg, log_entry_key(le)),
+               //                      message_string(dcfg, log_entry_message(le)),
+               //                      le->generation);
+               platform_default_log("%lu -- %lu : %lu\n",
+                                    extent_addr, next_extent_addr,
                                     le->generation);
             }
          }
