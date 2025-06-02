@@ -3830,6 +3830,8 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    memtable_transition(
          mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
 
+   trunk_update_unlock(spl);
+
    // X. Dec-ref the now-incorporated memtable
    // This will allow the memtable to be used for future insertions
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
@@ -3843,8 +3845,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          spl->stats[tid].memtable_flush_time_max_ns = flush_start;
       }
    }
-
-   trunk_update_unlock(spl);
 }
 
 /*
