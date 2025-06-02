@@ -31,6 +31,7 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define AUTHBEKV_MAX_SPLINTERS 1
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 #define LAIO_HAND_BATCH_SIZE 32
+#define TASK_SYSTEM_THREADS 1
 
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
@@ -145,7 +146,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_assert(FALSE);
    }
 
-   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 }; // no bg threads
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, TASK_SYSTEM_THREADS }; // no bg threads
    rc = test_init_task_system(g_hid, g_io, &g_ts, g_splinter_cfg->use_stats, TRUE,
          num_bg_threads);
    if (!SUCCESS(rc)) {
@@ -212,7 +213,7 @@ uint64 ocall_host_nanos() {
 unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
    // tid + 1 is used to avoid the tid being 1, which is reserved by the task system
-   platform_set_tid(tid + 1);
+   platform_set_tid(tid + TASK_SYSTEM_THREADS);
    uint64 start = host_nanos();
 
    // Make sure bytes and adddr are page-aligned
@@ -237,7 +238,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, un
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
    // tid + 1 is used to avoid the tid being 1, which is reserved by the task system
-   platform_set_tid(tid + 1);
+   platform_set_tid(tid + TASK_SYSTEM_THREADS);
    int page_size = g_al.cfg->io_cfg->page_size;
    platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
    // Make sure bytes and adddr are page-aligned
