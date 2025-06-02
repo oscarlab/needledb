@@ -40,7 +40,7 @@ int main(int argc, char const *argv[]) {
 
    sgx_status_t rc;
    int ptr = 0;
-   rc = ecall_splinter_test(global_eid, &ptr, argc, &argv[0], &timer_dev_mem);
+   rc = ecall_splinter_test(global_eid, &ptr, argc, &argv[0], timer_dev_mem);
    if (ptr != SGX_SUCCESS) {
       std::cout << "Fail to initialize splinterdb." << std::endl;
       std::cout << "ptr is " << ptr << std::endl;
