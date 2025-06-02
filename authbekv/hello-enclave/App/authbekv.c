@@ -31,7 +31,6 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define AUTHBEKV_MAX_SPLINTERS 1
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 #define LAIO_HAND_BATCH_SIZE 32
-#define TASK_SYSTEM_THREADS 1
 
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
@@ -146,7 +145,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_assert(FALSE);
    }
 
-   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, TASK_SYSTEM_THREADS }; // no bg threads
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 }; // no bg threads
    rc = test_init_task_system(g_hid, g_io, &g_ts, g_splinter_cfg->use_stats, TRUE,
          num_bg_threads);
    if (!SUCCESS(rc)) {
@@ -210,10 +209,8 @@ uint64 ocall_host_nanos() {
    return ts;
 }
 
-unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
+unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
 {
-   // Offset tid by TASK_SYSTEM_THREADS to ensure worker thread IDs don’t overlap with task system thread IDs
-   platform_set_tid(tid + TASK_SYSTEM_THREADS);
    uint64 start = host_nanos();
 
    // Make sure bytes and adddr are page-aligned
@@ -235,10 +232,8 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, un
    return bytes;
 }
 
-unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
+unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
 {
-   // Offset tid by TASK_SYSTEM_THREADS to ensure worker thread IDs don’t overlap with task system thread IDs
-   platform_set_tid(tid + TASK_SYSTEM_THREADS);
    int page_size = g_al.cfg->io_cfg->page_size;
    platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
    // Make sure bytes and adddr are page-aligned
@@ -653,6 +648,16 @@ void ocall_laio_cleanup_all(void)
   //cache_cleanup((cache*)g_cc);
   //platform_default_log("%s is caled, count_dirty=%d\n", __func__, cache_count_dirty((cache*)g_cc));
   //io_cleanup_all(g_cc->io);
+}
+
+void ocall_register_thread() {
+   size_t scratch_size = trunk_get_scratch_size();
+   task_register_this_thread(g_ts, scratch_size);
+
+}
+
+void ocall_deregister_thread() {
+   task_deregister_this_thread(g_ts);
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)
