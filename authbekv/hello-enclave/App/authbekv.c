@@ -212,7 +212,7 @@ uint64 ocall_host_nanos() {
 
 unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
-   // tid + 1 is used to avoid the tid being 1, which is reserved by the task system
+   // Offset tid by TASK_SYSTEM_THREADS to ensure worker thread IDs don’t overlap with task system thread IDs
    platform_set_tid(tid + TASK_SYSTEM_THREADS);
    uint64 start = host_nanos();
 
@@ -237,7 +237,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr, un
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr, unsigned long tid)
 {
-   // tid + 1 is used to avoid the tid being 1, which is reserved by the task system
+   // Offset tid by TASK_SYSTEM_THREADS to ensure worker thread IDs don’t overlap with task system thread IDs
    platform_set_tid(tid + TASK_SYSTEM_THREADS);
    int page_size = g_al.cfg->io_cfg->page_size;
    platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
