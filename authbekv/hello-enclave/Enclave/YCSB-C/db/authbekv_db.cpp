@@ -26,7 +26,7 @@ namespace ycsbc {
 
 AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   uint64_t max_key_size = props.GetIntProperty("splinterdb.max_key_size");
-
+  memset(&splinterdb_cfg, 0, sizeof(splinterdb_config));
   default_data_config_init(max_key_size, &data_cfg);
   splinterdb_cfg.filename                 = props.GetProperty("splinterdb.filename").c_str();
   splinterdb_cfg.cache_size               = props.GetIntProperty("authbekv.enclave_cache_size_mb") * 1024 * 1024;
@@ -83,7 +83,7 @@ int AuthBeKV::Read(const string &table,
                      const string &key,
                      const vector<string> *fields,
                      vector<KVPair> &result) {
-  if (!authbekv_read(key.c_str(), key.size())) {
+  if (authbekv_read(key.c_str(), key.size())) {
     sgx_print("FAILED lookup\n");
     return DB::kErrorNoData;
   }
