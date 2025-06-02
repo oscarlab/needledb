@@ -243,11 +243,11 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
               shard_log_page_size(cfg) - HASH_SIZE,
               (char*)&checksum, HASH_SIZE, PAGE_TYPE_LOG);
    if (0 != memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
-      char buf[64] = { 0 };
-      snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
-      snprintf(buf, 64, "computed checksum:\n");
-      print_sig((char*)&checksum, HASH_SIZE, buf);
+      // char buf[64] = { 0 };
+      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+      // snprintf(buf, 64, "computed checksum:\n");
+      // print_sig((char*)&checksum, HASH_SIZE, buf);
       return FALSE;
    }
    return TRUE;
