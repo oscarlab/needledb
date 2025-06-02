@@ -85,7 +85,7 @@ if it complains about public key not available, do
     sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
     sudo apt-get update
 
-Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
+Be sure to specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
 
 
 
@@ -144,7 +144,7 @@ Note: You need to reboot the machine to make sgx module take effect
     cd splinterdb
     ./make.sh
 
-## Build YSCB-C to test Merklized SplinterDB
+## Build YCSB-C to test Merklized SplinterDB
 
     cd ycsb-c
     make
@@ -216,5 +216,5 @@ by the script in authbekv/hello-enclave/tests.py
 
 # Misc Debugging Tips
 
-If you need to use a debugger in sgx, you need to set the optimization level to 0 in SGX_COMMON_CLFAGS
+If you need to use a debugger in sgx, you need to set the optimization level to 0 in SGX_COMMON_CFLAGS
 in authbekv/hello-enclave/Makefile.
