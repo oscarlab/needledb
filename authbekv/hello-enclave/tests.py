@@ -39,6 +39,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     my_timeout = 120 + ((int(operation_count) * 11) / 100)
 
     if db == 'authbekv' :
+        # Confirm that authbekv.db has been deleted
+        if os.path.exists('authbekv.db') :
+            os.system("rm authbekv.db")
         cmdline = ['./app', '--ycsb-test']
     elif db == 'tweezer' :
         # Confirm that rocksdb.db has been deleted
@@ -51,6 +54,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         workload_prefix = '../../ycsb-c/'
         real_db = "rocksdb"
     elif db == 'splinterdb' :
+        # Confirm that splinterdb.db has been deleted
+        if os.path.exists('splinterdb.db') :
+            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
@@ -61,6 +67,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'authbekv-notee' :
+        # Confirm that splinterdb.db has been deleted
+        if os.path.exists('splinterdb.db') :
+            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
