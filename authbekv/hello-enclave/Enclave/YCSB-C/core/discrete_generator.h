@@ -26,10 +26,16 @@ class DiscreteGenerator : public Generator<Value> {
 
   Value Next();
   Value Last() { return last_; }
+  void Clear() {
+    values_.clear();
+    sum_ = 0;
+    last_ = Value{};
+  }
 
  private:
   std::default_random_engine &generator_;
-  std::uniform_real_distribution<float> dist_;
+  // std::uniform_real_distribution<float> dist_;
+  std::uniform_real_distribution<double> dist_;
   std::vector<std::pair<Value, double>> values_;
   double sum_;
   Value last_;

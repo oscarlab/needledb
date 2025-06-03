@@ -105,6 +105,7 @@ void CoreWorkload::InitLoadWorkload(const utils::Properties &p, unsigned int nth
 
 
 void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthreads, unsigned int this_thread) {
+  op_chooser_.Clear();
   generator_.seed(this_thread * 3423452437 + 8349344563457);
 
   double read_proportion = std::stod(p.GetProperty(READ_PROPORTION_PROPERTY,
@@ -131,18 +132,23 @@ void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthr
                                                      WRITE_ALL_FIELDS_DEFAULT));
   
   if (read_proportion > 0) {
+    // sgx_print("Read proportion: %f\n", read_proportion);
     op_chooser_.AddValue(READ, read_proportion);
   }
   if (update_proportion > 0) {
+    // sgx_print("Update proportion: %f\n", update_proportion);
     op_chooser_.AddValue(UPDATE, update_proportion);
   }
   if (insert_proportion > 0) {
+    // sgx_print("Insert proportion: %f\n", insert_proportion);
     op_chooser_.AddValue(INSERT, insert_proportion);
   }
   if (scan_proportion > 0) {
+    // sgx_print("Scan proportion: %f\n", scan_proportion);
     op_chooser_.AddValue(SCAN, scan_proportion);
   }
   if (readmodifywrite_proportion > 0) {
+    // sgx_print("Read-modify-write proportion: %f\n", readmodifywrite_proportion);
     op_chooser_.AddValue(READMODIFYWRITE, readmodifywrite_proportion);
   }
   
