@@ -107,7 +107,7 @@ int authbekv_fs_close(int fd) {
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
-   ret = ocall_pread(&read_bytes, buf, bytes, addr, platform_get_tid());
+   ret = ocall_pread(&read_bytes, buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(read_bytes == bytes);
    return bytes;
@@ -119,7 +119,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
 
    unsigned long written_bytes;
    platform_default_log("%s is called\n", __func__);
-   ret = ocall_pwrite(&written_bytes, buf, bytes, addr, platform_get_tid());
+   ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(written_bytes == bytes);
    return bytes;
