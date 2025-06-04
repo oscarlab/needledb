@@ -1,0 +1,12 @@
+MAKEFLAGS= -- BUILD_MODE=debug LD=gcc CC=gcc\ -Wno-error=attributes
+BUILD_MODE=debug
+CC=gcc -Wno-error=attributes
+CC = gcc -Wno-error=attributes
+DEPFLAGS = -MMD -MP
+CFLAGS = -D_GNU_SOURCE -ggdb3 -Wall -pthread -Wfatal-errors -Werror -Wvla -DXXH_STATIC_LINKING_ONLY -fPIC -DSPLINTERDB_PLATFORM_DIR=platform_linux -march=native -DSPLINTER_DEBUG
+INCLUDE = -I include -I src -I src/platform_linux -I tests
+TARGET_ARCH =
+LD = gcc
+LDFLAGS = -ggdb3 -pthread
+LIBS = -lm -lpthread -laio -lxxhash
+AR = ar

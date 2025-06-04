@@ -21,8 +21,8 @@ epc_sizes = [48, 1024] # gib
 def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
     # Keep it short for development; increase once script works
-    record_count    = "40000"
-    operation_count = "10000"
+    record_count    = "4000000"
+    operation_count = "1000000"
     env = {}
     workload_prefix = ''
 
@@ -128,10 +128,11 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                 continue
 
         success = True
-
-    if not success :
+    os.system("rm -rf rocksdb.db")
+    os.system("rm -rf authbekv.db")
+   if not success :
         print("TEST FAILED")
-
+   
 
 def usage() :
     print("tests.py [sgx1|sgx2]")
