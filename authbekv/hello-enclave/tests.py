@@ -1,0 +1,229 @@
+#!/usr/bin/python3
+
+import getopt
+import os
+from datetime import date, datetime
+import shutil
+import subprocess
+import sys
+
+# Experiment variables
+
+### SGX 1
+
+threads = [1, 2] # 4 implicit in value size cross product
+value_sizes = [64, 128, 256, 512, 1024]
+
+### SGX 2
+epc_sizes = [48, 1024] # gib
+
+# Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
+def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
+
+    # Keep it short for development; increase once script works
+    record_count    = "40000"
+    operation_count = "10000"
+    env = {}
+    workload_prefix = ''
+
+    success = False
+    max_retries = retries = 3
+    real_db = db
+
+    # Set a reasonable timeout for hung jobs.
+    # Say 2 minutes for startup/teardown
+    # If we can easily do 1k ops/s in range workload, then ops / 1k * 7?
+    #
+    # 5/23: Empirically, running one thread x 1m ops takes about
+    # 1911 minutes, which comes to about 11 s/op
+    my_timeout = 120 + ((int(operation_count) * 11) / 100)
+
+    if db == 'authbekv' :
+        cmdline = ['./app', '--ycsb-test']
+    elif db == 'tweezer' :
+        # Confirm that rocksdb.db has been deleted
+        if os.path.exists('rocksdb.db') :
+            os.system("rm -rf rocksdb.db")
+        if not os.path.exists('/app/untrusted_memory') :
+            os.system('fallocate -l 4G /app/untrusted_memory')
+        cmdline = ['../../tweezer/binary/tweezer-ycsb']
+        env = {"SCONE_HEAP" : "90M", "SCONE_VERSION": "1"}
+        workload_prefix = '../../ycsb-c/'
+        real_db = "rocksdb"
+    elif db == 'splinterdb' :
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
+        workload_prefix = '../../ycsb-c/'
+    elif db == 'rocksdb' :
+        if os.path.exists('rocksdb.db') :
+            os.system("rm -rf rocksdb.db")
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
+        workload_prefix = '../../ycsb-c/'
+    elif db == 'authbekv-notee' :
+        cmdline = ['../../ycsb-c/ycsbc']
+        env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib:../../rocksdb"}
+        workload_prefix = '../../ycsb-c/'
+        real_db = "splinterdb"
+    else :
+        print("Unknown database")
+        sys.exit(1)
+
+    cmdline = cmdline + ['-db', real_db]
+
+    if not maplets :
+        cmdline  = cmdline + ['-no-filter']
+
+    cmdline = cmdline + ['-threads', str(threads),
+                         '-L', workload_prefix + 'workloads/load.spec',
+                         '-w', 'fieldlength', str(value_size),
+                         '-w', 'recordcount', record_count,
+                         '-W', workload_prefix + 'workloads/workloada.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadb.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadc.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadd.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloade.spec',
+                         '-w', 'operationcount', operation_count,
+                         '-W', workload_prefix + 'workloads/workloadf.spec',
+                         '-w', 'operationcount', operation_count
+    ]
+
+    while not success and retries :
+
+        if maplets :
+            nomaplets = ''
+        else :
+            nomaplets = '-nomaplets'
+        path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+               +str(operation_count)+"ops.log"
+
+        with open(path, 'w') as outfile :
+            try :
+                test = subprocess.run(cmdline,
+                                      universal_newlines = True,
+                                      stdout = outfile,
+                                      stderr=subprocess.STDOUT,
+                                      env=env,
+                                      timeout = my_timeout,
+                )
+
+                test.check_returncode()
+
+            except subprocess.TimeoutExpired as e:
+                save_path = path+".error."+str(max_retries-retries)
+                print("Job appears to have hung.  Saving log as " + save_path +".  Retrying...")
+                shutil.copyfile(path, save_path)
+                retries -= 1
+                continue
+
+            except Exception as e:
+                save_path = path+".error."+str(max_retries-retries)
+                print("Unexpected error running test, retrying: " + str(e) + ".  Saving log as " + save_path)
+                shutil.copyfile(path, save_path)
+                retries -= 1
+                continue
+
+        success = True
+
+    if not success :
+        print("TEST FAILED")
+
+
+def usage() :
+    print("tests.py [sgx1|sgx2]")
+
+def main() :
+
+    sgx_version = 1
+
+    run_all = True
+    run_tweezer = False
+    run_rocksdb = False
+
+    try:
+        opts, args = getopt.getopt(sys.argv[1:], "tr", ["tweezer", "rocksdb"])
+    except getopt.GetoptError as err:
+        # print help information and exit:
+        print(err)  # will print something like "option -a not recognized"
+        usage()
+        sys.exit(2)
+
+
+    for o, a in opts:
+        if o in ("-t", "--tweezer"):
+            run_all = False
+            run_tweezer = True
+        elif o in ("-r", "--rocksdb"):
+            run_rocksdb = True
+            run_all = False
+        else:
+            assert False, "unhandled option"
+
+    # Expects either sgx1 or sgx2, depending on machine
+    for arg in args :
+        if arg == "sgx1" :
+            sgx_version = 1
+        elif arg == "sgx2" :
+            sgx_version = 2
+        else :
+            print("Invalid option: " + arg)
+            sys.exit(2)
+
+    # Make results directory if it doesn't exist
+    if (not os.path.exists('results')):
+        os.mkdir('results', 0o755)
+
+    today = str(date.today())
+
+    if (not os.path.exists('results/'+today)) :
+        os.mkdir('results/'+today, 0o755)
+
+
+    if (sgx_version == 1) :
+
+        if run_all:
+            print ("Running unmodified splinter.")
+            # Run YCSB with unmodified splinter
+            run_ycsb(today, db="splinterdb")
+
+            # Run YCSB with needle, outside of the TEE
+            print ("Running needledb, outside the TEE.")
+            run_ycsb(today, db="authbekv-notee")
+
+        if run_all or run_rocksdb :
+            # Run YCSB with unmodified RocksDB
+            print ("Running unmodified RocksDB.")
+            run_ycsb(today, db="rocksdb")
+
+        # Run YCSB with varying threads, both needle and tweezer
+        for thread in threads:
+            if run_all:
+                print ("Running needledb with " + str(thread) + " threads.")
+                run_ycsb(today, threads=thread)
+            if run_all or run_tweezer:
+                print ("Running tweezer with " + str(thread) + " threads.")
+                run_ycsb(today, db="tweezer", threads=thread)
+
+        # Run YCSB with varying value sizes
+        for value_size in value_sizes:
+            if run_all:
+                print ("Running needledb with " + str(value_size) + " value size.")
+                run_ycsb(today, value_size=value_size)
+            if run_all or run_tweezer:
+                print ("Running tweezer with " + str(value_size) + " value size.")
+                run_ycsb(today, db="tweezer", value_size=value_size)
+
+        # Collect data without maplets
+        if run_all:
+            run_ycsb(today, db="splinterdb", maplets=False)
+            run_ycsb(today, db="authbekv-notee", maplets=False)
+            run_ycsb(today, maplets=False)
+
+        # Todo: Figure out how to get data hashed, both in needle and tweezer
+
+if __name__ == "__main__":
+    main()
