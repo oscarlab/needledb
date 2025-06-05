@@ -61,6 +61,8 @@ enclave {
                                  unsigned long count, unsigned long addr);
         void ocall_laio_cleanup(unsigned long count);
         void ocall_laio_cleanup_all();
+        void ocall_register_thread();
+        void ocall_deregister_thread();
         void ocall_sleep(int sec);
 
         /*
