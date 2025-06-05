@@ -73,4 +73,7 @@ log_magic(log_handle *log)
 log_handle *
 log_create(cache *cc, log_config *cfg, uint64 log_gen_id, platform_heap_id hid);
 
+bool
+log_valid(cache *cc, log_config *cfg, platform_heap_id hid);
+
 #endif //__LOG_H

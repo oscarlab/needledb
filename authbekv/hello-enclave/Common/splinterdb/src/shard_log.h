@@ -94,6 +94,7 @@ void
 shard_log_config_init(shard_log_config *log_cfg,
                       cache_config     *cache_cfg,
                       data_config      *data_cfg);
+
 void
 shard_log_print(shard_log *log);
 

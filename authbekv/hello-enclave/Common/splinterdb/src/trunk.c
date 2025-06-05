@@ -7924,8 +7924,12 @@ trunk_mount(trunk_config     *cfg,
              PAGE_TYPE_TRUNK,
              FALSE);
    if (spl->cfg.use_log) {
-      uint64 log_gen_id = trunk_get_log_gen_id(spl);
-      spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
+
+      if (!log_valid(cc, spl->cfg.log_cfg, spl->heap_id)) {
+         uint64 log_gen_id = trunk_get_log_gen_id(spl);
+         spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
+      }
+
    }
 
    trunk_set_super_block(spl, FALSE, FALSE, FALSE);

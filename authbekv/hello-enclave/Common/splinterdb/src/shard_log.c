@@ -511,6 +511,81 @@ shard_log_iterator_advance(iterator *itorh)
    return STATUS_OK;
 }
 
+bool
+log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
+{
+   shard_log_config *cfg  = (shard_log_config *)lcfg;
+   shard_log        *log = TYPED_MALLOC(hid, log);
+   
+   memset(log, 0, sizeof(shard_log));
+   log->cc        = cc;
+   log->cfg       = cfg;
+   log->super.ops = &shard_log_ops;
+
+   log_handle       *logh = (log_handle *)log;
+   uint64           addr  = log_addr(logh);
+   uint64           magic = log_magic(logh);
+   
+   if (addr == 0) {
+      platform_default_log("Log addr is 0\n");
+      return TRUE;
+   }
+   if (magic == 0) {
+      platform_default_log("Log magic is 0\n");
+      return FALSE;
+   }
+
+   shard_log_iterator itor_tmp;
+   shard_log_iterator *itor = &itor_tmp;
+   page_handle *page;
+   uint64       i;
+   uint64       pages_per_extent = shard_log_pages_per_extent(cfg);
+   uint64       page_addr;
+   uint64       extent_addr;
+   uint64       next_extent_addr;
+
+   memset(itor, 0, sizeof(shard_log_iterator));
+   itor->super.ops = &shard_log_iterator_ops;
+   itor->cfg       = cfg;
+
+   // traverse the log extents and check auth
+   extent_addr = addr;
+   while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
+      cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
+      next_extent_addr = 0;
+      for (i = 0; i < pages_per_extent; i++) {
+         page_addr = extent_addr + i * shard_log_page_size(cfg);
+         page_reference ref = { .addr = page_addr };
+         page      = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
+         bool pass_auth = shard_log_page_authenticate(cfg, page);
+         if (pass_auth && shard_log_valid(cfg, page, magic)) {
+            itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
+            next_extent_addr = shard_log_next_extent_addr(cfg, page);
+         }
+         else {
+            shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
+            hdr->next_extent_addr = 0;
+            
+            cache_unget(cc, page);
+            
+            platform_default_log("Log validation failed: page addr: %lu, page disk addr: %lu\n",
+                                 page_addr, page->disk_addr);
+            
+            shard_log_iterator_deinit(hid, itor);
+            platform_free(hid, log);
+            return FALSE;
+         }
+         cache_unget(cc, page);
+      }
+      extent_addr = next_extent_addr;
+   }
+
+   shard_log_iterator_deinit(hid, itor);
+   platform_free(hid, log);
+
+   return TRUE;
+}
+
 /*
  *-----------------------------------------------------------------------------
  * shard_log_config_init --
