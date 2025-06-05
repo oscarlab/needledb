@@ -39,6 +39,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     my_timeout = 120 + ((int(operation_count) * 11) / 100)
 
     if db == 'authbekv' :
+        # Confirm that authbekv.db has been deleted
+        if os.path.exists('authbekv.db') :
+            os.system("rm authbekv.db")
         cmdline = ['./app', '--ycsb-test']
     elif db == 'tweezer' :
         # Confirm that rocksdb.db has been deleted
@@ -51,6 +54,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         workload_prefix = '../../ycsb-c/'
         real_db = "rocksdb"
     elif db == 'splinterdb' :
+        # Confirm that splinterdb.db has been deleted
+        if os.path.exists('splinterdb.db') :
+            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
@@ -61,6 +67,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'authbekv-notee' :
+        # Confirm that splinterdb.db has been deleted
+        if os.path.exists('splinterdb.db') :
+            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
@@ -134,7 +143,18 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
 
 def usage() :
-    print("tests.py [sgx1|sgx2]")
+    print(
+        "Usage: tests.py [options] [sgx1|sgx2]\n"
+        "\n"
+        "Options (you may combine several):\n"
+        "  -t, --tweezer          run only the Tweezer tests\n"
+        "  -r, --rocksdb          run only the plain RocksDB tests\n"
+        "  -n, --needledb         run only NeedleDB tests inside the TEE\n"
+        "  -o, --needledb-notee   run only NeedleDB tests outside the TEE\n"
+        "  -s, --splinter         run only the unmodified SplinterDB tests\n"
+        "\n"
+        "If no options are given the script runs all the above tests.\n"
+    )
 
 def main() :
 
@@ -143,9 +163,12 @@ def main() :
     run_all = True
     run_tweezer = False
     run_rocksdb = False
+    run_needledb = False
+    run_needledb_notee = False
+    run_splinter = False
 
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "tr", ["tweezer", "rocksdb"])
+        opts, args = getopt.getopt(sys.argv[1:], "trons", ["tweezer", "rocksdb", "needledb-notee", "needledb", "splinter"])
     except getopt.GetoptError as err:
         # print help information and exit:
         print(err)  # will print something like "option -a not recognized"
@@ -160,6 +183,15 @@ def main() :
         elif o in ("-r", "--rocksdb"):
             run_rocksdb = True
             run_all = False
+        elif o in ("-n", "--needledb"):
+            run_all = False
+            run_needledb = True
+        elif o in ("-o", "--needledb-notee"):
+            run_all = False
+            run_needledb_notee = True
+        elif o in ("-s", "--splinter"):
+            run_all = False
+            run_splinter = True
         else:
             assert False, "unhandled option"
 
@@ -185,11 +217,12 @@ def main() :
 
     if (sgx_version == 1) :
 
-        if run_all:
+        if run_all or run_splinter:
             print ("Running unmodified splinter.")
             # Run YCSB with unmodified splinter
             run_ycsb(today, db="splinterdb")
 
+        if run_all or run_needledb_notee:
             # Run YCSB with needle, outside of the TEE
             print ("Running needledb, outside the TEE.")
             run_ycsb(today, db="authbekv-notee")
@@ -201,7 +234,7 @@ def main() :
 
         # Run YCSB with varying threads, both needle and tweezer
         for thread in threads:
-            if run_all:
+            if run_all or run_needledb:
                 print ("Running needledb with " + str(thread) + " threads.")
                 run_ycsb(today, threads=thread)
             if run_all or run_tweezer:
@@ -210,7 +243,7 @@ def main() :
 
         # Run YCSB with varying value sizes
         for value_size in value_sizes:
-            if run_all:
+            if run_all or run_needledb:
                 print ("Running needledb with " + str(value_size) + " value size.")
                 run_ycsb(today, value_size=value_size)
             if run_all or run_tweezer:
@@ -218,9 +251,14 @@ def main() :
                 run_ycsb(today, db="tweezer", value_size=value_size)
 
         # Collect data without maplets
-        if run_all:
+        if run_all or run_splinter:
+            print ("Running unmodified splinter without maplets.")
             run_ycsb(today, db="splinterdb", maplets=False)
+        if run_all or run_needledb_notee:
+            print ("Running needledb without maplets, outside the TEE.")
             run_ycsb(today, db="authbekv-notee", maplets=False)
+        if run_all or run_needledb:
+            print ("Running needledb without maplets.")
             run_ycsb(today, maplets=False)
 
         # Todo: Figure out how to get data hashed, both in needle and tweezer
