@@ -129,6 +129,10 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
         success = True
 
+    os.system("rm -rf rocksdb.db")
+    os.system("rm -rf splinterdb.db")
+    os.system("rm -rf authbekv.db")
+
     if not success :
         print("TEST FAILED")
 
