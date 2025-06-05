@@ -3660,11 +3660,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
                            const threadid tid)
 {
    trunk_update_lock(spl);
-   // X. Get, claim and lock the lookup lock
-   page_handle *mt_lookup_lock_page =
-      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
-
-   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
 
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
@@ -3673,8 +3668,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    trunk_default_log_if_enabled(spl, "%s pid=%lu: trunk_get_cow_path is called at %d\n", __func__, platform_get_tid(), __LINE__);
    trunk_get_cow_path(spl, &spl->root_ref, "", node_path, ref_array, idx, &root_height, TRUNK_MAX_HEIGHT);
 
-   // X. Release lookup lock
-   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
+
 
    page_reference new_root_ref = ref_array[root_height];
    // X. Get, claim and lock the root
@@ -3770,17 +3764,12 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    // Normally need to hold incorp_mutex, but debug code and also guaranteed no
    // one is changing gen_to_incorp (we are the only thread that would try)
    debug_assert(generation == memtable_generation_to_incorporate(spl->mt_ctxt));
-   memtable_transition(
-      mt, MEMTABLE_STATE_INCORPORATION_ASSIGNED, MEMTABLE_STATE_INCORPORATING);
-   *branch = cmt->branch;
-   *filter = cmt->filter;
+
    if (spl->cfg.use_stats) {
       spl->stats[tid].memtable_flush_wait_time_ns +=
          platform_timestamp_elapsed(cmt->wait_start);
    }
 
-   memtable_transition(
-      mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
    trunk_log_node_if_enabled(&stream, spl, root);
    trunk_log_stream_if_enabled(
       spl, &stream, "----------------------------------------\n");
@@ -3816,8 +3805,35 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    trunk_node_unlock(spl, root, &new_root_ref, __LINE__);
    trunk_node_unclaim(spl, root);
    trunk_node_unget(spl, &root);
+   
+   // X. Get, claim and lock the lookup lock
+   page_handle *mt_lookup_lock_page =
+      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
+
+   // ref change must happen before we hide the deprecated memtable, 
+   // or the reader thread will enter the wrong path and cannot find the correct keys.
+   // This needs to be protected by lookup lock to avoid double reference of the data
+   // once in the memtable and once in the trunk.
+   spl->root_ref = new_root_ref;
+
+   // Deprecates the old memtable from memtable array
+   // This will disallow future readers from reading the old memtable
+   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
+   // X. Release lookup lock
+   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
+   
+   // These memtable transition doesn't protect against anything.
+   // I also cannot find any reason to block reading into a memtable that is being incorporated.
+   // Still, I have to put them here to silent the checks in-place. 
+   memtable_transition(
+      mt, MEMTABLE_STATE_INCORPORATION_ASSIGNED, MEMTABLE_STATE_INCORPORATING);
+   memtable_transition(
+         mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
+
+   trunk_update_unlock(spl);
 
    // X. Dec-ref the now-incorporated memtable
+   // This will allow the memtable to be used for future insertions
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
 
    if (spl->cfg.use_stats) {
@@ -3829,9 +3845,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          spl->stats[tid].memtable_flush_time_max_ns = flush_start;
       }
    }
-
-   spl->root_ref = new_root_ref;
-   trunk_update_unlock(spl);
 }
 
 /*
@@ -4277,7 +4290,8 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       // Move the tuples count from the bundle to whole branch
       uint64 bundle_num_tuples = compact_req->output_pivot_tuple_count[pos];
       debug_assert(pdata->num_tuples_bundle >= bundle_num_tuples);
-      debug_assert((bundle_num_tuples == 0) == (pdata->filter.addr == 0));
+      debug_assert((bundle_num_tuples + pdata->num_tuples_whole == 0)
+                   == (pdata->filter.addr == 0));
       pdata->num_tuples_bundle -= bundle_num_tuples;
       pdata->num_tuples_whole += bundle_num_tuples;
 

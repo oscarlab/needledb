@@ -26,7 +26,7 @@ namespace ycsbc {
 
 AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   uint64_t max_key_size = props.GetIntProperty("splinterdb.max_key_size");
-
+  memset(&splinterdb_cfg, 0, sizeof(splinterdb_config));
   default_data_config_init(max_key_size, &data_cfg);
   splinterdb_cfg.filename                 = props.GetProperty("splinterdb.filename").c_str();
   splinterdb_cfg.cache_size               = props.GetIntProperty("authbekv.enclave_cache_size_mb") * 1024 * 1024;
@@ -46,6 +46,7 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   splinterdb_cfg.filter_remainder_size    = props.GetIntProperty("splinterdb.filter_remainder_size");
   splinterdb_cfg.filter_index_size        = props.GetIntProperty("splinterdb.filter_index_size");
   splinterdb_cfg.use_log                  = props.GetIntProperty("splinterdb.use_log");
+  splinterdb_cfg.authentication_debug_mode              = (props.GetIntProperty("splinterdb.authentication_debug_mode") == 1);
   splinterdb_cfg.memtable_capacity        = props.GetIntProperty("splinterdb.memtable_capacity");
   splinterdb_cfg.fanout                   = props.GetIntProperty("splinterdb.fanout");
   splinterdb_cfg.max_branches_per_node    = props.GetIntProperty("splinterdb.max_branches_per_node");
@@ -56,6 +57,9 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
 
   if (!splinterdb_cfg.use_filter) {
     sgx_print("Filter is disabled in authbeKV\n");
+  }
+  if (splinterdb_cfg.authentication_debug_mode) {
+    sgx_print("splinterdb_cfg.authentication_debug_mode=%d\n", splinterdb_cfg.authentication_debug_mode);
   }
 }
 
@@ -79,7 +83,10 @@ int AuthBeKV::Read(const string &table,
                      const string &key,
                      const vector<string> *fields,
                      vector<KVPair> &result) {
-  assert(!authbekv_read(key.c_str(), key.size()));
+  if (authbekv_read(key.c_str(), key.size())) {
+    sgx_print("FAILED lookup\n");
+    return DB::kErrorNoData;
+  }
   return DB::kOK;
 }
 

@@ -60,5 +60,43 @@ pipeline {
 	}
       }
     }
+
+	stage('Corruption Tests') {
+      steps {
+        timeout(time: 20, unit: 'MINUTES') {
+          dir("authbekv/hello-enclave") {
+            sh '''#!/bin/bash
+            source /opt/intel/sgxsdk/environment
+            
+            echo "Running rc_allocator corruption test..."
+            python3 auth_script/auth_test.py --strategy rc_allocator
+
+            echo "Running filter page corruption test..."
+            python3 auth_script/auth_test.py --strategy filter --key sundry
+            
+            echo "Running superblock corruption test..."
+            python3 auth_script/auth_test.py --strategy superblock
+            '''
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      dir("authbekv/hello-enclave") {
+        // Archive test results and logs
+        archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log', allowEmptyArchive: true
+      }
+    }
+    
+    success {
+      echo 'All tests passed successfully!'
+    }
+    
+    failure {
+      echo 'Tests failed! Check the logs for details.'
+    }
   }
 }
