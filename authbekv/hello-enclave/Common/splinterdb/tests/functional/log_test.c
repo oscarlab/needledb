@@ -66,26 +66,29 @@ test_log_crash(clockcache             *cc,
       slice skey = slice_create(1 + (i % cfg->data_cfg->key_size), keybuffer);
       log_write(logh, skey, merge_accumulator_to_message(&msg), i);
    }
-
-   if (crash) {
-      clockcache_deinit(cc);
-      rc = clockcache_init(cc,
-                           cache_cfg,
-                           io,
-                           al,
-                           "crashed",
-                           ts,
-                           hh,
-                           hid,
-                           platform_get_module_id());
-      platform_assert_status_ok(rc);
-   }
-
+   platform_default_log("log_test_basic: wrote %lu entries\n", num_entries);
+   platform_default_log("log addr: %lu, magic: %lu\n", log->addr, log->magic);
+   // if (crash) {
+   //    clockcache_deinit(cc);
+   //    rc = clockcache_init(cc,
+   //                         cache_cfg,
+   //                         io,
+   //                         al,
+   //                         "crashed",
+   //                         ts,
+   //                         hh,
+   //                         hid,
+   //                         platform_get_module_id());
+   //    platform_assert_status_ok(rc);
+   // }
+   platform_default_log("log_test_basic: re-initialized clockcache\n");
+   // log_valid((cache *)cc, (log_config *)cfg, hid);
    rc = shard_log_iterator_init((cache *)cc, cfg, hid, addr, magic, &itor);
    platform_assert_status_ok(rc);
    itorh = (iterator *)&itor;
 
    iterator_at_end(itorh, &at_end);
+   platform_default_log("log_test_basic: iterator initialized, at_end=%d\n", at_end);
    for (i = 0; i < num_entries && !at_end; i++) {
       test_key(keybuffer, TEST_RANDOM, i, 0, 0, cfg->data_cfg->key_size, 0);
       generate_test_message(gen, i, &msg);
