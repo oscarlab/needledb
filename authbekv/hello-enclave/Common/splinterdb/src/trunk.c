@@ -7893,6 +7893,10 @@ trunk_mount(trunk_config     *cfg,
    uint64             latest_timestamp = 0;
    page_handle       *super_page;
    trunk_super_block *super = trunk_get_super_block_if_valid(spl, &super_page);
+   platform_default_log("log addr: %lu, log meta addr: %lu, log gen id: %lu\n",
+                        super->log_addr,
+                        super->log_meta_addr, 
+                        super->latest_log_gen_id);
    if (super != NULL) {
       if (super->dismounted && super->timestamp > latest_timestamp) {
          spl->root_ref   = super->root_ref;

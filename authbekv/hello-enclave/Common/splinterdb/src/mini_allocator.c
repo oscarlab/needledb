@@ -422,6 +422,13 @@ mini_unkeyed_append_entry(mini_allocator *mini,
 
    hdr->pos += sizeof(unkeyed_meta_entry);
    hdr->num_entries++;
+
+   platform_default_log("%s: appending entry with extent_addr=%lu, next_meta_addr=%lu, num_entries=%u, hdr addr: %lu\n",
+                        __func__,
+                        extent_addr,
+                        hdr->next_meta_addr,
+                        hdr->num_entries,
+                        meta_page->disk_addr);
    return TRUE;
 }
 
@@ -593,6 +600,9 @@ mini_alloc(mini_allocator *mini,
       next_addr = extent_addr;
 
       bool success = mini_append_entry(mini, batch, key, next_addr);
+      platform_default_log("mini_append_entry at addr %lu, batch %lu\n",
+                           next_addr,
+                           batch);
       platform_assert(success);
    }
 
@@ -761,6 +771,8 @@ mini_unkeyed_for_each(cache           *cc,
       page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, type);
 
       uint64              num_meta_entries = mini_num_entries(meta_page);
+      platform_default_log("num_meta_entries: %lu for meta_page: %lu\n",
+                           num_meta_entries, meta_page->disk_addr);
       unkeyed_meta_entry *entry            = unkeyed_first_entry(meta_page);
       for (uint64 i = 0; i < num_meta_entries; i++) {
          func(cc, type, entry->extent_addr, out);
@@ -1024,6 +1036,8 @@ static bool
 mini_dealloc_extent(cache *cc, page_type type, uint64 base_addr, void *out)
 {
    allocator *al  = cache_allocator(cc);
+   platform_default_log("in %s, base_addr: %lu, ref: %u\n",
+                        __func__, base_addr, allocator_get_ref(al, base_addr));
    uint8      ref = allocator_dec_ref(al, base_addr, type);
    platform_assert(ref == AL_NO_REFS);
    cache_hard_evict_extent(cc, base_addr, type);
@@ -1043,6 +1057,8 @@ mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned)
 
    allocator *al        = cache_allocator(cc);
    uint64     base_addr = cache_extent_base_addr(cc, meta_head);
+   platform_default_log("in mini_unkeyed_dec_ref, base_addr: %lu, ref: %u\n",
+                        base_addr, allocator_get_ref(al, base_addr));
    uint8      ref       = allocator_dec_ref(al, base_addr, type);
    if (ref != MINI_NO_REFS) {
       debug_assert(ref != AL_NO_REFS);

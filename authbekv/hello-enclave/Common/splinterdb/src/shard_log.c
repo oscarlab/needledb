@@ -14,6 +14,7 @@
 #include "shard_log.h"
 #include "data_internal.h"
 
+#include "platform_inline.h"
 #include "poison.h"
 
 #include "sig.h"
@@ -458,6 +459,9 @@ shard_log_iterator_init(cache              *cc,
    log_entry *cursor    = (log_entry *)itor->contents;
    uint64     entry_idx = 0;
    extent_addr          = addr;
+   platform_default_log("Again, extent_addr: %lu, cache ref: %u\n",
+                     extent_addr,
+                     cache_get_ref(cc, extent_addr));
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
       cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
       next_extent_addr = 0;
@@ -477,6 +481,11 @@ shard_log_iterator_init(cache              *cc,
                cursor = log_entry_next(cursor);
             }
             next_extent_addr = shard_log_next_extent_addr(cfg, page);
+            platform_default_log("Valid log page at addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
+                                 page_addr, magic, pass_auth, next_extent_addr);
+         } else {
+            platform_default_log("Invalid log page at addr: %lu, magic: %lu, pass_auth: %d\n",
+                                 page_addr, magic, pass_auth);
          }
          cache_unget(cc, page);
 
@@ -490,12 +499,12 @@ shard_log_iterator_init(cache              *cc,
 
    // sort by generation
    log_entry *tmp;
-   platform_sort_slow(itor->entries,
-                      itor->num_entries,
-                      sizeof(log_entry *),
-                      shard_log_compare,
-                      NULL,
-                      &tmp);
+   // platform_sort_slow(itor->entries,
+   //                    itor->num_entries,
+   //                    sizeof(log_entry *),
+   //                    shard_log_compare,
+   //                    NULL,
+   //                    &tmp);
 
    return STATUS_OK;
 }
@@ -504,6 +513,8 @@ void
 shard_log_iterator_deinit(platform_heap_id hid, shard_log_iterator *itor)
 {
    platform_free(hid, itor->contents);
+   platform_default_log("about to free entries, entries: %lx\n",
+                        (uintptr_t)itor->entries);
    platform_free(hid, itor->entries);
 }
 
