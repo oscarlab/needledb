@@ -441,6 +441,11 @@ shard_log_iterator_init(cache              *cc,
             magic,
             pass_auth, next_extent_addr);
          cache_unget(cc, page);
+
+         // also abort if the next extent address is not valid
+         if (next_extent_addr == 0) {
+            break;
+         }
       }
       extent_addr = next_extent_addr;
    }
@@ -474,6 +479,11 @@ shard_log_iterator_init(cache              *cc,
             next_extent_addr = shard_log_next_extent_addr(cfg, page);
          }
          cache_unget(cc, page);
+
+         if (next_extent_addr == 0) {
+            // if the next extent address is not valid, we are done
+            break;
+         }
       }
       extent_addr = next_extent_addr;
    }

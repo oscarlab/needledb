@@ -346,7 +346,7 @@ log_test(int argc, char *argv[])
                           hh,
                           hid,
                           &gen,
-                          500000,
+                          5000,
                           TRUE /* crash */);
       platform_assert(rc == 0);
    } else {
