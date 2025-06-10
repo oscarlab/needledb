@@ -146,6 +146,24 @@ struct proc_pid_stats {
 	struct timespec readtime;
 };
 
+void write_file_headers(void)
+{
+	// Write SGX stats header (9 columns total: timestamp + 8 fields)
+	fprintf(output_fp_sgx_stats, "timestamp enclaves_created enclaves_released pages_added pageins pageouts enclave_pages va_pages free_pages\n");
+	
+	// Write proc PID stats header (11 columns total: timestamp + 10 fields)
+	fprintf(output_fp_proc_pid_stats, "timestamp pid state utime stime minflt majflt num_threads vsize rss flags\n");
+	
+	// Write proc PID I/O header (8 columns total: timestamp + 7 fields)
+	fprintf(output_fp_proc_pid_io, "timestamp rchar wchar syscr syscw read_bytes write_bytes cancelled_write_bytes\n");
+	
+	// Write meminfo header (48 columns total: timestamp + 47 fields)
+	fprintf(output_fp_meminfo, "timestamp mem_total mem_free mem_available buffers cached swap_cached active inactive active_anon inactive_anon active_file inactive_file unevictable mlocked swap_total swap_free dirty writeback anon_pages mapped shmem slab s_reclaimable s_unreclaim kernel_stack page_tables nfs_unstable bounce writeback_tmp commit_limit committed_as vmalloc_total vmalloc_used vmalloc_chunk hardware_corrupted anon_huge_pages shmem_huge_pages shmem_pmd_mapped cma_total cma_free hugepages_total hugepages_free hugepages_rsvd hugepages_surp hugepagesize direct_map_4k direct_map_2m direct_map_1g\n");
+	
+	// Write disk stats header (18 columns total: timestamp + device_name + 16 fields)
+	fprintf(output_fp_diskstats, "timestamp device_name reads_completed reads_merged sectors_read time_reading writes_completed writes_merged sectors_written time_writing ios_in_progress time_doing_ios weighted_time_doing_ios discards_completed discards_merged sectors_discarded time_discarding\n");
+}
+
 int sgx_stats_read_and_write_to_file(struct stats *stats)
 {
 	FILE *fp;
@@ -651,6 +669,9 @@ int main(int argc, char *argv[])
 			output_file_diskstats, strerror(errno));
 		return EXIT_FAILURE;
 	}
+
+	// Write headers to all output files so that others can interpret it
+	write_file_headers();
 
 	printf("Starting statistics monitoring...\n");
 	printf("Monitoring PID: %d\n", pid);
