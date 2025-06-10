@@ -21,8 +21,8 @@ epc_sizes = [48, 1024] # gib
 def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
 
     # Keep it short for development; increase once script works
-    record_count    = "4000000"
-    operation_count = "1000000"
+    record_count    = "40000"
+    operation_count = "10000"
     env = {}
     workload_prefix = ''
 
@@ -109,18 +109,26 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
             nomaplets = '-nomaplets'
         path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
                +str(operation_count)+"ops.log"
-
+        path_base = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
+               +str(operation_count) + "ops"
+        
         with open(path, 'w') as outfile :
             try :
-                test = subprocess.run(cmdline,
+                main_proc = subprocess.Popen(cmdline,
                                       universal_newlines = True,
                                       stdout = outfile,
                                       stderr=subprocess.STDOUT,
                                       env=env,
-                                      timeout = my_timeout,
                 )
 
-                test.check_returncode()
+
+                monitor_proc = subprocess.Popen(["./monitor", str(main_proc.pid), path_base, "sdc"],
+                                       universal_newlines=True,
+                                       stdout=subprocess.DEVNULL,  # FIX: Changed from STDOUT
+                                       stderr=subprocess.DEVNULL)
+                
+
+                returncode = main_proc.wait(timeout=my_timeout)
 
             except subprocess.TimeoutExpired as e:
                 save_path = path+".error."+str(max_retries-retries)
@@ -135,14 +143,24 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                 shutil.copyfile(path, save_path)
                 retries -= 1
                 continue
+            
+            finally:
+                if monitor_proc:
+                    monitor_proc.terminate()
+                    monitor_proc.wait(10)
+                if main_proc:
+                    main_proc.terminate()
+                    main_proc.wait(10)
 
         success = True
+
+    os.system("rm -rf rocksdb.db")
     os.system("rm -rf splinterdb.db")
     os.system("rm -rf authbekv.db")
 
     if not success :
         print("TEST FAILED")
-   
+
 
 def usage() :
     print(

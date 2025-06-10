@@ -3,3 +3,5 @@ app
 results
 rocksdb.db
 splinterdb.db
+authbekv.db
+monitor
