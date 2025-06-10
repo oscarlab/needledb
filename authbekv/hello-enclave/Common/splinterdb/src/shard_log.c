@@ -433,14 +433,22 @@ shard_log_iterator_init(cache              *cc,
             itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
             next_extent_addr = shard_log_next_extent_addr(cfg, page);
             platform_default_log("Valid log page at ");
-         } else {
-            platform_default_log("Invalid log page at ");
-         }
-         platform_default_log(
+            platform_default_log(
             " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
             page_addr,
             magic,
             pass_auth, next_extent_addr);
+         } else {
+            platform_default_log("Invalid log page at ");
+            platform_default_log(
+               " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
+               page_addr,
+               magic,
+               pass_auth, next_extent_addr);
+            cache_unget(cc, page);
+            extent_addr = 0;
+            break;
+         }
          cache_unget(cc, page);
 
          // also abort if the next extent address is not valid
@@ -486,6 +494,9 @@ shard_log_iterator_init(cache              *cc,
          } else {
             platform_default_log("Invalid log page at addr: %lu, magic: %lu, pass_auth: %d\n",
                                  page_addr, magic, pass_auth);
+            extent_addr = 0;
+            cache_unget(cc, page);
+            break;
          }
          cache_unget(cc, page);
 
