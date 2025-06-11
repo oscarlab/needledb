@@ -39,14 +39,8 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     my_timeout = 120 + ((int(operation_count) * 11) / 100)
 
     if db == 'authbekv' :
-        # Confirm that authbekv.db has been deleted
-        if os.path.exists('authbekv.db') :
-            os.system("rm authbekv.db")
         cmdline = ['./app', '--ycsb-test']
     elif db == 'tweezer' :
-        # Confirm that rocksdb.db has been deleted
-        if os.path.exists('rocksdb.db') :
-            os.system("rm -rf rocksdb.db")
         if not os.path.exists('/app/untrusted_memory') :
             os.system('fallocate -l 4G /app/untrusted_memory')
         cmdline = ['../../tweezer/binary/tweezer-ycsb']
@@ -54,22 +48,14 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         workload_prefix = '../../ycsb-c/'
         real_db = "rocksdb"
     elif db == 'splinterdb' :
-        # Confirm that splinterdb.db has been deleted
-        if os.path.exists('splinterdb.db') :
-            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'rocksdb' :
-        if os.path.exists('rocksdb.db') :
-            os.system("rm -rf rocksdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../unmodified_splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
     elif db == 'authbekv-notee' :
-        # Confirm that splinterdb.db has been deleted
-        if os.path.exists('splinterdb.db') :
-            os.system("rm splinterdb.db")
         cmdline = ['../../ycsb-c/ycsbc']
         env = {"LD_LIBRARY_PATH" : "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:../../splinterdb/build/lib:../../rocksdb"}
         workload_prefix = '../../ycsb-c/'
@@ -102,6 +88,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     ]
 
     while not success and retries :
+        os.system("rm -rf rocksdb.db")
+        os.system("rm -rf splinterdb.db")
+        os.system("rm -rf authbekv.db")
 
         if maplets :
             nomaplets = ''
@@ -137,10 +126,6 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                 continue
 
         success = True
-
-    os.system("rm -rf rocksdb.db")
-    os.system("rm -rf splinterdb.db")
-    os.system("rm -rf authbekv.db")
 
     if not success :
         print("TEST FAILED")
