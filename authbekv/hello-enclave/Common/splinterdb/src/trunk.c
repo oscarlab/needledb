@@ -7929,10 +7929,9 @@ trunk_mount(trunk_config     *cfg,
              FALSE);
    if (spl->cfg.use_log) {
 
-      if (!log_valid(cc, spl->cfg.log_cfg, spl->heap_id)) {
-         uint64 log_gen_id = trunk_get_log_gen_id(spl);
-         spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
-      }
+      platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id));
+      uint64 log_gen_id = trunk_get_log_gen_id(spl);
+      spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
 
    }
 
