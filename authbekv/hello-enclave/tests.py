@@ -30,6 +30,8 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
     max_retries = retries = 3
     real_db = db
 
+    formatted = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
+
     # Set a reasonable timeout for hung jobs.
     # Say 2 minutes for startup/teardown
     # If we can easily do 1k ops/s in range workload, then ops / 1k * 7?
@@ -108,7 +110,7 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
         else :
             nomaplets = '-nomaplets'
         path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
-               +str(operation_count)+"ops.log"
+               +str(operation_count)+ "ops-" + formatted + ".log" 
 
         with open(path, 'w') as outfile :
             try :
