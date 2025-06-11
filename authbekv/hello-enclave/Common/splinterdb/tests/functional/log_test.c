@@ -91,6 +91,7 @@ test_log_crash(clockcache             *cc,
    platform_default_log("pointer to meta_page data: %lu\n", (uint64)(meta_page->data));
    cache_unget((cache*)cc, meta_page);
    if (crash) {
+      cache_flush((cache*)cc);
       clockcache_deinit(cc);
       rc = clockcache_init(cc,
                            cache_cfg,
@@ -380,7 +381,7 @@ log_test(int argc, char *argv[])
                           hh,
                           hid,
                           &gen,
-                          5000,
+                          500000,
                           TRUE /* crash */);
       platform_assert(rc == 0);
    } else {

@@ -461,7 +461,14 @@ shard_log_iterator_init(cache              *cc,
 
    itor->contents = TYPED_ARRAY_MALLOC(
       hid, itor->contents, num_valid_pages * shard_log_page_size(cfg));
-   itor->entries = TYPED_ARRAY_MALLOC(hid, itor->entries, itor->num_entries);
+   itor->entries = TYPED_ARRAY_MALLOC(hid, itor->entries, itor->num_entries *
+                                       (sizeof(log_entry *)));
+
+   platform_default_log("alloc itor contents at: %lx for num: %lu, entries at: %lx for num: %lu\n",
+                        (uint64)itor->contents,
+                        num_valid_pages,
+                        (uint64)itor->entries,
+                        itor->num_entries);
 
    // traverse the log extents again and copy the kv pairs
    log_entry *cursor    = (log_entry *)itor->contents;
