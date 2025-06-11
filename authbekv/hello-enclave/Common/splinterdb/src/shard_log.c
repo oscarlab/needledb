@@ -616,6 +616,7 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
             
             shard_log_iterator_deinit(hid, itor);
             platform_free(hid, log);
+            platform_assert(0);
             return FALSE;
          }
          cache_unget(cc, page);
