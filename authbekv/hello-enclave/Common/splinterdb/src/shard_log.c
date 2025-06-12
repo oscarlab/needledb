@@ -101,6 +101,8 @@ shard_log_init(shard_log *log, cache *cc, uint64 log_gen_id, shard_log_config *c
    uint64 magic_idx = log_gen_id;
    log->magic = platform_checksum64(&magic_idx, sizeof(uint64), cfg->seed);
 
+   platform_default_log("shard log magic: %lu\n", log->magic);
+
    allocator      *al = cache_allocator(cc);
    platform_status rc = allocator_alloc(al, &log->meta_head, PAGE_TYPE_LOG);
    platform_assert_status_ok(rc);

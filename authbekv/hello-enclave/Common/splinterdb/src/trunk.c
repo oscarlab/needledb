@@ -800,6 +800,8 @@ trunk_set_super_block(trunk_handle *spl,
    if (spl->cfg.use_log) {
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
+
+      platform_default_log("super block log addr: %ld, log meta addr: %ld\n", super->log_addr, super->log_meta_addr);
    }
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
@@ -7875,6 +7877,9 @@ trunk_mount(trunk_config     *cfg,
             allocator_root_id id,
             platform_heap_id  hid)
 {
+
+   platform_default_log("in trunk mount\n");
+
    trunk_handle *spl = TYPED_FLEXIBLE_STRUCT_ZALLOC(
       hid, spl, compacted_memtable, TRUNK_NUM_MEMTABLES);
    memmove(&spl->cfg, cfg, sizeof(*cfg));
