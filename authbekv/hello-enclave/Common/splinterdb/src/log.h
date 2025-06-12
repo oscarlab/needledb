@@ -74,6 +74,6 @@ log_handle *
 log_create(cache *cc, log_config *cfg, uint64 log_gen_id, platform_heap_id hid);
 
 bool
-log_valid(cache *cc, log_config *cfg, platform_heap_id hid);
+log_valid(cache *cc, log_config *cfg, platform_heap_id hid, uint64 addr, uint64 magic);
 
 #endif //__LOG_H

@@ -564,7 +564,7 @@ shard_log_iterator_advance(iterator *itorh)
 }
 
 bool
-log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
+log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64 magic)
 {
    shard_log_config *cfg  = (shard_log_config *)lcfg;
    shard_log        *log = TYPED_MALLOC(hid, log);
@@ -575,8 +575,11 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
    log->super.ops = &shard_log_ops;
 
    log_handle       *logh = (log_handle *)log;
-   uint64           addr  = log_addr(logh);
-   uint64           magic = log_magic(logh);
+   // uint64           addr  = log_addr(logh);
+   // uint64           magic = log_magic(logh);
+
+   platform_default_log("%s: log addr: %lu, log magic: %lu\n", __func__, addr, magic);
+
    
    if (addr == 0) {
       platform_default_log("Log addr is 0\n");
@@ -623,7 +626,6 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
             platform_default_log("Log validation failed: page addr: %lu, page disk addr: %lu\n",
                                  page_addr, page->disk_addr);
             
-            shard_log_iterator_deinit(hid, itor);
             platform_free(hid, log);
             platform_assert(0);
             return FALSE;
@@ -633,7 +635,6 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid)
       extent_addr = next_extent_addr;
    }
 
-   shard_log_iterator_deinit(hid, itor);
    platform_free(hid, log);
 
    return TRUE;

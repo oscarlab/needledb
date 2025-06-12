@@ -440,6 +440,7 @@ typedef struct ONDISK trunk_super_block {
    uint64      meta_tail;
    uint64      log_addr;
    uint64      log_meta_addr;
+   uint64      previous_log_magic;
    uint64      timestamp;
    uint64      latest_filter_id;
    uint64      latest_log_gen_id;
@@ -800,7 +801,7 @@ trunk_set_super_block(trunk_handle *spl,
    if (spl->cfg.use_log) {
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
-
+      super->previous_log_magic = log_magic(spl->log);
       platform_default_log("super block log addr: %ld, log meta addr: %ld\n", super->log_addr, super->log_meta_addr);
    }
    super->timestamp    = platform_get_real_time();
