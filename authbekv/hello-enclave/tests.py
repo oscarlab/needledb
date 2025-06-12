@@ -137,9 +137,6 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                 if monitor_proc:
                     monitor_proc.terminate()
                     monitor_proc.wait(10)
-                if main_proc:
-                    main_proc.terminate()
-                    main_proc.wait(10)
 
         success = True
 
