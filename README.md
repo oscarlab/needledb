@@ -89,6 +89,27 @@ To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Her
 
 Note: You need to reboot the machine to make sgx module take effect
 
+## (Optional) Install Fortanix's sgxtop and sgxstat
+    
+This is optional, but it lets you use `sgxtop` and `sgxstat` to export SGX usage information. These tools require Fortanix's SGX driver.
+
+They'll list the enclave count, overall enclave memory use, paging rates, and the enclaves in use, along with their memory usage and information about the owning process.
+
+    git clone https://github.com/fortanix/sgxtop.git
+    cd sgxtop
+    ./maintainer.sh
+    sudo make install
+
+Go back to Fortanix's SGX driver directory to rebuild the driver, reinstall it, and restart the AESM daemon:
+
+    cd ../linux-sgx-driver
+    make
+    sudo make install
+    sudo systemctl stop aesmd
+    sudo rmmod isgx
+    sudo insmod isgx.ko
+    sudo systemctl start aesmd
+
 ## SGX "Hello World"
 
     cd linux-sgx
