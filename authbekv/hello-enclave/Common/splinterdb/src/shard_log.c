@@ -585,10 +585,12 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
 
    
    if (addr == 0) {
+      platform_free(hid, log);
       platform_default_log("Log addr is 0\n");
-      return TRUE;
+      return FALSE;
    }
    if (magic == 0) {
+      platform_free(hid, log);
       platform_default_log("Log magic is 0\n");
       return FALSE;
    }
@@ -597,7 +599,6 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
    shard_log_iterator *itor = &itor_tmp;
    page_handle *page;
    uint64       i;
-   uint64       pages_per_extent = shard_log_pages_per_extent(cfg);
    uint64       page_addr;
    uint64       extent_addr;
    uint64       next_extent_addr;
@@ -612,7 +613,7 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
       platform_default_log("validating extent at addr: %lu, cache ref: %u\n",
                         extent_addr,
                         cache_get_ref(cc, extent_addr));
-      cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
+      // cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
       next_extent_addr = 0;
       page_addr = extent_addr;
       page_reference ref = { .addr = page_addr };
