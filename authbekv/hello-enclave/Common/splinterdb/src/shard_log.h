@@ -25,6 +25,7 @@ typedef struct shard_log_config {
    cache_config *cache_cfg;
    data_config  *data_cfg;
    uint64        seed;
+   bool          authentication_debug_mode;
    // data config of point message tree
 } shard_log_config;
 
@@ -93,7 +94,8 @@ shard_log_iterator_deinit(platform_heap_id hid, shard_log_iterator *itor);
 void
 shard_log_config_init(shard_log_config *log_cfg,
                       cache_config     *cache_cfg,
-                      data_config      *data_cfg);
+                      data_config      *data_cfg,
+                      bool               authentication_debug_mode);
 
 void
 shard_log_print(shard_log *log);

@@ -423,12 +423,6 @@ mini_unkeyed_append_entry(mini_allocator *mini,
    hdr->pos += sizeof(unkeyed_meta_entry);
    hdr->num_entries++;
 
-   platform_default_log("%s: appending entry with extent_addr=%lu, next_meta_addr=%lu, num_entries=%u, hdr addr: %lu\n",
-                        __func__,
-                        extent_addr,
-                        hdr->next_meta_addr,
-                        hdr->num_entries,
-                        meta_page->disk_addr);
    return TRUE;
 }
 
@@ -600,9 +594,6 @@ mini_alloc(mini_allocator *mini,
       next_addr = extent_addr;
 
       bool success = mini_append_entry(mini, batch, key, next_addr);
-      platform_default_log("mini_append_entry at addr %lu, batch %lu\n",
-                           next_addr,
-                           batch);
       platform_assert(success);
    }
 
