@@ -610,9 +610,6 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
    // traverse the log extents and check auth
    extent_addr = addr;
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
-      platform_default_log("validating extent at addr: %lu, cache ref: %u\n",
-                        extent_addr,
-                        cache_get_ref(cc, extent_addr));
       // cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
       next_extent_addr = 0;
       page_addr = extent_addr;
