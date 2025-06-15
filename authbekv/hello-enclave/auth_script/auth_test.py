@@ -7,7 +7,8 @@ It supports different test strategies:
 1. rc_allocator testing (positions 1-240)
 2. Filter page detection and testing
 3. Superblock region testing (around position 4096)
-4. Manual position specification
+4. Log page testing (extract disk addresses from creation log)
+5. Manual position specification
 """
 
 import argparse
@@ -24,6 +25,7 @@ class PositionStrategy(Enum):
     RC_ALLOCATOR = 'rc_allocator'  # Test rc_allocator (random position from 1-240)
     FILTER_PAGE = 'filter'         # Find position by analyzing filter page access
     SUPERBLOCK = 'superblock'      # Superblock region
+    LOG_PAGE = 'log_page'         # Log page region (extract from creation output)
     MANUAL = 'manual'              # Manually specified position
 
 
@@ -61,11 +63,16 @@ class AuthBEKVTester:
         parser = argparse.ArgumentParser(description='AuthBEKV Database Corruption Test')
         
         parser.add_argument('--key', dest='test_key', default=self.test_key,
-                          help=f'Test key (default: {self.test_key})')
+                          help=f'Test key for filter page strategy (default: {self.test_key}, only used with --strategy filter)')
         
         parser.add_argument('--strategy', choices=[s.value for s in PositionStrategy],
                           default=self.strategy.value,
-                          help='Position selection strategy: rc_allocator (1-240), filter, superblock, or manual')
+                          help='Position selection strategy: '
+                               'rc_allocator (1-240), '
+                               'filter (requires --key), '
+                               'superblock, '
+                               'log_page (extracts from creation log), '
+                               'or manual')
         
         parser.add_argument('--position', type=int,
                           help='Manual position to corrupt (for manual strategy)')
@@ -220,6 +227,37 @@ class AuthBEKVTester:
         print(f"Found self_auth page disk addr: {position}")
         return position
 
+    def find_log_page_position(self):
+        """Extract log page disk addresses from database creation output."""
+        print("Extracting log page disk addresses from database creation...")
+        
+        # The tmp_log should contain the output from create_database()
+        if not os.path.exists(self.tmp_log):
+            print(f"Creation log {self.tmp_log} not found!")
+            sys.exit(1)
+        
+        disk_addresses = []
+        with open(self.tmp_log, 'r') as f:
+            content = f.read()
+            # Extract all patterns: [SGX:] new page addr: .*, new page disk addr: .*
+            matches = re.findall(r'\[SGX:\] new page addr: [^,]*, new page disk addr: (\d+)', content)
+            disk_addresses = [int(addr) for addr in matches]
+        
+        if not disk_addresses:
+            print("Could not find any log page disk addresses in creation log.")
+            sys.exit(1)
+        
+        # Randomly select one disk address and add random offset (0-100)
+        base_addr = random.choice(disk_addresses)
+        offset = random.randint(0, 100)
+        position = base_addr + offset
+        
+        print(f"Found {len(disk_addresses)} log page disk addresses")
+        print(f"Selected base address: {base_addr}, offset: {offset}")
+        print(f"Final position: {position}")
+        
+        return position
+
     def determine_position(self):
         """Determine the position to corrupt based on the selected strategy."""
         if self.position is not None:
@@ -232,7 +270,12 @@ class AuthBEKVTester:
             return position
         
         elif self.strategy == PositionStrategy.FILTER_PAGE:
+            print(f"Using filter page strategy with key: '{self.test_key}'")
             return self.find_filter_page_position()
+        
+        elif self.strategy == PositionStrategy.LOG_PAGE:
+            print("Using log page strategy (key not required)")
+            return self.find_log_page_position()
         
         elif self.strategy == PositionStrategy.SUPERBLOCK:
             position = random.randint(0, self.superblock_size) + self.superblock_offset
@@ -300,14 +343,25 @@ class AuthBEKVTester:
         """Run the scan test with the corrupted database."""
         print("Testing the corrupted database...")
         
-        cmd = [
-            "./app", "--scan_test", self.test_key,
-            "-db", "authbekv", 
-            "-threads", str(self.db_params["threads"]),
-            "-P", "workloads/load.spec",
-            "-w", "fieldlength", str(self.db_params["fieldlength"]),
-            "-w", "recordcount", str(self.db_params["recordcount"])
-        ]
+        if self.strategy == PositionStrategy.LOG_PAGE:
+            cmd = [
+                "./app", "--ycsb-test",
+                "-db", "authbekv",
+                "-no-filter",
+                "-threads", str(self.db_params["threads"]),
+                "-P", "workloads/load.spec",
+                "-w", "fieldlength", str(self.db_params["fieldlength"]),
+                "-w", "recordcount", str(self.db_params["recordcount"])
+            ]
+        else:
+            cmd = [
+                "./app", "--scan_test", self.test_key,
+                "-db", "authbekv", 
+                "-threads", str(self.db_params["threads"]),
+                "-P", "workloads/load.spec",
+                "-w", "fieldlength", str(self.db_params["fieldlength"]),
+                "-w", "recordcount", str(self.db_params["recordcount"])
+            ]
         
         result = self.run_command(cmd, output_file=self.result_file, check=False)
         
