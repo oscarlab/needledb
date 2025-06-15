@@ -658,7 +658,8 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
 void
 shard_log_config_init(shard_log_config *log_cfg,
                       cache_config     *cache_cfg,
-                      data_config      *data_cfg)
+                      data_config      *data_cfg,
+                      bool               authentication_debug_mode)
 {
    ZERO_CONTENTS(log_cfg);
    log_cfg->cache_cfg = cache_cfg;
