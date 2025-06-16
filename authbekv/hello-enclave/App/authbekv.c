@@ -72,6 +72,236 @@ extern int timerdev_deinit(struct timer_dev** timer);
  */
 extern void* timerdev_task(void* arg);
 
+void sgx_ret_check(int ret) {
+   if (ret == SGX_SUCCESS) {
+       platform_assert(ret == SGX_SUCCESS);
+   }
+   // General errors
+   else if (ret == SGX_ERROR_UNEXPECTED) {
+       platform_assert(ret != SGX_ERROR_UNEXPECTED);
+   }
+   else if (ret == SGX_ERROR_INVALID_PARAMETER) {
+       platform_assert(ret != SGX_ERROR_INVALID_PARAMETER);
+   }
+   else if (ret == SGX_ERROR_OUT_OF_MEMORY) {
+       platform_assert(ret != SGX_ERROR_OUT_OF_MEMORY);
+   }
+   else if (ret == SGX_ERROR_ENCLAVE_LOST) {
+       platform_assert(ret != SGX_ERROR_ENCLAVE_LOST);
+   }
+   else if (ret == SGX_ERROR_INVALID_STATE) {
+       platform_assert(ret != SGX_ERROR_INVALID_STATE);
+   }
+   else if (ret == SGX_ERROR_FEATURE_NOT_SUPPORTED) {
+       platform_assert(ret != SGX_ERROR_FEATURE_NOT_SUPPORTED);
+   }
+   else if (ret == SGX_PTHREAD_EXIT) {
+       platform_assert(ret != SGX_PTHREAD_EXIT);
+   }
+   // Enclave call errors
+   else if (ret == SGX_ERROR_INVALID_FUNCTION) {
+       platform_assert(ret != SGX_ERROR_INVALID_FUNCTION);
+   }
+   else if (ret == SGX_ERROR_OUT_OF_TCS) {
+       platform_assert(ret != SGX_ERROR_OUT_OF_TCS);
+   }
+   else if (ret == SGX_ERROR_ENCLAVE_CRASHED) {
+       platform_assert(ret != SGX_ERROR_ENCLAVE_CRASHED);
+   }
+   else if (ret == SGX_ERROR_ECALL_NOT_ALLOWED) {
+       platform_assert(ret != SGX_ERROR_ECALL_NOT_ALLOWED);
+   }
+   else if (ret == SGX_ERROR_OCALL_NOT_ALLOWED) {
+       platform_assert(ret != SGX_ERROR_OCALL_NOT_ALLOWED);
+   }
+   else if (ret == SGX_ERROR_STACK_OVERRUN) {
+       platform_assert(ret != SGX_ERROR_STACK_OVERRUN);
+   }
+   // Enclave loading errors
+   else if (ret == SGX_ERROR_UNDEFINED_SYMBOL) {
+       platform_assert(ret != SGX_ERROR_UNDEFINED_SYMBOL);
+   }
+   else if (ret == SGX_ERROR_INVALID_ENCLAVE) {
+       platform_assert(ret != SGX_ERROR_INVALID_ENCLAVE);
+   }
+   else if (ret == SGX_ERROR_INVALID_ENCLAVE_ID) {
+       platform_assert(ret != SGX_ERROR_INVALID_ENCLAVE_ID);
+   }
+   else if (ret == SGX_ERROR_INVALID_SIGNATURE) {
+       platform_assert(ret != SGX_ERROR_INVALID_SIGNATURE);
+   }
+   else if (ret == SGX_ERROR_NDEBUG_ENCLAVE) {
+       platform_assert(ret != SGX_ERROR_NDEBUG_ENCLAVE);
+   }
+   else if (ret == SGX_ERROR_OUT_OF_EPC) {
+       platform_assert(ret != SGX_ERROR_OUT_OF_EPC);
+   }
+   else if (ret == SGX_ERROR_NO_DEVICE) {
+       platform_assert(ret != SGX_ERROR_NO_DEVICE);
+   }
+   else if (ret == SGX_ERROR_MEMORY_MAP_CONFLICT) {
+       platform_assert(ret != SGX_ERROR_MEMORY_MAP_CONFLICT);
+   }
+   else if (ret == SGX_ERROR_INVALID_METADATA) {
+       platform_assert(ret != SGX_ERROR_INVALID_METADATA);
+   }
+   else if (ret == SGX_ERROR_DEVICE_BUSY) {
+       platform_assert(ret != SGX_ERROR_DEVICE_BUSY);
+   }
+   else if (ret == SGX_ERROR_INVALID_VERSION) {
+       platform_assert(ret != SGX_ERROR_INVALID_VERSION);
+   }
+   else if (ret == SGX_ERROR_MODE_INCOMPATIBLE) {
+       platform_assert(ret != SGX_ERROR_MODE_INCOMPATIBLE);
+   }
+   else if (ret == SGX_ERROR_ENCLAVE_FILE_ACCESS) {
+       platform_assert(ret != SGX_ERROR_ENCLAVE_FILE_ACCESS);
+   }
+   else if (ret == SGX_ERROR_INVALID_MISC) {
+       platform_assert(ret != SGX_ERROR_INVALID_MISC);
+   }
+   else if (ret == SGX_ERROR_INVALID_LAUNCH_TOKEN) {
+       platform_assert(ret != SGX_ERROR_INVALID_LAUNCH_TOKEN);
+   }
+   // Cryptographic errors
+   else if (ret == SGX_ERROR_MAC_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_MAC_MISMATCH);
+   }
+   else if (ret == SGX_ERROR_INVALID_ATTRIBUTE) {
+       platform_assert(ret != SGX_ERROR_INVALID_ATTRIBUTE);
+   }
+   else if (ret == SGX_ERROR_INVALID_CPUSVN) {
+       platform_assert(ret != SGX_ERROR_INVALID_CPUSVN);
+   }
+   else if (ret == SGX_ERROR_INVALID_ISVSVN) {
+       platform_assert(ret != SGX_ERROR_INVALID_ISVSVN);
+   }
+   else if (ret == SGX_ERROR_INVALID_KEYNAME) {
+       platform_assert(ret != SGX_ERROR_INVALID_KEYNAME);
+   }
+   // Service errors
+   else if (ret == SGX_ERROR_SERVICE_UNAVAILABLE) {
+       platform_assert(ret != SGX_ERROR_SERVICE_UNAVAILABLE);
+   }
+   else if (ret == SGX_ERROR_SERVICE_TIMEOUT) {
+       platform_assert(ret != SGX_ERROR_SERVICE_TIMEOUT);
+   }
+   else if (ret == SGX_ERROR_AE_INVALID_EPIDBLOB) {
+       platform_assert(ret != SGX_ERROR_AE_INVALID_EPIDBLOB);
+   }
+   else if (ret == SGX_ERROR_SERVICE_INVALID_PRIVILEGE) {
+       platform_assert(ret != SGX_ERROR_SERVICE_INVALID_PRIVILEGE);
+   }
+   else if (ret == SGX_ERROR_EPID_MEMBER_REVOKED) {
+       platform_assert(ret != SGX_ERROR_EPID_MEMBER_REVOKED);
+   }
+   else if (ret == SGX_ERROR_UPDATE_NEEDED) {
+       platform_assert(ret != SGX_ERROR_UPDATE_NEEDED);
+   }
+   else if (ret == SGX_ERROR_NETWORK_FAILURE) {
+       platform_assert(ret != SGX_ERROR_NETWORK_FAILURE);
+   }
+   else if (ret == SGX_ERROR_AE_SESSION_INVALID) {
+       platform_assert(ret != SGX_ERROR_AE_SESSION_INVALID);
+   }
+   else if (ret == SGX_ERROR_BUSY) {
+       platform_assert(ret != SGX_ERROR_BUSY);
+   }
+   else if (ret == SGX_ERROR_MC_NOT_FOUND) {
+       platform_assert(ret != SGX_ERROR_MC_NOT_FOUND);
+   }
+   else if (ret == SGX_ERROR_MC_NO_ACCESS_RIGHT) {
+       platform_assert(ret != SGX_ERROR_MC_NO_ACCESS_RIGHT);
+   }
+   else if (ret == SGX_ERROR_MC_USED_UP) {
+       platform_assert(ret != SGX_ERROR_MC_USED_UP);
+   }
+   else if (ret == SGX_ERROR_MC_OVER_QUOTA) {
+       platform_assert(ret != SGX_ERROR_MC_OVER_QUOTA);
+   }
+   else if (ret == SGX_ERROR_KDF_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_KDF_MISMATCH);
+   }
+   else if (ret == SGX_ERROR_UNRECOGNIZED_PLATFORM) {
+       platform_assert(ret != SGX_ERROR_UNRECOGNIZED_PLATFORM);
+   }
+   else if (ret == SGX_ERROR_UNSUPPORTED_CONFIG) {
+       platform_assert(ret != SGX_ERROR_UNSUPPORTED_CONFIG);
+   }
+   // Privilege errors
+   else if (ret == SGX_ERROR_NO_PRIVILEGE) {
+       platform_assert(ret != SGX_ERROR_NO_PRIVILEGE);
+   }
+   // SGX Protected Code Loader errors
+   else if (ret == SGX_ERROR_PCL_ENCRYPTED) {
+       platform_assert(ret != SGX_ERROR_PCL_ENCRYPTED);
+   }
+   else if (ret == SGX_ERROR_PCL_NOT_ENCRYPTED) {
+       platform_assert(ret != SGX_ERROR_PCL_NOT_ENCRYPTED);
+   }
+   else if (ret == SGX_ERROR_PCL_MAC_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_PCL_MAC_MISMATCH);
+   }
+   else if (ret == SGX_ERROR_PCL_SHA_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_PCL_SHA_MISMATCH);
+   }
+   else if (ret == SGX_ERROR_PCL_GUID_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_PCL_GUID_MISMATCH);
+   }
+   // File API errors
+   else if (ret == SGX_ERROR_FILE_BAD_STATUS) {
+       platform_assert(ret != SGX_ERROR_FILE_BAD_STATUS);
+   }
+   else if (ret == SGX_ERROR_FILE_NO_KEY_ID) {
+       platform_assert(ret != SGX_ERROR_FILE_NO_KEY_ID);
+   }
+   else if (ret == SGX_ERROR_FILE_NAME_MISMATCH) {
+       platform_assert(ret != SGX_ERROR_FILE_NAME_MISMATCH);
+   }
+   else if (ret == SGX_ERROR_FILE_NOT_SGX_FILE) {
+       platform_assert(ret != SGX_ERROR_FILE_NOT_SGX_FILE);
+   }
+   else if (ret == SGX_ERROR_FILE_CANT_OPEN_RECOVERY_FILE) {
+       platform_assert(ret != SGX_ERROR_FILE_CANT_OPEN_RECOVERY_FILE);
+   }
+   else if (ret == SGX_ERROR_FILE_CANT_WRITE_RECOVERY_FILE) {
+       platform_assert(ret != SGX_ERROR_FILE_CANT_WRITE_RECOVERY_FILE);
+   }
+   else if (ret == SGX_ERROR_FILE_RECOVERY_NEEDED) {
+       platform_assert(ret != SGX_ERROR_FILE_RECOVERY_NEEDED);
+   }
+   else if (ret == SGX_ERROR_FILE_FLUSH_FAILED) {
+       platform_assert(ret != SGX_ERROR_FILE_FLUSH_FAILED);
+   }
+   else if (ret == SGX_ERROR_FILE_CLOSE_FAILED) {
+       platform_assert(ret != SGX_ERROR_FILE_CLOSE_FAILED);
+   }
+   // Attestation errors
+   else if (ret == SGX_ERROR_UNSUPPORTED_ATT_KEY_ID) {
+       platform_assert(ret != SGX_ERROR_UNSUPPORTED_ATT_KEY_ID);
+   }
+   else if (ret == SGX_ERROR_ATT_KEY_CERTIFICATION_FAILURE) {
+       platform_assert(ret != SGX_ERROR_ATT_KEY_CERTIFICATION_FAILURE);
+   }
+   else if (ret == SGX_ERROR_ATT_KEY_UNINITIALIZED) {
+       platform_assert(ret != SGX_ERROR_ATT_KEY_UNINITIALIZED);
+   }
+   else if (ret == SGX_ERROR_INVALID_ATT_KEY_CERT_DATA) {
+       platform_assert(ret != SGX_ERROR_INVALID_ATT_KEY_CERT_DATA);
+   }
+   else if (ret == SGX_ERROR_PLATFORM_CERT_UNAVAILABLE) {
+       platform_assert(ret != SGX_ERROR_PLATFORM_CERT_UNAVAILABLE);
+   }
+   // Internal errors
+   else if (ret == SGX_INTERNAL_ERROR_ENCLAVE_CREATE_INTERRUPTED) {
+       platform_assert(ret != SGX_INTERNAL_ERROR_ENCLAVE_CREATE_INTERRUPTED);
+   }
+   else {
+       // Unknown error code - this shouldn't happen with valid SGX return codes
+       platform_assert(0); // Force assertion failure for unknown error codes
+   }
+}
+
 void create_timer_task() {
   int ret = timerdev_init(&timer_dev_mem);
   platform_default_log("%s: timer_dev_mem=%p\n", __func__, timer_dev_mem);
@@ -594,6 +824,7 @@ void sync_writer_thread(void *arg1, void *arg2)
                                  (uint64)param->req_ptr,
                                  g_al.cfg->io_cfg->page_size,
                                  ASYNC_OP_WRITE);
+   sgx_ret_check(ret);
    platform_assert(ret == SGX_SUCCESS);
 
    for (k = 0; k < num_pages; k++) {
