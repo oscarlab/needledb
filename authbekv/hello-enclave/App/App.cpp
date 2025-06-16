@@ -87,6 +87,16 @@ int main(int argc, char const *argv[]) {
    //std::cin >> ch;
 
    destroy_timer_task();
+   
+   // destory the enclave
+   // if (global_eid != 0) {
+      sgx_status_t status = sgx_destroy_enclave(global_eid);
+      if (status != SGX_SUCCESS) {
+         std::cout << "Fail to destroy enclave." << std::endl;
+         // return 1;
+      }
+      global_eid = 0;
+   // }
 
    return 0;
 }
