@@ -2956,6 +2956,7 @@ trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
           && (immediate
               || TRUNK_GC_DELAY < platform_timestamp_elapsed(enqueue_time)))
    {
+      // platform_default_log("Performing GC task\n");
       if (__sync_bool_compare_and_swap(&task->enqueue_time, enqueue_time, 0)) {
          __sync_fetch_and_add(&spl->gc_task_queue_head, 1);
          switch (task->type) {
@@ -3510,6 +3511,8 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
    trunk_memtable_iterator_init(
       spl, &btree_itor, memtable_root_addr, min_key, NULL, FALSE, FALSE);
    btree_pack_req req;
+   // platform_default_log("max tuples per node: %lu\n",
+   //                      spl->cfg.max_tuples_per_node);
    btree_pack_req_init(&req,
                        spl->cc,
                        &spl->cfg.btree_cfg,
@@ -5565,9 +5568,9 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          // to replace its bundle. Do we need to path-copying again here?
          // I guess so. We need to do path copying on top of the new tree
          old_new_root_ref = new_root_ref;
-         memset(node_path, 0, sizeof(node_path));
-         memset(idx, 0, sizeof(idx));
-         memset(ref_array, 0, sizeof(ref_array));
+         // memset(node_path, 0, sizeof(node_path));
+         // memset(idx, 0, sizeof(idx));
+         // memset(ref_array, 0, sizeof(ref_array));
 
          page_reference tmp_ref = new_root_ref;
          trunk_get_cow_path(spl, &tmp_ref, req->start_key, node_path, ref_array, idx, &root_height, req->height);
@@ -5600,6 +5603,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->stats[tid].compaction_time_wasted_ns[height] +=
             platform_timestamp_elapsed(compaction_start);
       }
+      platform_free(spl->heap_id, req->fp_arr);
       platform_free(spl->heap_id, req);
    } else {
       if (spl->cfg.use_stats) {
@@ -9644,12 +9648,17 @@ trunk_config_init(trunk_config        *trunk_cfg,
                         memtable_capacity);
 
    // Has to be set after btree_config_init is called
+   platform_default_log("fanout: %lu, max_extents_per_memtable %lu, cache_extent_size: %lu\n",
+                        trunk_cfg->fanout,
+                        trunk_cfg->mt_cfg.max_extents_per_memtable,
+                        cache_config_extent_size(cache_cfg));
    trunk_cfg->max_kv_bytes_per_node =
       trunk_cfg->fanout * trunk_cfg->mt_cfg.max_extents_per_memtable
       * cache_config_extent_size(cache_cfg);
    trunk_cfg->target_leaf_kv_bytes = trunk_cfg->max_kv_bytes_per_node / 2;
    trunk_cfg->max_tuples_per_node  = trunk_cfg->max_kv_bytes_per_node / 32;
-
+   platform_default_log("max_tuples_per_node: %lu\n",
+                        trunk_cfg->max_tuples_per_node);
    // filter config settings
    filter_cfg->cache_cfg = cache_cfg;
 
