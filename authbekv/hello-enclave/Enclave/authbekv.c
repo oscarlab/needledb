@@ -11,6 +11,8 @@
 #include "splinterdb/default_data_config.h"
 #include "splinterdb/data.h"
 #include "platform.h"
+
+#include "Enclave_t.h"
 //#include "functional/random.h"
 //#include "rc_allocator.h"
 //#include "task.h"
@@ -63,11 +65,13 @@ int authbekv_teardown() {
 
 int authbekv_init() {
   splinterdb_register_thread(spl); 
+  ocall_register_thread();
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
+  ocall_deregister_thread();
   return 0;
 }
 
