@@ -3,7 +3,7 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
-        args '--device=/dev/sgx_enclave --device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd'
+        args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd'
     	label 'sgx-notworking'
     }
   }
