@@ -5,6 +5,9 @@ SHELL ["/bin/bash", "-c"]
 
 ENV DEBIAN_FRONTEND noninteractive
 
+# Workaround to build the sdk in docker
+RUN mkdir /etc/init
+
 # Add Node.js v10 APT repo
 
 RUN apt-get clean
