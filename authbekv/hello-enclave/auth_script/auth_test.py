@@ -177,6 +177,9 @@ class AuthBEKVTester:
             "-W", "workloads/workloadb.spec",
             "-w", "operationcount", str(self.db_params["workloadb_count"])
         ]
+
+        if self.strategy == PositionStrategy.LOG_PAGE:
+            cmd.append("-authentication-debug-mode")
         
         result = self.run_command(cmd, output_file=self.tmp_log)
         
@@ -238,14 +241,22 @@ class AuthBEKVTester:
         
         disk_addresses = []
         with open(self.tmp_log, 'r') as f:
-            content = f.read()
             # Extract all patterns: [SGX:] new page addr: .*, new page disk addr: .*
+            # But only the lines that come after the last [SGX:] shard_log_init: addr: .* meta_head: .* count
+            lines = f.readlines()
+            content = ''.join(lines)
+            last_log_position = content.rfind("[SGX:] shard_log_init: addr:")
+            if last_log_position == -1:
+                print("Could not find shard_log_init in creation log.")
+                sys.exit(1)
+            content = content[last_log_position:]
             matches = re.findall(r'\[SGX:\] new page addr: [^,]*, new page disk addr: (\d+)', content)
             disk_addresses = [int(addr) for addr in matches]
         
         if not disk_addresses:
             print("Could not find any log page disk addresses in creation log.")
             sys.exit(1)
+
         
         # Randomly select one disk address and add random offset (0-100)
         base_addr = random.choice(disk_addresses)
@@ -351,7 +362,9 @@ class AuthBEKVTester:
                 "-threads", str(self.db_params["threads"]),
                 "-P", "workloads/load.spec",
                 "-w", "fieldlength", str(self.db_params["fieldlength"]),
-                "-w", "recordcount", str(self.db_params["recordcount"])
+                "-w", "recordcount", str(self.db_params["recordcount"]),
+                "-W", "workloads/workloada.spec",
+                "-w", "operationcount", str(self.db_params["workloada_count"]),
             ]
         else:
             cmd = [
