@@ -129,9 +129,17 @@ laio_read(io_handle *ioh,
 {
    laio_handle *io;
    int ret;
-
    io = (laio_handle *)ioh;
-   ret = authbekv_fs_pread(buf, bytes, addr);
+   threadid tid = platform_get_tid_untrusted();
+
+   if (bytes == 4096) {
+      ret = clockcache_get_internal_from_enclave(o_cc, addr, tid, buf);
+   }
+   if (bytes != 4096 || ret != bytes) {
+      ret = authbekv_fs_pread(buf, bytes, addr);
+   }
+
+   
    if (ret == bytes) {
       return STATUS_OK;
    }

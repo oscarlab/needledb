@@ -862,6 +862,8 @@ clockcache_wait(clockcache *cc)
 }
 
 
+
+
 /*
  *-----------------------------------------------------------------------------
  * ref counts
@@ -1034,6 +1036,54 @@ clockcache_try_get_read(clockcache *cc, uint64 entry_number, bool set_access)
 {
    const threadid tid = platform_get_tid();
 
+   // first check if write lock is held
+   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (UNLIKELY(cc_writing)) {
+      return GET_RC_CONFLICT;
+   }
+
+   // then obtain the read lock
+   clockcache_inc_ref(cc, entry_number, tid);
+
+   // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
+   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
+   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (LIKELY(!cc_free && !cc_writing)) {
+      // test and test and set to reduce contention
+      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      }
+      return GET_RC_SUCCESS;
+   }
+
+   // cannot hold the read lock (either write lock is held or entry has been
+   // evicted), dec ref and return
+   clockcache_dec_ref(cc, entry_number, tid);
+
+   if (cc_free) {
+      return GET_RC_EVICTED;
+   }
+
+   // must be cc_writing
+   debug_assert(cc_writing);
+   return GET_RC_CONFLICT;
+}
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_get_read
+ *
+ *      returns:
+ *      - GET_RC_SUCCESS if a read lock was obtained
+ *      - GET_RC_EVICTED if the entry was evicted
+ *      - GET_RC_CONFLICT if another thread holds a write lock
+ *
+ *      does not block
+ *----------------------------------------------------------------------
+ */
+static get_rc
+clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access, threadid tid)
+{
    // first check if write lock is held
    uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
    if (UNLIKELY(cc_writing)) {
@@ -2451,6 +2501,62 @@ clockcache_get_internal(clockcache   *cc,        // IN
    clockcache_clear_flag(cc, entry_number, CC_LOADING);
    *page = &entry->page;
    return FALSE;
+}
+
+
+int clockcache_get_internal_from_enclave(clockcache   *cc,        // IN
+                        uint64        addr,     // IN
+                        threadid      tid,      // IN
+                        void       *buffer)      // OUT
+{
+   debug_assert(addr % clockcache_page_size(cc) == 0);
+   uint64 entry_number = CC_UNMAPPED_ENTRY;
+   uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
+   debug_only uint64 base_addr    = clockcache_extent_base_addr(cc, addr);
+   (void)base_addr;
+   clockcache_entry *entry;
+   platform_status   status;
+   uint64            start, elapsed;
+   int               r; 
+
+   // We expect entry_number to be valid, but it's still validated below
+   // in case some arithmetic goes wrong.
+   entry_number = clockcache_lookup(cc, addr);
+
+   if (entry_number != CC_UNMAPPED_ENTRY) {
+         switch (clockcache_try_get_read_from_enclave(cc, entry_number, TRUE, tid)) {
+            case GET_RC_CONFLICT:
+               return 0;
+            case GET_RC_EVICTED:
+               return 0;
+            case GET_RC_SUCCESS:
+               if (clockcache_get_entry(cc, entry_number)->page.disk_addr
+                   != addr) {
+                  // this also means we raced with eviction and really lost
+                  clockcache_dec_ref(cc, entry_number, tid);
+                  return 0;
+               }
+               break;
+            default:
+               platform_assert(0);
+         }
+         while (clockcache_test_flag(cc, entry_number, CC_LOADING)) {
+            continue; // busy wait.
+         }
+
+         entry = clockcache_get_entry(cc, entry_number);
+         
+         memcpy(buffer, entry->page.data, 4096); 
+
+         if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+            clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+         }
+         clockcache_dec_ref(cc, entry_number, tid);
+         return 4096; // return the size of the page read, hardcoded to be 4096
+   } else {
+      return 0;
+   }
+
 }
 
 
