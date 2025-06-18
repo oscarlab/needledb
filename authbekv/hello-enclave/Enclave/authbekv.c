@@ -66,12 +66,13 @@ int authbekv_teardown() {
 int authbekv_init() {
   splinterdb_register_thread(spl); 
   
-  unsigned long tmp;
-  sgx_status_t status = ocall_register_thread(&tmp);
-  if (status != SGX_SUCCESS) {
-      platform_assert(0);
-  }
+  unsigned long untrusted_tid;
+  sgx_status_t status = ocall_register_thread(&untrusted_tid);
+  // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
+  platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
+  platform_set_tid_untrusted(untrusted_tid);
 
+  return 0;
 }
 
 int authbekv_close() {
