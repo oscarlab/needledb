@@ -307,8 +307,11 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
          return -1;
       }
 
-      platform_default_log("new page addr: %lu, new page disk addr: %lu\n",
-                           (uint64)page, page->disk_addr);
+      if (log->cfg->authentication_debug_mode) {
+         platform_default_log("new page addr: %lu, new page disk addr: %lu\n",
+                              (uint64)page, page->disk_addr);
+      }
+      
       hdr->next_extent_addr = page->disk_addr;
       hdr->checksum = shard_log_checksum(log->cfg, old_page);
       cache_unlock(cc, old_page);
