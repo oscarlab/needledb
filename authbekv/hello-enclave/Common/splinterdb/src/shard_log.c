@@ -87,8 +87,6 @@ shard_log_alloc(shard_log *log, uint64 *next_extent)
 {
    uint64 addr = mini_alloc(&log->mini, 0, NULL_SLICE, next_extent);
 
-   platform_default_log("%s: addr: %lu\n", __func__, addr);
-
    return cache_alloc(log->cc, addr, PAGE_TYPE_LOG);
 }
 
@@ -103,8 +101,6 @@ shard_log_init(shard_log *log, cache *cc, uint64 log_gen_id, shard_log_config *c
    //uint64 magic_idx = __sync_fetch_and_add(&shard_log_magic_idx, 1);
    uint64 magic_idx = log_gen_id;
    log->magic = platform_checksum64(&magic_idx, sizeof(uint64), cfg->seed);
-
-   platform_default_log("shard log magic: %lu\n", log->magic);
 
    allocator      *al = cache_allocator(cc);
    platform_status rc = allocator_alloc(al, &log->meta_head, PAGE_TYPE_LOG);
@@ -440,19 +436,7 @@ shard_log_iterator_init(cache              *cc,
             num_valid_pages++;
             itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
             next_extent_addr = shard_log_next_extent_addr(cfg, page);
-            platform_default_log("Valid log page at ");
-            platform_default_log(
-            " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
-            page_addr,
-            magic,
-            pass_auth, next_extent_addr);
          } else {
-            platform_default_log("Invalid log page at ");
-            platform_default_log(
-               " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
-               page_addr,
-               magic,
-               pass_auth, next_extent_addr);
             cache_unget(cc, page);
             extent_addr = 0;
             break;
@@ -472,19 +456,10 @@ shard_log_iterator_init(cache              *cc,
    itor->entries = TYPED_ARRAY_MALLOC(hid, itor->entries, itor->num_entries *
                                        (sizeof(log_entry *)));
 
-   platform_default_log("alloc itor contents at: %lx for num: %lu, entries at: %lx for num: %lu\n",
-                        (uint64)itor->contents,
-                        num_valid_pages,
-                        (uint64)itor->entries,
-                        itor->num_entries);
-
    // traverse the log extents again and copy the kv pairs
    log_entry *cursor    = (log_entry *)itor->contents;
    uint64     entry_idx = 0;
    extent_addr          = addr;
-   platform_default_log("Again, extent_addr: %lu, cache ref: %u\n",
-                     extent_addr,
-                     cache_get_ref(cc, extent_addr));
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
       cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
       next_extent_addr = 0;
@@ -504,11 +479,7 @@ shard_log_iterator_init(cache              *cc,
                cursor = log_entry_next(cursor);
             }
             next_extent_addr = shard_log_next_extent_addr(cfg, page);
-            platform_default_log("Valid log page at addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
-                                 page_addr, magic, pass_auth, next_extent_addr);
          } else {
-            platform_default_log("Invalid log page at addr: %lu, magic: %lu, pass_auth: %d\n",
-                                 page_addr, magic, pass_auth);
             extent_addr = 0;
             cache_unget(cc, page);
             break;
@@ -622,12 +593,12 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
       if (pass_auth && shard_log_valid(cfg, page, magic)) {
          itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
          next_extent_addr = shard_log_next_extent_addr(cfg, page);
-         platform_default_log("Valid log page at ");
-         platform_default_log(
-         " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
-         page_addr,
-         magic,
-         pass_auth, next_extent_addr);
+         // platform_default_log("Valid log page at ");
+         // platform_default_log(
+         // " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
+         // page_addr,
+         // magic,
+         // pass_auth, next_extent_addr);
       }
       else {
          shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
@@ -635,8 +606,8 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
          
          cache_unget(cc, page);
          
-         platform_default_log("Log validation failed: page addr: %lu, page disk addr: %lu\n",
-                              page_addr, page->disk_addr);
+         // platform_default_log("Log validation failed: page addr: %lu, page disk addr: %lu\n",
+         //                      page_addr, page->disk_addr);
          
          platform_free(hid, log);
          platform_assert(0);

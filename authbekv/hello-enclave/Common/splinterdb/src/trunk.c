@@ -802,7 +802,6 @@ trunk_set_super_block(trunk_handle *spl,
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
       super->previous_log_magic = log_magic(spl->log);
-      platform_default_log("super block log addr: %ld, log meta addr: %ld\n", super->log_addr, super->log_meta_addr);
    }
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
@@ -8104,11 +8103,11 @@ trunk_dismount(trunk_handle *spl)
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
 
-   platform_default_log("in trunk dis mount, spl->log_addr: %lu, "
-                        "spl->log_gen_id: %lu\n",
-                        (uint64)spl->log, spl->log_gen_id);
-   platform_default_log("print current log\n");
-   shard_log_print((shard_log*)spl->log);
+   // platform_default_log("in trunk dis mount, spl->log_addr: %lu, "
+   //                      "spl->log_gen_id: %lu\n",
+   //                      (uint64)spl->log, spl->log_gen_id);
+   // platform_default_log("print current log\n");
+   // shard_log_print((shard_log*)spl->log);
 
    // destroy trunk update lock
    platform_mutex_destroy(&spl->update_lock);
