@@ -327,6 +327,10 @@ int ocall_io_destroy(void)
    return 0;
 }
 
+uint64 ocall_get_cc_ptr() {
+    return (uint64) g_cc;
+}
+
 void
 test_async_callback(cache_async_ctxt *ctxt)
 {
@@ -650,10 +654,10 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-void ocall_register_thread() {
+uint64 ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
-
+   return platform_get_tid();
 }
 
 void ocall_deregister_thread() {

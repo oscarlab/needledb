@@ -65,8 +65,13 @@ int authbekv_teardown() {
 
 int authbekv_init() {
   splinterdb_register_thread(spl); 
-  ocall_register_thread();
-  return 0;
+  
+  unsigned long tmp;
+  sgx_status_t status = ocall_register_thread(&tmp);
+  if (status != SGX_SUCCESS) {
+      platform_assert(0);
+  }
+
 }
 
 int authbekv_close() {
