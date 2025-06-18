@@ -155,9 +155,7 @@ test_log_crash(clockcache             *cc,
       iterator_at_end(itorh, &at_end);
    }
 
-   if (cfg->authentication_debug_mode) {
-      platform_default_log("log returned %lu of %lu entries\n", i, num_entries);
-   }
+   platform_default_log("log returned %lu of %lu entries\n", i, num_entries);
 
    shard_log_iterator_deinit(hid, &itor);
    if (cfg->authentication_debug_mode) {
