@@ -639,6 +639,7 @@ shard_log_config_init(shard_log_config *log_cfg,
    log_cfg->cache_cfg = cache_cfg;
    log_cfg->data_cfg  = data_cfg;
    log_cfg->seed      = HASH_SEED;
+   log_cfg->authentication_debug_mode = authentication_debug_mode;
 }
 
 void
