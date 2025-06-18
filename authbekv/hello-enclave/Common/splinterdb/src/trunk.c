@@ -7877,9 +7877,6 @@ trunk_mount(trunk_config     *cfg,
             allocator_root_id id,
             platform_heap_id  hid)
 {
-
-   platform_default_log("in trunk mount\n");
-
    trunk_handle *spl = TYPED_FLEXIBLE_STRUCT_ZALLOC(
       hid, spl, compacted_memtable, TRUNK_NUM_MEMTABLES);
    memmove(&spl->cfg, cfg, sizeof(*cfg));
@@ -7933,11 +7930,9 @@ trunk_mount(trunk_config     *cfg,
              PAGE_TYPE_TRUNK,
              FALSE);
    if (spl->cfg.use_log) {
-
       platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id, super->log_addr, super->previous_log_magic));
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
-
    }
 
    trunk_set_super_block(spl, FALSE, FALSE, FALSE);

@@ -422,7 +422,6 @@ mini_unkeyed_append_entry(mini_allocator *mini,
 
    hdr->pos += sizeof(unkeyed_meta_entry);
    hdr->num_entries++;
-
    return TRUE;
 }
 

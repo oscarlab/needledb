@@ -52,11 +52,11 @@ void hexStr(char *data, int len, char *buf)
 
 void print_sig(char *data, int data_len, char *info)
 {
-   // platform_default_log("==== %s print sig starts ==== data_len=%d, pid=%ld\n", info, data_len, platform_get_tid());
+   platform_default_log("==== %s print sig starts ==== data_len=%d, pid=%ld\n", info, data_len, platform_get_tid());
    char buf[36] = {0};
    hexStr(data, data_len, buf);
    platform_default_log("%s pid=%ld, hash=%s\n", info, platform_get_tid(), buf);
-   // platform_default_log("==== %s print sig ends ====, pid=%ld\n", info, platform_get_tid());
+   platform_default_log("==== %s print sig ends ====, pid=%ld\n", info, platform_get_tid());
 }
 
 //////////////////////////////////////////////////

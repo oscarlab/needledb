@@ -86,7 +86,6 @@ page_handle *
 shard_log_alloc(shard_log *log, uint64 *next_extent)
 {
    uint64 addr = mini_alloc(&log->mini, 0, NULL_SLICE, next_extent);
-
    return cache_alloc(log->cc, addr, PAGE_TYPE_LOG);
 }
 
@@ -295,9 +294,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
       // char buf[64] = { 0 };
       // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
       // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
-
       page_handle* old_page = page;
-
 
       if (get_new_page_for_thread(log, thread_data, &page)) {
          return -1;
@@ -510,8 +507,6 @@ void
 shard_log_iterator_deinit(platform_heap_id hid, shard_log_iterator *itor)
 {
    platform_free(hid, itor->contents);
-   platform_default_log("about to free entries, entries: %lx\n",
-                        (uintptr_t)itor->entries);
    platform_free(hid, itor->entries);
 }
 
