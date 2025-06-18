@@ -157,30 +157,44 @@ class AuthBEKVTester:
         for file in [self.tmp_log, self.scan_log, self.result_file]:
             if os.path.exists(file):
                 os.remove(file)
+                print(f"Removed file: {file}")
         
         if os.path.exists(self.db_file):
             os.remove(self.db_file)
+            print(f"Removed database file: {self.db_file}")
 
     def create_database(self):
         """Create the AuthBEKV database."""
         print("Creating AuthBEKV database...")
-        
-        cmd = [
-            "./app", "--ycsb-test", 
-            "-db", "authbekv", 
-            "-threads", str(self.db_params["threads"]),
-            "-L", "workloads/load.spec",
-            "-w", "fieldlength", str(self.db_params["fieldlength"]),
-            "-w", "recordcount", str(self.db_params["recordcount"]),
-            "-W", "workloads/workloada.spec",
-            "-w", "operationcount", str(self.db_params["workloada_count"]),
-            "-W", "workloads/workloadb.spec",
-            "-w", "operationcount", str(self.db_params["workloadb_count"])
-        ]
+
+        cmd = []
 
         if self.strategy == PositionStrategy.LOG_PAGE:
-            cmd.append("-authentication-debug-mode")
+            cmd = [
+                "./app", "--ycsb-test", 
+                "-db", "authbekv", 
+                "-threads", str(self.db_params["threads"]),
+                "-L", "workloads/load.spec",
+                "-w", "fieldlength", str(self.db_params["fieldlength"]),
+                "-w", "recordcount", str(self.db_params["recordcount"]),
+                "-W", "workloads/workloada.spec",
+                "-w", "operationcount", "1000",
+                "-authentication-debug-mode"
+            ]
         
+        else:
+            cmd = [
+                "./app", "--ycsb-test", 
+                "-db", "authbekv", 
+                "-threads", str(self.db_params["threads"]),
+                "-L", "workloads/load.spec",
+                "-w", "fieldlength", str(self.db_params["fieldlength"]),
+                "-w", "recordcount", str(self.db_params["recordcount"]),
+                "-W", "workloads/workloada.spec",
+                "-w", "operationcount", str(self.db_params["workloada_count"]),
+                "-W", "workloads/workloadb.spec",
+                "-w", "operationcount", str(self.db_params["workloadb_count"])
+            ]
         result = self.run_command(cmd, output_file=self.tmp_log)
         
         if result.returncode != 0:
@@ -252,6 +266,7 @@ class AuthBEKVTester:
             content = content[last_log_position:]
             matches = re.findall(r'\[SGX:\] new page addr: [^,]*, new page disk addr: (\d+)', content)
             disk_addresses = [int(addr) for addr in matches]
+            print(f"Found {len(disk_addresses)} log page disk addresses")
         
         if not disk_addresses:
             print("Could not find any log page disk addresses in creation log.")
@@ -263,7 +278,6 @@ class AuthBEKVTester:
         offset = random.randint(0, 100)
         position = base_addr + offset
         
-        print(f"Found {len(disk_addresses)} log page disk addresses")
         print(f"Selected base address: {base_addr}, offset: {offset}")
         print(f"Final position: {position}")
         
