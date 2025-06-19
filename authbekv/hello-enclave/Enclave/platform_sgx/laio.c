@@ -132,10 +132,10 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
-   if (bytes == 4096) {
-      ret = clockcache_get_internal_from_enclave(o_cc, addr, tid, buf);
+   if (bytes == o_cc->cfg->io_cfg->page_size) {
+      ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
    }
-   if (bytes != 4096 || ret != bytes) {
+   if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
       ret = authbekv_fs_pread(buf, bytes, addr);
    }
 

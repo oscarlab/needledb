@@ -1071,8 +1071,11 @@ clockcache_try_get_read(clockcache *cc, uint64 entry_number, bool set_access)
 
 /*
  *----------------------------------------------------------------------
- * clockcache_try_get_read
- *
+ * clockcache_try_get_read_from_enclave
+ *      
+ *      Have to have a special enclave version of this 
+ *      because we cannot obtain tid through platform_get_tid()
+ * 
  *      returns:
  *      - GET_RC_SUCCESS if a read lock was obtained
  *      - GET_RC_EVICTED if the entry was evicted
@@ -2503,11 +2506,24 @@ clockcache_get_internal(clockcache   *cc,        // IN
    return FALSE;
 }
 
-
-int clockcache_get_internal_from_enclave(clockcache   *cc,        // IN
-                        uint64        addr,     // IN
-                        threadid      tid,      // IN
-                        void       *buffer)      // OUT
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_copy_page_into_enclave
+ * 
+ *      This function is called inside the enclave. 
+ *      It tries to check if addr is present in untrusted cache
+ *      and, if present, copies the page into enclave memory.
+ *
+ *      returns:
+ *      - clockcache_page_size if successful
+ *      - 0 if failed
+ *
+ *----------------------------------------------------------------------
+ */
+int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
+                                          uint64        addr,     // IN
+                                          threadid      tid,      // IN
+                                          void         *buffer)      // OUT
 {
    debug_assert(addr % clockcache_page_size(cc) == 0);
    uint64 entry_number = CC_UNMAPPED_ENTRY;
@@ -2546,13 +2562,13 @@ int clockcache_get_internal_from_enclave(clockcache   *cc,        // IN
 
          entry = clockcache_get_entry(cc, entry_number);
          
-         memcpy(buffer, entry->page.data, 4096); 
+         memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
 
          if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
             clockcache_set_flag(cc, entry_number, CC_ACCESSED);
          }
          clockcache_dec_ref(cc, entry_number, tid);
-         return 4096; // return the size of the page read, hardcoded to be 4096
+         return (int)clockcache_page_size(cc); 
    } else {
       return 0;
    }

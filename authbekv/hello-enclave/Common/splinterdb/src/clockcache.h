@@ -181,7 +181,7 @@ clockcache_init(clockcache          *cc,   // OUT
 void
 clockcache_deinit(clockcache *cc); // IN
 
-int  clockcache_get_internal_from_enclave(clockcache   *cc,        // IN
+int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
                                           uint64        addr,     // IN
                                           threadid      tid,      // IN
                                           void         *buffer);
