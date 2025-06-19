@@ -493,12 +493,12 @@ shard_log_iterator_init(cache              *cc,
 
    // sort by generation
    log_entry *tmp;
-   // platform_sort_slow(itor->entries,
-   //                    itor->num_entries,
-   //                    sizeof(log_entry *),
-   //                    shard_log_compare,
-   //                    NULL,
-   //                    &tmp);
+   platform_sort_slow(itor->entries,
+                      itor->num_entries,
+                      sizeof(log_entry *),
+                      shard_log_compare,
+                      NULL,
+                      &tmp);
 
    return STATUS_OK;
 }
