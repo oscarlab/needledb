@@ -132,7 +132,10 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
+
    if (bytes == o_cc->cfg->io_cfg->page_size) {
+      // Almost all laio_read only reads one page.
+      // For convenience, this function expects to copy only one page.
       ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
    }
    if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
