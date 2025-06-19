@@ -54,7 +54,7 @@ RUN git clone https://github.com/intel/linux-sgx.git
 RUN cd linux-sgx && git checkout sgx_2.14
 RUN cd linux-sgx && make preparation && cp external/toolset/ubuntu18.04/* /usr/local/bin
 RUN cd linux-sgx && make sdk_install_pkg
-RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
+RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.14.100.2.bin --prefix /opt/intel
 
 # (a) Install PSW
 RUN cd linux-sgx && make deb_psw_pkg
