@@ -15,10 +15,10 @@ threads = [1, 2] # 4 implicit in value size cross product
 value_sizes = [64, 128, 256, 512, 1024]
 
 ### SGX 2
-epc_sizes = [48, 1024] # gib
+trusted_cache_sizes = [48, 1024] # mib
 
 # Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
-def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
+def run_ycsb(date, threads=4, value_size=1024, maplets=True, trusted_cache_size=48, db='authbekv') :
 
     # Keep it short for development; increase once script works
     record_count    = "40000"
@@ -87,6 +87,9 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                          '-w', 'operationcount', operation_count
     ]
 
+    if (db == 'authbekv'):
+        cmdline = cmdline + ['-p', 'authbekv.enclave_cache_size_mb', str(trusted_cache_size)]
+
     while not success and retries :
         os.system("rm -rf rocksdb.db")
         os.system("rm -rf splinterdb.db")
@@ -96,8 +99,8 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
             nomaplets = ''
         else :
             nomaplets = '-nomaplets'
-        path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-"+str(record_count)+"R-" \
-               +str(operation_count)+"ops.log"
+        path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-" \
+                +str(trusted_cache_size)+"trusted_cache-"+str(record_count)+"R-"+str(operation_count)+"ops.log"
 
         with open(path, 'w') as outfile :
             try :
@@ -251,6 +254,12 @@ def main() :
             run_ycsb(today, maplets=False)
 
         # Todo: Figure out how to get data hashed, both in needle and tweezer
+
+    elif (sgx_version == 2):
+        if run_all or run_needledb:
+            for cache_size in trusted_cache_sizes:
+                print ("Running needledb in SGX 2 with " + str(cache_size) + " MiB trusted cache size.")
+                run_ycsb(today, trusted_cache_size=cache_size)
 
 if __name__ == "__main__":
     main()
