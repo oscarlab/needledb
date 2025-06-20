@@ -76,7 +76,11 @@ RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all F
 RUN git clone https://github.com/ayeks/SGX-hardware.git
 RUN cd SGX-hardware && make
 
-# Make a Jenkins user
+# Deal with variations in naming the sgx device
+RUN mkdir /dev/sgx
+RUN touch /dev/sgx_enclave
+RUN ln -s /dev/sgx_enclave /dev/sgx/enclave
+RUN rm /dev/sgx_enclave
 
 
 CMD ["bash"]
