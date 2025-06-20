@@ -3,7 +3,7 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
-        args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd -u root --privileged'
+        args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd'
     	label 'nigel'
     }
   }
