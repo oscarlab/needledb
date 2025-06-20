@@ -52,6 +52,8 @@ pipeline {
 	    source /opt/intel/sgxsdk/environment
 	    /SGX-hardware/test-sgx
 	    ls -l /var/run/aesmd
+	    ls -l /dev/sgx_enclave
+	    getent group sgx
 	    ./app --unit_test splinterdb_quick
 	    ./app --unit_test writable_buffer
    	    ./app --unit_test btree
