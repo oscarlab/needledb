@@ -18,7 +18,7 @@ value_sizes = [64, 128, 256, 512, 1024]
 trusted_cache_sizes = [48, 1024] # mib
 
 # Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
-def run_ycsb(date, threads=4, value_size=1024, maplets=True, trusted_cache_size=48, db='authbekv') :
+def run_ycsb(date, sgx_version=1, threads=4, value_size=1024, maplets=True, trusted_cache_size=48, db='authbekv') :
 
     # Keep it short for development; increase once script works
     record_count    = "40000"
@@ -99,7 +99,7 @@ def run_ycsb(date, threads=4, value_size=1024, maplets=True, trusted_cache_size=
             nomaplets = ''
         else :
             nomaplets = '-nomaplets'
-        path = "results/"+date+"/YCSB-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-" \
+        path = "results/"+date+"/YCSB-"+"SGX"+str(sgx_version)+"-"+db+nomaplets+"-"+str(threads)+"threads-"+str(value_size)+"V-" \
                 +str(trusted_cache_size)+"trusted_cache-"+str(record_count)+"R-"+str(operation_count)+"ops.log"
 
         with open(path, 'w') as outfile :
@@ -259,7 +259,7 @@ def main() :
         if run_all or run_needledb:
             for cache_size in trusted_cache_sizes:
                 print ("Running needledb in SGX 2 with " + str(cache_size) + " MiB trusted cache size.")
-                run_ycsb(today, trusted_cache_size=cache_size)
+                run_ycsb(today, sgx_version=2, trusted_cache_size=cache_size)
 
 if __name__ == "__main__":
     main()
