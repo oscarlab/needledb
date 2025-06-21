@@ -2,6 +2,7 @@
 
 import getopt
 import os
+import signal
 from datetime import date, datetime
 import shutil
 import subprocess
@@ -16,6 +17,58 @@ value_sizes = [64, 128, 256, 512, 1024]
 
 ### SGX 2
 epc_sizes = [48, 1024] # gib
+
+enable_epc_monitoring = False
+
+def start_epc_monitor(filename, interval=1.0):
+    try:
+        monitor_cmd = ['python3', './monitor_sgx_epc.py', '-i', str(interval), 
+                       '-f', filename]
+        
+        monitor_process = subprocess.Popen(
+            monitor_cmd,
+            stderr=subprocess.STDOUT,
+        )
+        
+        print(f"Started EPC monitoring for the test")
+        return monitor_process
+        
+    except Exception as e:
+        print(f"Failed to start EPC monitor: {e}")
+        return None
+
+def stop_epc_monitor(monitor_process):
+    if monitor_process is None:
+        return
+    
+    try:
+        # Check if process is still running
+        if monitor_process.poll() is not None:
+            print(f"EPC monitoring already stopped for the test")
+            return
+        
+        # Send SIGINT (Ctrl-C equivalent) to the process
+        monitor_process.send_signal(signal.SIGINT)
+        
+        try:
+            monitor_process.wait(timeout=5)
+            print(f"EPC monitoring stopped for the test")
+        except subprocess.TimeoutExpired:
+            monitor_process.terminate()
+            try:
+                monitor_process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                monitor_process.kill()
+                monitor_process.wait() 
+                
+    except Exception as e:
+        print(f"Error stopping EPC monitor: {e}")
+        try:
+            monitor_process.terminate()
+            monitor_process.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            monitor_process.kill()
+            monitor_process.wait()
 
 # Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
 def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
@@ -100,7 +153,11 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                +str(operation_count)+"ops.log"
 
         with open(path, 'w') as outfile :
+            epc_monitor_proc = None
             try :
+                if enable_epc_monitoring:
+                    epc_monitor_proc = start_epc_monitor(path+".png", 1.0)
+
                 test = subprocess.run(cmdline,
                                       universal_newlines = True,
                                       stdout = outfile,
@@ -125,6 +182,10 @@ def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
                 retries -= 1
                 continue
 
+            finally:
+                if enable_epc_monitoring:
+                    stop_epc_monitor(epc_monitor_proc)
+
         success = True
 
     if not success :
@@ -141,8 +202,10 @@ def usage() :
         "  -n, --needledb         run only NeedleDB tests inside the TEE\n"
         "  -o, --needledb-notee   run only NeedleDB tests outside the TEE\n"
         "  -s, --splinter         run only the unmodified SplinterDB tests\n"
+        "  -e, --epc-monitor      enable EPC paging monitoring during tests,\n" 
+        "                         the paging results will be generated as a graph after each test run\n"
         "\n"
-        "If no options are given the script runs all the above tests.\n"
+        "If no options are given the script runs all the above tests with EPC paging monitoring disabled.\n"
     )
 
 def main() :
@@ -157,7 +220,7 @@ def main() :
     run_splinter = False
 
     try:
-        opts, args = getopt.getopt(sys.argv[1:], "trons", ["tweezer", "rocksdb", "needledb-notee", "needledb", "splinter"])
+        opts, args = getopt.getopt(sys.argv[1:], "tronse", ["tweezer", "rocksdb", "needledb-notee", "needledb", "splinter", "epc-monitor"])
     except getopt.GetoptError as err:
         # print help information and exit:
         print(err)  # will print something like "option -a not recognized"
@@ -181,6 +244,10 @@ def main() :
         elif o in ("-s", "--splinter"):
             run_all = False
             run_splinter = True
+        elif o in ("-e", "--epc-monitor"):
+            global enable_epc_monitoring
+            enable_epc_monitoring = True
+            print("EPC paging monitoring is enabled. The output graph will share the same filename as the log file.")
         else:
             assert False, "unhandled option"
 
