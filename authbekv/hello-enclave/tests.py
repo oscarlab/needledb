@@ -18,8 +18,6 @@ value_sizes = [64, 128, 256, 512, 1024]
 ### SGX 2
 epc_sizes = [48, 1024] # gib
 
-enable_epc_monitoring = False
-
 def start_epc_monitor(filename, interval=1.0):
     try:
         monitor_cmd = ['python3', './monitor_sgx_epc.py', '-i', str(interval), 
@@ -71,7 +69,7 @@ def stop_epc_monitor(monitor_process):
             monitor_process.wait()
 
 # Writes output to path: results/[date]/YCSB-[db]-[threads]-[value]-[record_count]-[operation-count]-[time].log
-def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv') :
+def run_ycsb(date,threads=4, value_size=1024, maplets=True, db='authbekv', enable_epc_monitoring=False) :
 
     # Keep it short for development; increase once script works
     record_count    = "40000"
@@ -211,6 +209,7 @@ def usage() :
 def main() :
 
     sgx_version = 1
+    enable_epc_monitoring = False
 
     run_all = True
     run_tweezer = False
@@ -245,7 +244,6 @@ def main() :
             run_all = False
             run_splinter = True
         elif o in ("-e", "--epc-monitor"):
-            global enable_epc_monitoring
             enable_epc_monitoring = True
             print("EPC paging monitoring is enabled. The output graph will share the same filename as the log file.")
         else:
@@ -292,19 +290,19 @@ def main() :
         for thread in threads:
             if run_all or run_needledb:
                 print ("Running needledb with " + str(thread) + " threads.")
-                run_ycsb(today, threads=thread)
+                run_ycsb(today, threads=thread, enable_epc_monitoring=enable_epc_monitoring)
             if run_all or run_tweezer:
                 print ("Running tweezer with " + str(thread) + " threads.")
-                run_ycsb(today, db="tweezer", threads=thread)
+                run_ycsb(today, db="tweezer", threads=thread, enable_epc_monitoring=enable_epc_monitoring)
 
         # Run YCSB with varying value sizes
         for value_size in value_sizes:
             if run_all or run_needledb:
                 print ("Running needledb with " + str(value_size) + " value size.")
-                run_ycsb(today, value_size=value_size)
+                run_ycsb(today, value_size=value_size, enable_epc_monitoring=enable_epc_monitoring)
             if run_all or run_tweezer:
                 print ("Running tweezer with " + str(value_size) + " value size.")
-                run_ycsb(today, db="tweezer", value_size=value_size)
+                run_ycsb(today, db="tweezer", value_size=value_size, enable_epc_monitoring=enable_epc_monitoring)
 
         # Collect data without maplets
         if run_all or run_splinter:
@@ -315,7 +313,7 @@ def main() :
             run_ycsb(today, db="authbekv-notee", maplets=False)
         if run_all or run_needledb:
             print ("Running needledb without maplets.")
-            run_ycsb(today, maplets=False)
+            run_ycsb(today, maplets=False, enable_epc_monitoring=enable_epc_monitoring)
 
         # Todo: Figure out how to get data hashed, both in needle and tweezer
 
