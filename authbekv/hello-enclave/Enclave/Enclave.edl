@@ -41,7 +41,7 @@ enclave {
         void ocall_print_hex([in, count=len] const char *buf, int len);
         int ocall_open([in, count=len] char *name, int len, int flags, unsigned int perms);
         int ocall_close(int fd);
-        unsigned long ocall_pread([out, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
+        unsigned long ocall_pread([out, count=1] void **untrusted_buf, unsigned long bytes, unsigned long addr);
         unsigned long ocall_pwrite([in, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
         unsigned long ocall_malloc(int bytes);
         void ocall_free(unsigned long addr);
@@ -53,6 +53,8 @@ enclave {
 
         int ocall_io_destroy();
 
+        void ocall_pread_buffer_setup();
+        void ocall_pread_buffer_destroy();
 
         int ocall_fs_read_async(unsigned long req_ptr,
                                 unsigned long count, unsigned long addr);

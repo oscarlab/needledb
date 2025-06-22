@@ -32,6 +32,9 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 #define LAIO_HAND_BATCH_SIZE 32
 
+#define NUM_ENCLAVE_THREADS 8
+static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
+
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
 static rc_allocator_config   g_al_cfg;
@@ -209,9 +212,10 @@ uint64 ocall_host_nanos() {
    return ts;
 }
 
-unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
+unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
    uint64 start = host_nanos();
+   uint64 tid = platform_get_tid();
 
    // Make sure bytes and adddr are page-aligned
    platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
@@ -220,6 +224,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
    cache *cc = (cache*) g_cc;
 
    int copied_len = 0;
+   char *buf = ocall_pread_buffers[tid];
    while (copied_len < bytes) {
       page_reference ref = {.addr = addr + copied_len};
       page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
@@ -228,6 +233,8 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
       copied_len += g_al.cfg->io_cfg->page_size;
    }
    read_count += 1;
+   *untrusted_buf = (void*)buf;
+
    read_time_ns += (host_nanos() - start);
    return bytes;
 }
@@ -325,6 +332,23 @@ int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 int ocall_io_destroy(void)
 {
    return 0;
+}
+
+void ocall_pread_buffer_setup(void) {
+   platform_default_log("Setting up ocall buffers for pread\n");
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 200); // 4KB buffer per thread
+       platform_assert(ocall_pread_buffers[i] != NULL);
+   }
+}
+
+void ocall_pread_buffer_destroy(void) {
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+      if (ocall_pread_buffers[i]) {
+          platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
+          ocall_pread_buffers[i] = NULL;
+      }
+  }
 }
 
 void
