@@ -3189,9 +3189,7 @@ trunk_try_get_memtable(trunk_handle *spl, uint64 generation)
 {
    uint64    memtable_idx = generation % TRUNK_NUM_MEMTABLES;
    memtable *mt           = &spl->mt_ctxt->mt[memtable_idx];
-   if (mt->generation != generation) {
-      mt = NULL;
-   }
+   platform_assert(mt->generation == generation);
    return mt;
 }
 
@@ -3293,8 +3291,15 @@ trunk_memtable_insert(trunk_handle *spl, char *key, message msg)
 {
    page_handle    *lock_page;
    uint64          generation;
+
    platform_status rc = memtable_maybe_rotate_and_get_insert_lock(
       spl->mt_ctxt, &generation, &lock_page);
+   while(STATUS_IS_EQ(rc, STATUS_BUSY)) {
+      // No availble memtable slots for now,
+      //    execute a task to shorten the waiting time
+      task_perform_one(spl->ts);
+      rc = memtable_maybe_rotate_and_get_insert_lock(spl->mt_ctxt, &generation, &lock_page);
+   }
    if (!SUCCESS(rc)) {
       goto out;
    }
@@ -3922,10 +3927,6 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
    // The current active memtable may occupy the same slot as an old memtable that is still being incorporated. 
    // We need to wait for the old memtable to finish incorporation before we can use the slot. 
    memtable *mt = trunk_try_get_memtable(spl, generation);
-   while(mt == NULL) {
-      platform_yield();
-      mt = trunk_try_get_memtable(spl, generation);
-   }
    platform_assert(memtable_ok_to_lookup(mt));
    
    if (memtable_ok_to_lookup_compacted(mt)) {
