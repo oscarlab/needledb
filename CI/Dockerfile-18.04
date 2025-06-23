@@ -52,10 +52,10 @@ RUN apt-get install -y                      \
 
 # Install SGX SDK
 RUN git clone https://github.com/intel/linux-sgx.git
-RUN cd linux-sgx && git checkout sgx_2.14
+RUN cd linux-sgx && git checkout sgx_2.18.1
 RUN cd linux-sgx && make preparation && cp external/toolset/ubuntu18.04/* /usr/local/bin
 RUN cd linux-sgx && make sdk_install_pkg
-RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.14.100.2.bin --prefix /opt/intel
+RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
 
 # (a) Install PSW
 RUN cd linux-sgx && make deb_psw_pkg
@@ -75,12 +75,5 @@ RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all F
 # And install sgx-test, for debugging
 RUN git clone https://github.com/ayeks/SGX-hardware.git
 RUN cd SGX-hardware && make
-
-# Deal with variations in naming the sgx device
-RUN mkdir /dev/sgx
-RUN touch /dev/sgx_enclave
-RUN ln -s /dev/sgx_enclave /dev/sgx/enclave
-RUN rm /dev/sgx_enclave
-
 
 CMD ["bash"]
