@@ -46,6 +46,22 @@ static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
+typedef struct {
+   cache *             cc;                      // IN
+   clockcache_config  *cfg;                     // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
+   uint64              callback_code;           // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   bool *              was_async_arr;
+   uint64              num_pages;               // IN #of pages to get
+   page_handle **      handle_arr;              // page handles
+   authbekv_async_ctxt* ctxt;                   // async_get() contexts
+   platform_semaphore  batch_sema;              // batch semaphore
+   void (*func_to_be_enqueued)(void *arg1, void *arg2);
+} async_param;
+
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
   char buf[BUFSIZ] = {'\0'};
@@ -152,9 +168,52 @@ int authbekv_fs_read_async(unsigned long req_ptr,
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
-   int ptr;
-   sgx_status_t status = ocall_fs_write_async(&ptr, req_ptr, count, addr);
-   platform_assert(status == SGX_SUCCESS && ptr == 0);
+   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+   platform_assert(addr % 4096 == 0); // HARDCODED PAGE SIZE  FIX ME!
+
+   unsigned long ret = 0;
+   sgx_status_t status = ocall_fs_write_async(&ret);
+
+   platform_assert(status == SGX_SUCCESS && ret != 0);
+
+   async_param *param = (async_param *) ret;
+   param->req_ptr = req_ptr;
+   param->num_pages = count;
+   for (i = 0; i < param->num_pages; i++) {
+       param->addr_arr[i] = addr + 4096 * i;
+   }
+   
+   const uint64 *addr_arr = param->addr_arr;
+   page_handle **handle_arr = param->handle_arr;
+   cache *cc = param->cc;
+   uint64 i, k;
+   const uint64 num_pages = param->num_pages;
+
+   page_handle **handles = (page_handle **)handle_arr;
+   io_async_req *req = (io_async_req *)req_ptr;
+
+   platform_assert(req->count == num_pages);
+   for (i = 0; i < num_pages; i++) {
+      if (handles[i] != NULL) {
+         if (is_read == 1) {
+            memcpy(req->iovec[i].iov_base, handles[i]->data, page_size);
+         } else {
+            memcpy(handles[i]->data, req->iovec[i].iov_base, page_size);
+         }
+      }
+   }
+   laio_callback(req);
+
+   for (k = 0; k < num_pages; k++) {
+      platform_assert(handle_arr[k] != NULL);
+      cache_mark_dirty(cc, handle_arr[k]);
+      cache_unlock(cc, handle_arr[k]);
+      cache_unclaim(cc, handle_arr[k]);
+      cache_unget(cc, handle_arr[k]);
+   }
+
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, param->func_to_be_enqueued, param, FALSE);
+
    return 0;
 }
 
