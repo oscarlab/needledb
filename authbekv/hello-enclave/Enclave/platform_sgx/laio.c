@@ -12,6 +12,8 @@
 
 #include "laio.h"
 #include "clockcache.h"
+#include "rc_allocator.h"
+#include "task.h"
 #include <sys/types.h>
 #include <unistd.h>
 #include <errno.h>
@@ -29,7 +31,9 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
-extern uint64 authbekv_get_cc_ptr();
+extern int authbekv_get_untrusted_ptr(unsigned long *o_cc, 
+                                      unsigned long *o_al, 
+                                      unsigned long *o_ts);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -57,7 +61,10 @@ static io_ops laio_ops = {
    .cleanup_all   = laio_cleanup_all,
 };
 
-static clockcache *o_cc;
+static clockcache   *o_cc;
+static rc_allocator *o_al;
+static task_system  *o_ts;
+
 
 platform_status
 io_handle_init(laio_handle          *io,
@@ -98,8 +105,11 @@ io_handle_init(laio_handle          *io,
    platform_assert(status == 0);
    platform_assert(io->fd >= 0);
 #endif
-   o_cc = (clockcache *)authbekv_get_cc_ptr();
-   platform_assert(o_cc != NULL);
+
+   authbekv_get_untrusted_ptr((unsigned long *)&o_cc,
+                              (unsigned long *)&o_al,
+                              (unsigned long *)&o_ts);
+   platform_assert(o_cc != NULL && o_al != NULL && o_ts != NULL);
 
    return STATUS_OK;
 }
