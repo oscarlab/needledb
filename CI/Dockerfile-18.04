@@ -80,4 +80,6 @@ RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all F
 RUN git clone https://github.com/ayeks/SGX-hardware.git
 RUN cd SGX-hardware && make
 
+USER jenkins:sgx
+
 CMD ["bash"]
