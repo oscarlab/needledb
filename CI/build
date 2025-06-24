@@ -53,6 +53,7 @@ pipeline {
 	    /SGX-hardware/test-sgx
 	    ls -l /var/run/aesmd
 	    ls -l /dev/sgx_enclave
+	    newgrp sgx
 	    whoami
 	    groups
 	    cat /etc/group
