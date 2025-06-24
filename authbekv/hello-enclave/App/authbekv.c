@@ -581,7 +581,7 @@ void sync_writer_thread(void *arg1, void *arg2)
       cache_unget(cc, handle_arr[k]);
       handle_arr[k] = NULL;
    }
-   
+
    platform_free(g_hid, param->handle_arr);
    platform_free(g_hid, param->addr_arr);
    platform_free(g_hid, param->ctxt);
@@ -599,6 +599,7 @@ unsigned long ocall_fs_write_async()
    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
    param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+   param->func_to_be_enqueued = sync_writer_thread;
 
    //platform_log("%s is called, addr=%lx\n", __func__, addr);
 
