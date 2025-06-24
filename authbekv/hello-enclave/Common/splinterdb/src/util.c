@@ -56,13 +56,6 @@ writable_buffer_resize(writable_buffer *wb, uint64 newlength)
    return rc;
 }
 
-#ifndef isascii
-int isascii(int c)
-{
-   return c >= 0 && c< 128;
-}
-#endif
-
 /*
  *----------------------------------------------------------------------
  * Utility function; you should not use this directly
