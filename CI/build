@@ -54,6 +54,7 @@ pipeline {
 	    ls -l /var/run/aesmd
 	    ls -l /dev/sgx_enclave
 	    whoami
+	    groups
 	    ps -eaf
 	    strace -f -ff ./app --unit_test splinterdb_quick
 	    ./app --unit_test writable_buffer
