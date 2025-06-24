@@ -140,11 +140,14 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-uint64 authbekv_get_cc_ptr() {
-   uint64 cc_ptr;
-   sgx_status_t ret = ocall_get_cc_ptr(&cc_ptr);
-   platform_assert(ret == SGX_SUCCESS && cc_ptr != 0);
-   return cc_ptr;
+int authbekv_get_untrusted_ptr(unsigned long *o_cc, 
+                                  unsigned long *o_al, 
+                                  unsigned long *o_ts) {
+
+   sgx_status_t ret = ocall_get_cc_ptr(o_cc, o_al, o_ts);
+   platform_assert(ret == SGX_SUCCESS && 
+                   *o_cc != 0 && *o_al != 0 && *o_ts != 0);
+   return 0;
 }
 
 
