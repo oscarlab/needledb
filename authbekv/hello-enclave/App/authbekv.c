@@ -337,7 +337,7 @@ int ocall_io_destroy(void)
 void ocall_pread_buffer_setup(void) {
    platform_default_log("Setting up ocall buffers for pread\n");
    for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 200); // 4KB buffer per thread
+       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 160);
        platform_assert(ocall_pread_buffers[i] != NULL);
    }
 }
