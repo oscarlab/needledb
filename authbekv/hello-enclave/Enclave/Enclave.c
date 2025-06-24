@@ -144,8 +144,9 @@ int authbekv_get_untrusted_ptr(unsigned long *o_cc,
                                   unsigned long *o_al, 
                                   unsigned long *o_ts) {
 
-   sgx_status_t ret = ocall_get_cc_ptr(o_cc, o_al, o_ts);
-   platform_assert(ret == SGX_SUCCESS && 
+   int ptr;
+   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, o_cc, o_al, o_ts);
+   platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
                    *o_cc != 0 && *o_al != 0 && *o_ts != 0);
    return 0;
 }
