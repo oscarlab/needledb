@@ -39,7 +39,7 @@ The following steps add a repository to your system to pull down a more recent v
 
     git clone https://github.com/intel/linux-sgx.git
     cd linux-sgx
-    git checkout sgx_2.12
+    git checkout sgx_2.18.1
     make preparation
     sudo cp external/toolset/ubuntu18.04/* /usr/local/bin/
 
@@ -47,7 +47,7 @@ The following steps add a repository to your system to pull down a more recent v
 
     make sdk_install_pkg
     cd linux/installer/bin
-    sudo ./sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
+    sudo ./sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
     source /opt/intel/sgxsdk/environment
     cd ../../../
 
@@ -78,7 +78,7 @@ Then, try
 
     sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym=CORRECT_VERSION
     # example
-    sudo apt-get install libsgx-urts-dbgsym=2.12.100.3-bionic1
+    sudo apt-get install libsgx-urts-dbgsym=2.18.101.1-bionic1
 
 if it complains about public key not available, do
 
@@ -95,7 +95,7 @@ To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Her
     source /opt/intel/sgxsdk/environment
     # Or you can put the above line in .bashrc or similar config files
     # so that you do not have to rerun this every time you create a new process
-    sudo sgx-gdb ./app
+    sgx-gdb ./app
 
 
 ## Install Fortanix's Linux SGX Driver
@@ -112,7 +112,7 @@ To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Her
 Note: You need to reboot the machine to make sgx module take effect
 
 ## (Optional) Install Fortanix's sgxtop and sgxstat
-    
+
 This is optional, but it lets you use `sgxtop` and `sgxstat` to export SGX usage information. These tools require Fortanix's SGX driver.
 
 They'll list the enclave count, overall enclave memory use, paging rates, and the enclaves in use, along with their memory usage and information about the owning process.
