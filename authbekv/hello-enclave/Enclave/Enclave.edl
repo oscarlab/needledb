@@ -53,9 +53,9 @@ enclave {
 
         int ocall_io_destroy();
 
-        unsigned long ocall_get_untrusted_ptr([out, count=1] unsigned long *o_cc,
-                                              [out, count=1] unsigned long *o_al,
-                                              [out, count=1] unsigned long *o_ts);
+        unsigned long ocall_get_untrusted_ptr([out] unsigned long *o_cc,
+                                              [out] unsigned long *o_al,
+                                              [out] unsigned long *o_ts);
 
 
         int ocall_fs_read_async(unsigned long req_ptr,

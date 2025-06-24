@@ -328,9 +328,9 @@ int ocall_io_destroy(void)
 }
 
 int ocall_get_untrusted_ptr(unsigned long *o_cc, unsigned long *o_al, unsigned long *o_ts) {
-   o_cc[0] = (uint64) g_cc;
-   o_al[0] = (uint64) g_al;
-   o_ts[0] = (uint64) g_ts;
+   *o_cc = (uint64) g_cc;
+   *o_al = (uint64) g_al;
+   *o_ts = (uint64) g_ts;
     
    return 0;
 }
