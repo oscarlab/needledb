@@ -156,6 +156,14 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
+uint64 authbekv_get_cc_ptr() {
+   uint64 cc_ptr;
+   sgx_status_t ret = ocall_get_cc_ptr(&cc_ptr);
+   platform_assert(ret == SGX_SUCCESS && cc_ptr != 0);
+   return cc_ptr;
+}
+
+
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {

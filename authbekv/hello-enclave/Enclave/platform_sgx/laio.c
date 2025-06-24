@@ -11,6 +11,7 @@
 #include "platform.h"
 
 #include "laio.h"
+#include "clockcache.h"
 #include <sys/types.h>
 #include <unistd.h>
 #include <errno.h>
@@ -28,6 +29,7 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
+extern uint64 authbekv_get_cc_ptr();
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -54,6 +56,8 @@ static io_ops laio_ops = {
    .cleanup       = laio_cleanup,
    .cleanup_all   = laio_cleanup_all,
 };
+
+static clockcache *o_cc;
 
 platform_status
 io_handle_init(laio_handle          *io,
@@ -94,6 +98,9 @@ io_handle_init(laio_handle          *io,
    platform_assert(status == 0);
    platform_assert(io->fd >= 0);
 #endif
+   o_cc = (clockcache *)authbekv_get_cc_ptr();
+   platform_assert(o_cc != NULL);
+
    return STATUS_OK;
 }
 
@@ -122,9 +129,20 @@ laio_read(io_handle *ioh,
 {
    laio_handle *io;
    int ret;
-
    io = (laio_handle *)ioh;
-   ret = authbekv_fs_pread(buf, bytes, addr);
+   threadid tid = platform_get_tid_untrusted();
+
+
+   if (bytes == o_cc->cfg->io_cfg->page_size) {
+      // Almost all laio_read only reads one page.
+      // For convenience, this function expects to copy only one page.
+      ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
+   }
+   if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
+      ret = authbekv_fs_pread(buf, bytes, addr);
+   }
+
+   
    if (ret == bytes) {
       return STATUS_OK;
    }

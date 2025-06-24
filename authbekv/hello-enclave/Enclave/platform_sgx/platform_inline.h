@@ -147,6 +147,21 @@ platform_set_tid(threadid t)
    xxxtid = t;
 }
 
+static inline threadid
+platform_get_tid_untrusted()
+{
+   extern __thread threadid untrusted_tid;
+   return untrusted_tid;
+}
+
+static inline void
+platform_set_tid_untrusted(threadid t)
+{
+   extern __thread threadid untrusted_tid;
+   untrusted_tid = t;
+}
+
+
 static inline void
 platform_yield()
 {}
