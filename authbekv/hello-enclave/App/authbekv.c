@@ -332,7 +332,7 @@ int ocall_get_untrusted_ptr(unsigned long *o_cc, unsigned long *o_al, unsigned l
    o_al[0] = (uint64) g_al;
    o_ts[0] = (uint64) g_ts;
     
-   return 0
+   return 0;
 }
 
 void
