@@ -55,7 +55,7 @@ pipeline {
 	    ls -l /dev/sgx_enclave
 	    whoami
 	    groups
-	    ps -eaf
+	    cat /etc/group
 	    strace -f -ff ./app --unit_test splinterdb_quick
 	    ./app --unit_test writable_buffer
    	    ./app --unit_test btree
