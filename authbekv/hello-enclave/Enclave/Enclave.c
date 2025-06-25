@@ -202,7 +202,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    platform_assert(req->count == num_pages);
    for (i = 0; i < num_pages; i++) {
       if (handles[i] != NULL) {
-         memcpy(req->iovec[i].iov_base, handles[i]->data, 4096); //HARDCODE FIXME!
+         memcpy(handles[i]->data, req->iovec[i].iov_base, 4096);//HARDCODE FIXME!
       }
    }
    laio_callback(req);

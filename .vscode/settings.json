@@ -4,6 +4,9 @@
         "iterator": "c",
         "xhash": "c",
         "xtree": "c",
-        "xutility": "c"
+        "xutility": "c",
+        "array": "c",
+        "vector": "c",
+        "xstring": "c"
     }
 }
