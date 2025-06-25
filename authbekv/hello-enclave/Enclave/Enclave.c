@@ -207,16 +207,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    }
    laio_callback(req);
 
-   for (k = 0; k < num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_mark_dirty(cc, handle_arr[k]);
-      cache_unlock(cc, handle_arr[k]);
-      cache_unclaim(cc, handle_arr[k]);
-      cache_unget(cc, handle_arr[k]);
-   }
-
-   platform_status rc = task_enqueue_no_alloc(ts, TASK_TYPE_NORMAL, FALSE, new_task);
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+   
+   ocall_enqueue_task((unsigned long)new_task);
 
    return 0;
 }

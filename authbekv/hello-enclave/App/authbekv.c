@@ -651,6 +651,27 @@ unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, unsi
    return (unsigned long) param;
 }
 
+int ocall_enqueue_task(unsigned long task_ptr)
+{
+   task *new_task = (task *)task_ptr;
+
+   async_write_param *param = (async_write_param*) new_task->arg;
+   page_handle **handle_arr =  param->handle_arr;
+   num_pages = param->num_pages;
+
+   for (k = 0; k < num_pages; k++) {
+      platform_assert(handle_arr[k] != NULL);
+      cache_mark_dirty(cc, handle_arr[k]);
+      cache_unlock(cc, handle_arr[k]);
+      cache_unclaim(cc, handle_arr[k]);
+      cache_unget(cc, handle_arr[k]);
+   }
+
+
+   platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, new_task->func, new_task->arg, FALSE);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+}
+
 void ocall_laio_cleanup(unsigned long count)
 {
   //platform_default_log("%s is caled\n", __func__);
