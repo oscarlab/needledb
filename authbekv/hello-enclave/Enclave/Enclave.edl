@@ -62,7 +62,7 @@ enclave {
                                 unsigned long count, unsigned long addr);
 
         unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, [out] unsigned long *new_task);
-        ocall_enqueue_task(unsigned long new_task);
+        void ocall_enqueue_task(unsigned long new_task);
         void ocall_laio_cleanup(unsigned long count);
         void ocall_laio_cleanup_all();
         unsigned long ocall_register_thread();
