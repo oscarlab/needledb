@@ -651,15 +651,16 @@ unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, unsi
    return (unsigned long) param;
 }
 
-int ocall_enqueue_task(unsigned long task_ptr)
+void ocall_enqueue_task(unsigned long task_ptr)
 {
    task *new_task = (task *)task_ptr;
 
    async_write_param *param = (async_write_param*) new_task->arg;
    page_handle **handle_arr =  param->handle_arr;
-   num_pages = param->num_pages;
+   unsigned long num_pages = param->num_pages;
+   cache *cc = param->cc;
 
-   for (k = 0; k < num_pages; k++) {
+   for (int k = 0; k < num_pages; k++) {
       platform_assert(handle_arr[k] != NULL);
       cache_mark_dirty(cc, handle_arr[k]);
       cache_unlock(cc, handle_arr[k]);
