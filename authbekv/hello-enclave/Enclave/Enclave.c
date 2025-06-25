@@ -185,17 +185,14 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    unsigned long ret = 0;
    unsigned long task_ptr = 0;
-   sgx_status_t status = ocall_fs_write_async(&ret, &task_ptr);
+   sgx_status_t status = ocall_fs_write_async(&ret, count, addr, &task_ptr);
    task* new_task = (task *)task_ptr;
 
    platform_assert(status == SGX_SUCCESS && ret != 0);
 
    async_param *param = (async_param *) ret;
    param->req_ptr = req_ptr;
-   param->num_pages = count;
-   for (i = 0; i < param->num_pages; i++) {
-       param->addr_arr[i] = addr + o_al->cfg->io_cfg->page_size * i;
-   }
+
    
    const uint64 *addr_arr = param->addr_arr;
    page_handle **handle_arr = param->handle_arr;

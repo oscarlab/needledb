@@ -593,7 +593,7 @@ void sync_writer_thread(void *arg1, void *arg2)
    platform_free(g_hid, param);
 }
 
-unsigned long ocall_fs_write_async(unsigned long *task)
+unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, unsigned long *new_task_ptr)
 {
    int i;
    platform_status rc;
@@ -601,20 +601,28 @@ unsigned long ocall_fs_write_async(unsigned long *task)
 
    param = TYPED_ZALLOC(g_hid, param);
    param->cc = (cache *)g_cc;
+   param->num_pages = count;
    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
    param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+   
+   for (i = 0; i < param->num_pages; i++) {
+       param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+   }
+   
+   const uint64 *addr_arr = param->addr_arr;
+   page_handle **handle_arr = param->handle_arr;
+   unsigned long num_pages = param->num_pages;
+   cache *cc = param->cc;
 
    //platform_log("%s is called, addr=%lx\n", __func__, addr);
-   task *new_task = TYPED_ZALLOC(ts->heap_id, new_task);
-   if (new_task == NULL) {
-      return STATUS_NO_MEMORY;
-   }
+   task* new_task = TYPED_ZALLOC(g_ts->heap_id, new_task);
+
    new_task->func = sync_writer_thread;
    new_task->arg  = param;
    new_task->ts   = g_ts;
 
-   *task = (unsigned long)new_task;
+   *new_task_ptr = (unsigned long)new_task;
 
    for (i = 0; i < num_pages; i++) {
       page_handle tmp = { .disk_addr = addr_arr[i] };
