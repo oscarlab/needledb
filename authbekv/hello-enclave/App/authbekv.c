@@ -663,9 +663,9 @@ void ocall_enqueue_task(unsigned long task_ptr)
    for (int k = 0; k < num_pages; k++) {
       platform_assert(handle_arr[k] != NULL);
       cache_mark_dirty(cc, handle_arr[k]);
+      cache_pin(cc, handle_arr[k]);
       cache_unlock(cc, handle_arr[k]);
       cache_unclaim(cc, handle_arr[k]);
-      cache_pin(cc, handle_arr[k]);
       cache_unget(cc, handle_arr[k]);
    }
 
