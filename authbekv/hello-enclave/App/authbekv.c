@@ -595,16 +595,8 @@ void sync_writer_thread(void *arg1, void *arg2)
    const uint64 num_pages = param->num_pages;
 
    for (i = 0; i < num_pages; i++) {
-      page_handle tmp = { .disk_addr = addr_arr[i] };
-      if (cache_present(cc, &tmp)) {
-         page_reference ref = {.addr = addr_arr[i]};
-         handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-         cache_page_sync(cc, handle_arr[i], TRUE, PAGE_TYPE_LOG);
-         cache_unpin(cc, handle_arr[i]);
-         cache_unget(cc, handle_arr[i]);
-      } else {
-         platform_assert(0);
-      }
+      cache_page_sync(cc, handle_arr[i], TRUE, PAGE_TYPE_LOG);
+      cache_unget(cc, handle_arr[i]);
    }
 
 
@@ -671,10 +663,8 @@ void ocall_enqueue_task(unsigned long task_ptr)
    for (int k = 0; k < num_pages; k++) {
       platform_assert(handle_arr[k] != NULL);
       cache_mark_dirty(cc, handle_arr[k]);
-      cache_pin(cc, handle_arr[k]);
       cache_unlock(cc, handle_arr[k]);
       cache_unclaim(cc, handle_arr[k]);
-      cache_unget(cc, handle_arr[k]);
    }
 
 

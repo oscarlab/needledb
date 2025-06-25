@@ -1371,6 +1371,37 @@ clockcache_try_set_writeback(clockcache *cc,
    return FALSE;
 }
 
+bool clockcache_set_writeback(clockcache  *cc,
+                              page_handle *page,
+                              bool         with_access)
+{
+   uint64          entry_number = clockcache_page_to_entry_number(cc, page);
+
+
+   // Validate first, as we need access to volatile status * below.
+   debug_assert(entry_number < cc->cfg->page_capacity,
+                "entry_number=%lu is out-of-bounds. Should be < %lu.",
+                entry_number,
+                cc->cfg->page_capacity);
+
+   volatile uint32 *status = &cc->entry[entry_number].status;
+   if (__sync_bool_compare_and_swap(
+          status, CC_CLEANABLE1_STATUS, CC_WRITEBACK1_STATUS))
+   {
+      return TRUE;
+   }
+
+   if (with_access
+       && __sync_bool_compare_and_swap(
+          status, CC_CLEANABLE2_STATUS, CC_WRITEBACK2_STATUS))
+   {
+      return TRUE;
+   }
+
+   platform_assert(0);
+   return FALSE;
+}
+
 
 /*
  *----------------------------------------------------------------------
@@ -3095,6 +3126,60 @@ clockcache_page_sync(clockcache  *cc,
       platform_assert(clockcache_test_flag(cc, entry_number, CC_CLEAN));
       return;
    }
+
+   if (cc->cfg->use_stats) {
+      cc->stats[tid].page_writes[type]++;
+      cc->stats[tid].syncs_issued++;
+   }
+
+   if (!is_blocking) {
+      req                          = io_get_async_req(cc->io, TRUE);
+      void *req_metadata           = io_get_metadata(cc->io, req);
+      *(clockcache **)req_metadata = cc;
+      uint64 req_count             = 1;
+      req->bytes        = clockcache_multiply_by_page_size(cc, req_count);
+      iovec             = io_get_iovec(cc->io, req);
+      iovec[0].iov_base = page->data;
+      status            = io_write_async(
+         cc->io, req, clockcache_write_callback, req_count, addr);
+      platform_assert_status_ok(status);
+   } else {
+      status = io_write(cc->io, page->data, clockcache_page_size(cc), addr);
+      platform_assert_status_ok(status);
+      clockcache_log(addr,
+                     entry_number,
+                     "page_sync write entry %lu addr %lu\n",
+                     entry_number,
+                     addr);
+      debug_only uint8 rc;
+      rc = clockcache_set_flag(cc, entry_number, CC_CLEAN);
+      debug_assert(!rc);
+      rc = clockcache_clear_flag(cc, entry_number, CC_WRITEBACK);
+      debug_assert(rc);
+   }
+}
+
+/*
+ *-----------------------------------------------------------------------------
+ * clockcache_page_sync --
+ *
+ *      Asynchronously syncs the page. Currently there is no way to check when
+ *      the writeback has completed.
+ *-----------------------------------------------------------------------------
+ */
+void
+clockcache_page_sync_no_set_writeback(clockcache  *cc,
+                     page_handle *page,
+                     bool         is_blocking,
+                     page_type    type)
+{
+   uint64          entry_number = clockcache_page_to_entry_number(cc, page);
+   io_async_req   *req;
+   struct iovec   *iovec;
+   uint64          addr = page->disk_addr;
+   const threadid  tid  = platform_get_tid();
+   platform_status status;
+
 
    if (cc->cfg->use_stats) {
       cc->stats[tid].page_writes[type]++;
