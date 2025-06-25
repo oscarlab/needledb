@@ -583,9 +583,7 @@ void sync_writer_thread(void *arg1, void *arg2)
 
    for (k = 0; k < num_pages; k++) {
       platform_assert(handle_arr[k] != NULL);
-      cache_get(cc, handle_arr[k]);
       cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
-      cache_unget(cc, handle_arr[k]);
       handle_arr[k] = NULL;
    }
 
