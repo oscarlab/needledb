@@ -1398,6 +1398,10 @@ bool clockcache_set_writeback(clockcache  *cc,
       return TRUE;
    }
 
+   platform_default_log("status`  %u \n",
+                *status,
+                entry_number);
+
    platform_assert(0);
    return FALSE;
 }
