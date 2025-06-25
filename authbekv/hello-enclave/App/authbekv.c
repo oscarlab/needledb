@@ -591,21 +591,17 @@ void sync_writer_thread(void *arg1, void *arg2)
    const uint64 *addr_arr = param->addr_arr;
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
-   uint64 i, k;
+   uint64 i;
    const uint64 num_pages = param->num_pages;
 
-   for (k = 0; k < num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
-      handle_arr[k] = NULL;
-   }
+
    for (i = 0; i < num_pages; i++) {
       page_handle tmp = { .disk_addr = addr_arr[i] };
       if (cache_present(cc, &tmp)) {
          page_reference ref = {.addr = addr_arr[i]};
          handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-         cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
-         cache_unget(cc, handle_arr[k]);
+         cache_page_sync(cc, handle_arr[i], TRUE, PAGE_TYPE_LOG);
+         cache_unget(cc, handle_arr[i]);
       } else {
          platform_assert(0);
       }
