@@ -473,7 +473,7 @@ task_enqueue(task_system *ts,
 /* Adds one task to the task queue without allocating for the task struct. */
 platform_status
 task_enqueue_no_alloc(task_system *ts,
-             bool         at_head
+             bool         at_head,
              task        *new_task)
 {
    platform_assert(new_task != NULL);
