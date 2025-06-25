@@ -599,6 +599,17 @@ void sync_writer_thread(void *arg1, void *arg2)
       cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
       handle_arr[k] = NULL;
    }
+   for (i = 0; i < num_pages; i++) {
+      page_handle tmp = { .disk_addr = addr_arr[i] };
+      if (cache_present(cc, &tmp)) {
+         page_reference ref = {.addr = addr_arr[i]};
+         handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+         cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
+         cache_unget(cc, handle_arr[k]);
+      } else {
+         platform_assert(0);
+      }
+   }
 
    platform_free(g_hid, param->handle_arr);
    platform_free(g_hid, param->addr_arr);
