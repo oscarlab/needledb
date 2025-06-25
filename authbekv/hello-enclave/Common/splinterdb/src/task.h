@@ -161,6 +161,11 @@ task_enqueue(task_system *ts,
              bool         at_head);
 
 platform_status
+task_enqueue_no_alloc(task_system *ts,
+             bool         at_head
+             task        *new_task)
+
+platform_status
 task_perform_one(task_system *ts);
 
 void

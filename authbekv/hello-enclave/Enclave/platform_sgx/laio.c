@@ -276,7 +276,7 @@ laio_write_async(io_handle      *ioh,
    req->count = count;
 
    io = (laio_handle *)ioh;
-   status = authbekv_fs_write_async((uint64)req, count, addr);
+   status = authbekv_fs_write_async((uint64)req, count, addr, o_cc, o_al, o_ts);
    platform_assert(status == 0);
    //platform_default_log("!!!!!! %s done  at %d\n", __func__, __LINE__);
    return STATUS_OK;

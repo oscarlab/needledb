@@ -59,7 +59,6 @@ typedef struct {
    page_handle **      handle_arr;              // page handles
    authbekv_async_ctxt* ctxt;                   // async_get() contexts
    platform_semaphore  batch_sema;              // batch semaphore
-   void (*func_to_be_enqueued)(void *arg1, void *arg2);
 } async_param;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
@@ -179,12 +178,15 @@ int authbekv_fs_read_async(unsigned long req_ptr,
 
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
-                            unsigned long addr) {
+                            unsigned long addr,
+                            clockcache *cc, rc_allocator *o_al, task_system *g_ts) {
    // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
-   platform_assert(addr % 4096 == 0); // HARDCODED PAGE SIZE  FIX ME!
+   platform_assert(addr % o_al->cfg->io_cfg->page_size == 0); 
 
    unsigned long ret = 0;
-   sgx_status_t status = ocall_fs_write_async(&ret);
+   unsigned long task_ptr = 0;
+   sgx_status_t status = ocall_fs_write_async(&ret, &task_ptr);
+   task* new_task = (task *)task_ptr;
 
    platform_assert(status == SGX_SUCCESS && ret != 0);
 
@@ -192,7 +194,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    param->req_ptr = req_ptr;
    param->num_pages = count;
    for (i = 0; i < param->num_pages; i++) {
-       param->addr_arr[i] = addr + 4096 * i;
+       param->addr_arr[i] = addr + o_al->cfg->io_cfg->page_size * i;
    }
    
    const uint64 *addr_arr = param->addr_arr;
@@ -224,7 +226,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       cache_unget(cc, handle_arr[k]);
    }
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, param->func_to_be_enqueued, param, FALSE);
+   rc = task_enqueue_no_alloc(g_ts, FALSE, new_task);
 
    return 0;
 }

@@ -309,7 +309,6 @@ typedef struct {
    page_handle **      handle_arr;              // page handles
    authbekv_async_ctxt* ctxt;                   // async_get() contexts
    platform_semaphore  batch_sema;              // batch semaphore
-   void (*func_to_be_enqueued)(void *arg1, void *arg2);
 } async_param;
 
 #define ASYNC_OP_READ (1)
@@ -596,7 +595,7 @@ void sync_writer_thread(void *arg1, void *arg2)
    platform_free(g_hid, param);
 }
 
-unsigned long ocall_fs_write_async()
+unsigned long ocall_fs_write_async(unsigned long *task)
 {
    int i;
    platform_status rc;
@@ -607,10 +606,17 @@ unsigned long ocall_fs_write_async()
    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
    param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
-   param->func_to_be_enqueued = sync_writer_thread;
 
    //platform_log("%s is called, addr=%lx\n", __func__, addr);
+   task *new_task = TYPED_ZALLOC(ts->heap_id, new_task);
+   if (new_task == NULL) {
+      return STATUS_NO_MEMORY;
+   }
+   new_task->func = sync_writer_thread;
+   new_task->arg  = param;
+   new_task->ts   = g_ts;
 
+   *task = (unsigned long)new_task;
 
    for (i = 0; i < num_pages; i++) {
       page_handle tmp = { .disk_addr = addr_arr[i] };

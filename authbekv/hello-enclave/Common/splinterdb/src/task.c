@@ -470,6 +470,50 @@ task_enqueue(task_system *ts,
    return task_unlock_task_queue(group);
 }
 
+/* Adds one task to the task queue without allocating for the task struct. */
+platform_status
+task_enqueue_no_alloc(task_system *ts,
+             bool         at_head
+             task        *new_task)
+{
+   platform_assert(new_task != NULL);
+
+   task_group     *group = &ts->group[type];
+   task_queue     *tq    = &group->tq;
+   platform_status rc;
+
+   rc = task_lock_task_queue(group);
+   if (!SUCCESS(rc)) {
+      platform_free(ts->heap_id, new_task);
+      platform_assert(!ts->use_bg_threads || !group->bg.stop);
+      return rc;
+   }
+   if (tq->tail) {
+      if (at_head) {
+         tq->head->prev = new_task;
+         new_task->next = tq->head;
+         tq->head       = new_task;
+      } else {
+         tq->tail->next = new_task;
+         new_task->prev = tq->tail;
+         tq->tail       = new_task;
+      }
+   } else {
+      platform_assert(tq->head == NULL);
+      tq->head = tq->tail = new_task;
+   }
+
+   __sync_fetch_and_add(&group->current_outstanding_tasks, 1);
+
+   if (group->use_stats) {
+      new_task->enqueue_time = platform_get_timestamp();
+   }
+   if (group->current_outstanding_tasks > group->max_outstanding_tasks) {
+      group->max_outstanding_tasks = group->current_outstanding_tasks;
+   }
+   return task_unlock_task_queue(group);
+}
+
 /* Returns as soon as it finds the queue is empty */
 void
 task_perform_all(task_system *ts)
