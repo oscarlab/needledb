@@ -311,6 +311,19 @@ typedef struct {
    platform_semaphore  batch_sema;              // batch semaphore
 } async_param;
 
+typedef struct {
+   cache *             cc;                      // IN
+   clockcache_config  *cfg;                     // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
+   uint64              callback_code;           // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   bool *              was_async_arr;
+   uint64              num_pages;               // IN #of pages to get
+   page_handle **      handle_arr;              // page handles
+} async_write_param;
+
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
 
@@ -574,7 +587,7 @@ int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned lon
 
 void sync_writer_thread(void *arg1, void *arg2)
 {
-   async_param *param = (async_param *)arg1;
+   async_write_param *param = (async_write_param *)arg1;
    const uint64 *addr_arr = param->addr_arr;
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
@@ -589,7 +602,6 @@ void sync_writer_thread(void *arg1, void *arg2)
 
    platform_free(g_hid, param->handle_arr);
    platform_free(g_hid, param->addr_arr);
-   platform_free(g_hid, param->ctxt);
    platform_free(g_hid, param);
 }
 
@@ -597,14 +609,14 @@ unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, unsi
 {
    int i;
    platform_status rc;
-   async_param *param;
+   async_write_param *param;
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0); 
 
    param = TYPED_ZALLOC(g_hid, param);
    param->cc = (cache *)g_cc;
    param->num_pages = count;
    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
-   param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
    
    for (i = 0; i < param->num_pages; i++) {
        param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;

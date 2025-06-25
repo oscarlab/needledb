@@ -57,9 +57,7 @@ typedef struct {
    bool *              was_async_arr;
    uint64              num_pages;               // IN #of pages to get
    page_handle **      handle_arr;              // page handles
-   authbekv_async_ctxt* ctxt;                   // async_get() contexts
-   platform_semaphore  batch_sema;              // batch semaphore
-} async_param;
+} async_write_param;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -178,10 +176,7 @@ int authbekv_fs_read_async(unsigned long req_ptr,
 
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
-                            unsigned long addr,
-                            clockcache *cc, rc_allocator *o_al, task_system *g_ts) {
-   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
-   platform_assert(addr % o_al->cfg->io_cfg->page_size == 0); 
+                            unsigned long addr) {
 
    unsigned long ret = 0;
    unsigned long task_ptr = 0;
@@ -190,13 +185,14 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    platform_assert(status == SGX_SUCCESS && ret != 0);
 
-   async_param *param = (async_param *) ret;
+   async_write_param *param = (async_write_param *) ret;
    param->req_ptr = req_ptr;
 
    
    const uint64 *addr_arr = param->addr_arr;
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
+   task_system *ts = param->ts;
    uint64 i, k;
    const uint64 num_pages = param->num_pages;
 
@@ -206,11 +202,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    platform_assert(req->count == num_pages);
    for (i = 0; i < num_pages; i++) {
       if (handles[i] != NULL) {
-         if (is_read == 1) {
-            memcpy(req->iovec[i].iov_base, handles[i]->data, page_size);
-         } else {
-            memcpy(handles[i]->data, req->iovec[i].iov_base, page_size);
-         }
+         memcpy(req->iovec[i].iov_base, handles[i]->data, 4096); //HARDCODE FIXME!
       }
    }
    laio_callback(req);
@@ -223,7 +215,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       cache_unget(cc, handle_arr[k]);
    }
 
-   rc = task_enqueue_no_alloc(g_ts, TASK_TYPE_NORMAL, FALSE, new_task);
+   platform_status rc = task_enqueue_no_alloc(ts, TASK_TYPE_NORMAL, FALSE, new_task);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 
    return 0;
 }
