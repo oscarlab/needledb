@@ -594,11 +594,19 @@ void sync_writer_thread(void *arg1, void *arg2)
    uint64 i;
    const uint64 num_pages = param->num_pages;
 
-
    for (i = 0; i < num_pages; i++) {
-      cache_page_sync(cc, handle_arr[i], TRUE, PAGE_TYPE_LOG);
-      cache_unpin(cc, handle_arr[i]);
+      page_handle tmp = { .disk_addr = addr_arr[i] };
+      if (cache_present(cc, &tmp)) {
+         page_reference ref = {.addr = addr_arr[i]};
+         handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+         cache_page_sync(cc, handle_arr[i], TRUE, PAGE_TYPE_LOG);
+         cache_unpin(cc, handle_arr[i]);
+         cache_unget(cc, handle_arr[i]);
+      } else {
+         platform_assert(0);
+      }
    }
+
 
    platform_free(g_hid, param->handle_arr);
    platform_free(g_hid, param->addr_arr);
