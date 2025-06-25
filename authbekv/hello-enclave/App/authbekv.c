@@ -678,6 +678,10 @@ void ocall_enqueue_task(unsigned long task_ptr)
    }
 
 
+   platform_free(g_hid, param->handle_arr);
+   platform_free(g_hid, param->addr_arr);
+   platform_free(g_hid, param);
+   platform_free(g_hid, new_task);
    // platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, new_task->func, new_task->arg, FALSE);
    // platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 }
