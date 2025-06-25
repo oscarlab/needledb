@@ -226,7 +226,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       cache_unget(cc, handle_arr[k]);
    }
 
-   rc = task_enqueue_no_alloc(g_ts, FALSE, new_task);
+   rc = task_enqueue_no_alloc(g_ts, TASK_TYPE_NORMAL, FALSE, new_task);
 
    return 0;
 }
