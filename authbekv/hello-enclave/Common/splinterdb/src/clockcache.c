@@ -2578,6 +2578,47 @@ int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
 
 /*
  *----------------------------------------------------------------------
+ * clockcache_try_copy_page_into_enclave
+ * 
+ *      This function is called inside the enclave. 
+ *      It tries to check if addr is present in untrusted cache
+ *      and, if present, copies the page into enclave memory.
+ *
+ *      returns:
+ *      - clockcache_page_size if successful
+ *      - 0 if failed
+ *
+ *----------------------------------------------------------------------
+ */
+int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        // IN
+                                                     uint64        addr,     // IN
+                                                     threadid      tid,      // IN
+                                                     void         *buffer)      // OUT
+{
+   debug_assert(addr % clockcache_page_size(cc) == 0);
+   uint64 entry_number = CC_UNMAPPED_ENTRY;
+   uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
+   debug_only uint64 base_addr    = clockcache_extent_base_addr(cc, addr);
+   (void)base_addr;
+   clockcache_entry *entry;
+   platform_status   status;
+   uint64            start, elapsed;
+   int               r; 
+
+   // We expect entry_number to be valid, but it's still validated below
+   // in case some arithmetic goes wrong.
+   entry_number = clockcache_lookup(cc, addr);
+   entry = clockcache_get_entry(cc, entry_number);
+   memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
+   if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+      clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+   }
+   clockcache_dec_ref(cc, entry_number, tid);
+}
+
+
+/*
+ *----------------------------------------------------------------------
  * clockcache_get --
  *
  *      Returns a pointer to the page_handle for the page with address addr.
@@ -2922,23 +2963,6 @@ clockcache_unget(clockcache *cc, page_handle *page)
                   clockcache_get_ref(cc, entry_number, tid) - 1);
    clockcache_dec_ref(cc, entry_number, tid);
 }
-
-
-void
-clockcache_unget_from_enclave(clockcache *cc, page_handle *page, threadid tid)
-{
-   uint64         entry_number = clockcache_page_to_entry_number(cc, page);
-
-   clockcache_record_backtrace(cc, entry_number);
-
-   // T&T&S reduces contention
-   if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-      clockcache_set_flag(cc, entry_number, CC_ACCESSED);
-   }
-
-   clockcache_dec_ref(cc, entry_number, tid);
-}
-
 
 
 /*

@@ -146,7 +146,7 @@ laio_read(io_handle *ioh,
    uint64 page_size = io->cfg->page_size;
 
    do {
-      ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
+      ret = clockcache_try_copy_page_into_enclave(o_cc, addr + offset, tid, (char*)buf + offset);
       offset += page_size;
    }
    while(offset < bytes && ret == page_size); 
@@ -156,9 +156,7 @@ laio_read(io_handle *ioh,
    } else {
       authbekv_fs_load_untrusted_page_for_pread(bytes - offset, addr + offset);
       while(offset < bytes) {
-         uint64 entry_number = cache_lookup(o_cc, addr + offset, TRUE, PAGE_TYPE_MISC);
-         memcpy(buf,  &o_cc->entry[entry_number]->page.data, page_size); 
-         clockcache_unget_from_enclave(o_cc, &o_cc->entry[entry_number]->page, tid);
+         clockcache_try_copy_page_into_enclave_after_load(o_cc, addr + offset, tid, (char *)buf + offset);
          offset += page_size;
       }
    }
