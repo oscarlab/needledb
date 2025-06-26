@@ -2591,31 +2591,21 @@ int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
  *----------------------------------------------------------------------
  */
 int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        // IN
-                                                     uint64        addr,     // IN
+                                                     uint64*       entry_numbers, // IN
+                                                     uint64        count, // IN
                                                      threadid      tid,      // IN
                                                      void         *buffer)      // OUT
 {
-   debug_assert(addr % clockcache_page_size(cc) == 0);
-   uint64 entry_number = CC_UNMAPPED_ENTRY;
-   uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
-   debug_only uint64 base_addr    = clockcache_extent_base_addr(cc, addr);
-   (void)base_addr;
-   clockcache_entry *entry;
-   platform_status   status;
-   uint64            start, elapsed;
-   int               r; 
-
-   // We expect entry_number to be valid, but it's still validated below
-   // in case some arithmetic goes wrong.
-   entry_number = clockcache_lookup(cc, addr);
-   entry = clockcache_get_entry(cc, entry_number);
-   memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
-   if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-      clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+   for(int i = 0; i < count; i++) {
+      entry_number = clockcache_get_entry(cc, entry_numbers[i]);
+      memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
+      if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      }
+      clockcache_dec_ref(cc, entry_number, tid);
    }
-   clockcache_dec_ref(cc, entry_number, tid);
 
-   return (int)clockcache_page_size(cc);
+   return 0;
 }
 
 
