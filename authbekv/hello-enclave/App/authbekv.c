@@ -249,10 +249,7 @@ unsigned long ocall_load_page_for_pread(unsigned long* entry_numbers, unsigned l
 {
    uint64 start = host_nanos();
    uint64 page_size = g_al.cfg->io_cfg->page_size;
-   unsigned long bytes = num_remaining_pages * page_size;
 
-   // Make sure bytes and adddr are page-aligned
-   platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
    platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
 
    cache *cc = (cache*) g_cc;
@@ -266,7 +263,7 @@ unsigned long ocall_load_page_for_pread(unsigned long* entry_numbers, unsigned l
    }
    read_count += 1;
    read_time_ns += (host_nanos() - start);
-   return bytes;
+   return num_remaining_pages;
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)

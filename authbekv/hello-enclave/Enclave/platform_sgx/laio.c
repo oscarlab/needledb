@@ -172,6 +172,7 @@ laio_read(io_handle *ioh,
 
    uint64 offset = 0;
    uint64 page_size = o_cc->cfg->io_cfg->page_size;
+   platform_assert(bytes % page_size == 0);
 
    do {
       ret = clockcache_try_copy_page_into_enclave(o_cc, addr + offset, tid, (char*)buf + offset);
@@ -190,7 +191,7 @@ laio_read(io_handle *ioh,
 
       platform_free(io->heap_id, entry_numbers);
       
-      if(ret == 0) {
+      if(ret == num_remaining_pages) {
          return STATUS_OK;
       } else {
          return STATUS_IO_ERROR;
