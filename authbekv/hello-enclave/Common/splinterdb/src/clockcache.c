@@ -2614,6 +2614,8 @@ int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        //
       clockcache_set_flag(cc, entry_number, CC_ACCESSED);
    }
    clockcache_dec_ref(cc, entry_number, tid);
+
+   return (int)clockcache_page_size(cc);
 }
 
 

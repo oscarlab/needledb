@@ -147,7 +147,7 @@ laio_read(io_handle *ioh,
 
    do {
       ret = clockcache_try_copy_page_into_enclave(o_cc, addr + offset, tid, (char*)buf + offset);
-      offset += page_size;
+      offset += ret;
    }
    while(offset < bytes && ret == page_size); 
    
