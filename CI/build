@@ -3,9 +3,9 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
-        args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
+      args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
     	label 'nigel'
-    }
+     }
   }
 
   stages {
