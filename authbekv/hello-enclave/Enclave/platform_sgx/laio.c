@@ -189,6 +189,8 @@ laio_read(io_handle *ioh,
 
       ret = authbekv_fs_load_untrusted_page_for_pread(entry_numbers, num_remaining_pages, addr + offset);
 
+      clockcache_try_copy_page_into_enclave_after_load(o_cc, entry_numbers, num_remaining_pages, tid, (char*)buf + offset);
+
       platform_free(io->heap_id, entry_numbers);
       
       if(ret == num_remaining_pages) {

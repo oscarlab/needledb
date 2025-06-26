@@ -2598,11 +2598,12 @@ int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        //
 {
    
    uint64 entry_number;
+   uint64 page_size = cc->cfg->io_cfg->page_size;
    
    for(int i = 0; i < count; i++) {
       entry_number = entry_numbers[i];
       clockcache_entry* entry = clockcache_get_entry(cc, entry_numbers[i]);
-      memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
+      memcpy((char*) buffer + i * page_size, entry->page.data, page_size); 
       if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
          clockcache_set_flag(cc, entry_number, CC_ACCESSED);
       }
