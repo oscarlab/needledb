@@ -113,6 +113,15 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return bytes;
 }
 
+int authbekv_fs_load_untrusted_page_for_pread(unsigned long bytes, unsigned long addr) {
+   sgx_status_t ret;
+   unsigned long read_bytes;
+   ret = ocall_load_page_for_pread(&read_bytes, bytes, addr);
+   platform_assert(ret == SGX_SUCCESS);
+   platform_assert(read_bytes == bytes);
+   return bytes;
+}
+
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long untrusted_buf;
    sgx_status_t ret;

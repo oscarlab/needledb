@@ -2924,6 +2924,23 @@ clockcache_unget(clockcache *cc, page_handle *page)
 }
 
 
+void
+clockcache_unget_from_enclave(clockcache *cc, page_handle *page, threadid tid)
+{
+   uint64         entry_number = clockcache_page_to_entry_number(cc, page);
+
+   clockcache_record_backtrace(cc, entry_number);
+
+   // T&T&S reduces contention
+   if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+      clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+   }
+
+   clockcache_dec_ref(cc, entry_number, tid);
+}
+
+
+
 /*
  *----------------------------------------------------------------------
  * clockcache_claim --

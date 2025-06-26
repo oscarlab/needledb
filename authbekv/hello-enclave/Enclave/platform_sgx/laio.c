@@ -142,14 +142,25 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
+   uint64 offset = 0;
+   uint64 page_size = io->cfg->io_cfg->page_size;
 
-   if (bytes == o_cc->cfg->io_cfg->page_size) {
-      // Almost all laio_read only reads one page.
-      // For convenience, this function expects to copy only one page.
+   do {
       ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
+      offset += page_size;
    }
-   if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
-      ret = authbekv_fs_pread(buf, bytes, addr);
+   while(offset < bytes && ret == page_size); 
+   
+   if(offset == bytes) {
+      return STATUS_OK;
+   } else {
+      authbekv_fs_load_untrusted_page_for_pread(bytes - offset, addr + offset);
+      while(offset < bytes) {
+         uint64 entry_number = cache_lookup(o_cc, addr + offset, TRUE, PAGE_TYPE_MISC);
+         memcpy(buf,  &cc->entry[entry_number]->page.data, page_size); 
+         clockcache_unget_from_enclave(o_cc, &cc->entry[entry_number]->page, tid);
+         offset += page_size;
+      }
    }
 
    
