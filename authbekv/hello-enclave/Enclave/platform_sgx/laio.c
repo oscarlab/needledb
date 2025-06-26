@@ -158,7 +158,7 @@ laio_read(io_handle *ioh,
       while(offset < bytes) {
          uint64 entry_number = cache_lookup(o_cc, addr + offset, TRUE, PAGE_TYPE_MISC);
          memcpy(buf,  &o_cc->entry[entry_number]->page.data, page_size); 
-         clockcache_unget_from_enclave(o_cc, &cc->entry[entry_number]->page, tid);
+         clockcache_unget_from_enclave(o_cc, &o_cc->entry[entry_number]->page, tid);
          offset += page_size;
       }
    }
