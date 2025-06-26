@@ -183,9 +183,12 @@ laio_read(io_handle *ioh,
       return STATUS_OK;
    } else {
       uint64 num_remaining_pages = (bytes - offset) / page_size;
-      uint64* entry_numbers = TYPED_ARRAY_ZALLOC(io->heap_id, page_handle_ptrs, num_remaining_pages);
+      
+      uint64* entry_numbers = TYPED_ARRAY_ZALLOC(io->heap_id, entry_numbers, num_remaining_pages);
 
       ret = authbekv_fs_load_untrusted_page_for_pread(entry_numbers, num_remaining_pages, addr + offset);
+
+      platform_free(io->heap_id, entry_numbers);
       
       if(ret == 0) {
          return STATUS_OK;

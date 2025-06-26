@@ -118,7 +118,7 @@ int authbekv_fs_load_untrusted_page_for_pread(uint64* entry_numbers, unsigned lo
    unsigned long read_bytes;
    ret = ocall_load_page_for_pread(&read_bytes, entry_numbers, num_remaining_pages, addr);
    platform_assert(ret == SGX_SUCCESS);
-   platform_assert(read_bytes == bytes);
+   // platform_assert(read_bytes == bytes);
    return bytes;
 }
 

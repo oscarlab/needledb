@@ -248,7 +248,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
 unsigned long ocall_load_page_for_pread(unsigned long* entry_numbers, unsigned long num_remaining_pages, unsigned long addr)
 {
    uint64 start = host_nanos();
-   uint64 page_size = g_al.cfg->io_cfg->page_size
+   uint64 page_size = g_al.cfg->io_cfg->page_size;
    unsigned long bytes = num_remaining_pages * page_size;
 
    // Make sure bytes and adddr are page-aligned

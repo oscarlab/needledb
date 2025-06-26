@@ -2596,8 +2596,12 @@ int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        //
                                                      threadid      tid,      // IN
                                                      void         *buffer)      // OUT
 {
+   
+   uint64 entry_number;
+   
    for(int i = 0; i < count; i++) {
-      entry_number = clockcache_get_entry(cc, entry_numbers[i]);
+      entry_number = entry_numbers[i];
+      clockcache_entry* entry = clockcache_get_entry(cc, entry_numbers[i]);
       memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
       if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
          clockcache_set_flag(cc, entry_number, CC_ACCESSED);
