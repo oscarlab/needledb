@@ -2,9 +2,13 @@
 <EnclaveConfiguration>
   <ProdID>0</ProdID>
   <ISVSVN>0</ISVSVN>
-  <StackMaxSize>0x80000</StackMaxSize>
+  <StackMaxSize>0x5000</StackMaxSize>
   <HeapMaxSize>0x80000000</HeapMaxSize>
-  <TCSNum>10</TCSNum>
+  <!-- This corresponds to the total num of threads,
+        including untrusted and trusted. 
+       If additional worker threads are created,
+        this needs modification as well -->
+  <TCSNum>6</TCSNum>
   <TCSPolicy>1</TCSPolicy>
   <DisableDebug>0</DisableDebug>
   <MiscSelect>0</MiscSelect>
