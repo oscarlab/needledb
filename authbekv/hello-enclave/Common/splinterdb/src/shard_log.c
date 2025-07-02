@@ -564,30 +564,23 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
       return FALSE;
    }
 
-   shard_log_iterator itor_tmp;
-   shard_log_iterator *itor = &itor_tmp;
    page_handle *page;
    uint64       i;
    uint64       page_addr;
-   uint64       extent_addr;
-   uint64       next_extent_addr;
-
-   memset(itor, 0, sizeof(shard_log_iterator));
-   itor->super.ops = &shard_log_iterator_ops;
-   itor->cfg       = cfg;
+   uint64       log_page_addr;
+   uint64       next_log_page_addr;
 
    // traverse the log extents and check auth
-   extent_addr = addr;
-   while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
-      // cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
-      next_extent_addr = 0;
-      page_addr = extent_addr;
+   log_page_addr = addr;
+   while (log_page_addr != 0) {
+      next_log_page_addr = 0;
+      page_addr = log_page_addr;
       page_reference ref = { .addr = page_addr };
       page      = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
       bool pass_auth = shard_log_page_authenticate(cfg, page);
       if (pass_auth && shard_log_valid(cfg, page, magic)) {
-         itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
-         next_extent_addr = shard_log_next_extent_addr(cfg, page);
+         // itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
+         next_log_page_addr = shard_log_next_extent_addr(cfg, page);
          // platform_default_log("Valid log page at ");
          // platform_default_log(
          // " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
@@ -609,7 +602,7 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
          return FALSE;
       }
       cache_unget(cc, page);
-      extent_addr = next_extent_addr;
+      log_page_addr = next_log_page_addr;
    }
 
    platform_free(hid, log);
