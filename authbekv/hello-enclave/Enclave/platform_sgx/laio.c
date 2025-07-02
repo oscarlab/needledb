@@ -184,14 +184,10 @@ laio_read(io_handle *ioh,
       return STATUS_OK;
    } else {
       uint64 num_remaining_pages = (bytes - offset) / page_size;
-      
-      uint64* entry_numbers = TYPED_ARRAY_ZALLOC(io->heap_id, entry_numbers, num_remaining_pages);
 
-      ret = authbekv_fs_load_untrusted_page_for_pread(entry_numbers, num_remaining_pages, addr + offset);
+      ret = authbekv_fs_load_untrusted_page_for_pread(num_remaining_pages, addr + offset);
 
-      clockcache_try_copy_page_into_enclave_after_load(untrusted_cc, entry_numbers, num_remaining_pages, tid, (char*)buf + offset);
-
-      platform_free(io->heap_id, entry_numbers);
+      clockcache_copy_into_enclave_after_load(untrusted_cc, addr + offset, num_remaining_pages, tid, (char*)buf + offset);
       
       if(ret == num_remaining_pages) {
          return STATUS_OK;

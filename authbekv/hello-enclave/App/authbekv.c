@@ -245,7 +245,7 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
    return bytes;
 }
 
-unsigned long ocall_load_page_for_pread(unsigned long* entry_numbers, unsigned long num_remaining_pages, unsigned long addr)
+unsigned long ocall_load_page_for_pread(unsigned long num_remaining_pages, unsigned long addr)
 {
    uint64 start = host_nanos();
    uint64 page_size = g_al.cfg->io_cfg->page_size;
@@ -258,7 +258,6 @@ unsigned long ocall_load_page_for_pread(unsigned long* entry_numbers, unsigned l
    while (loaded_num < num_remaining_pages) {
       page_reference ref = {.addr = addr + (loaded_num * page_size)};
       page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-      entry_numbers[loaded_num] = clockcache_page_to_entry_number(g_cc, ph);
       loaded_num++;
    }
    read_count += 1;

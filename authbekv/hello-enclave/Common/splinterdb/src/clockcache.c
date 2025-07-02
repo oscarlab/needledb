@@ -3743,7 +3743,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
 
 /*
  *----------------------------------------------------------------------
- * clockcache_try_copy_page_into_enclave
+ * clockcache_copy_into_enclave_after_load
  * 
  *      This function is called inside the enclave. 
  *      Assumes that the untrusted pages have been allocated.
@@ -3755,24 +3755,28 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
  *
  *----------------------------------------------------------------------
  */
-int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        // IN
-                                                     uint64*       entry_numbers, // IN
-                                                     uint64        count, // IN
-                                                     threadid      tid,      // IN
-                                                     void         *buffer)      // OUT
+int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
+                                            uint64        addr,            // IN
+                                            uint64        count,           // IN
+                                            threadid      tid,             // IN
+                                            void         *buffer)          // OUT
 {
    
    uint64 entry_number;
-   uint64 page_size = cc->cfg->io_cfg->page_size;
+   uint64 page_size = untrusted_cc->cfg->io_cfg->page_size;
+   uint64 curr_addr = addr;
    
    for(int i = 0; i < count; i++) {
-      entry_number = entry_numbers[i];
-      clockcache_entry* entry = clockcache_get_entry(cc, entry_numbers[i]);
+      entry_number = clockcache_lookup(untrusted_cc, curr_addr);
+      platform_assert(entry_number != CC_UNMAPPED_ENTRY);
+      clockcache_entry* entry = clockcache_get_entry(cc, entry_number);
       memcpy((char*) buffer + i * page_size, entry->page.data, page_size); 
-      if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
       }
-      clockcache_dec_ref(cc, entry_number, tid);
+      clockcache_dec_ref(untrusted_cc, entry_number, tid);
+
+      curr_addr += page_size;
    }
 
    return 0;
