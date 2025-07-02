@@ -3,8 +3,8 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
-    args '--device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd'
-    label 'sgx'}
+    args '--device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
+    label 'sgx1-oot-driver'}
   }
 
   stages {
@@ -67,13 +67,13 @@ pipeline {
           dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
             source /opt/intel/sgxsdk/environment
-            
+
             echo "Running rc_allocator corruption test..."
             python3 auth_script/auth_test.py --strategy rc_allocator
 
             echo "Running filter page corruption test..."
             python3 auth_script/auth_test.py --strategy filter --key sundry
-            
+
             echo "Running superblock corruption test..."
             python3 auth_script/auth_test.py --strategy superblock
 
@@ -93,11 +93,11 @@ pipeline {
         archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log', allowEmptyArchive: true
       }
     }
-    
+
     success {
       echo 'All tests passed successfully!'
     }
-    
+
     failure {
       echo 'Tests failed! Check the logs for details.'
     }
