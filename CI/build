@@ -3,14 +3,14 @@
 pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
-    args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
-    label 'sgx1'}
+    args '--device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
+    label 'sgx1-oot-driver'}
   }
 
   stages {
     stage('Build') {
       steps {
-        timeout(time: 30, unit: 'MINUTES') {
+        timeout(time: 20, unit: 'MINUTES') {
 	  dir("rocksdb") {
             sh '''
             make shared_lib
@@ -61,7 +61,7 @@ pipeline {
       }
     }
 
-    stage('Corruption Tests') {
+	stage('Corruption Tests') {
       steps {
         timeout(time: 20, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
