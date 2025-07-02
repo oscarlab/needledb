@@ -229,7 +229,7 @@ get_new_page_for_thread(shard_log             *log,
    thread_data->addr     = (*page)->disk_addr;
    shard_log_hdr *hdr    = (shard_log_hdr *)(*page)->data;
    hdr->magic            = log->magic;
-   hdr->next_extent_addr = 0;
+   hdr->next_log_page_addr = 0;
    hdr->num_entries      = 0;
    thread_data->offset   = sizeof(shard_log_hdr);
    thread_data->page     = *page;
@@ -305,7 +305,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
                               (uint64)page, page->disk_addr);
       }
       
-      hdr->next_extent_addr = page->disk_addr;
+      hdr->next_log_page_addr = page->disk_addr;
       hdr->checksum = shard_log_checksum(log->cfg, old_page);
       cache_unlock(cc, old_page);
       cache_unclaim(cc, old_page);
@@ -327,7 +327,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    thread_data->offset += new_entry_size;
    debug_assert(thread_data->offset <= shard_log_page_size(log->cfg));
 
-   // hdr->next_extent_addr = 0;
+   // hdr->next_log_page_addr = 0;
    // Caclculate the hash for every write
    hdr->checksum = shard_log_checksum(log->cfg, page);
    // char buf[64] = { 0 };
@@ -372,10 +372,10 @@ shard_log_valid(shard_log_config *cfg, page_handle *page, uint64 magic)
 }
 
 uint64
-shard_log_next_extent_addr(shard_log_config *cfg, page_handle *page)
+shard_log_next_log_page_addr(shard_log_config *cfg, page_handle *page)
 {
    shard_log_hdr *hdr = (shard_log_hdr *)page->data;
-   return hdr->next_extent_addr;
+   return hdr->next_log_page_addr;
 }
 
 int
@@ -410,7 +410,7 @@ shard_log_iterator_init(cache              *cc,
    uint64       page_addr;
    uint64       num_valid_pages = 0;
    uint64       extent_addr;
-   uint64       next_extent_addr;
+   uint64       next_log_page_addr;
 
    memset(itor, 0, sizeof(shard_log_iterator));
    itor->super.ops = &shard_log_iterator_ops;
@@ -423,7 +423,7 @@ shard_log_iterator_init(cache              *cc,
                         cache_get_ref(cc, extent_addr));
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
       cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
-      next_extent_addr = 0;
+      next_log_page_addr = 0;
       for (i = 0; i < pages_per_extent; i++) {
          page_addr = extent_addr + i * shard_log_page_size(cfg);
          page_reference ref = { .addr = page_addr };
@@ -432,7 +432,7 @@ shard_log_iterator_init(cache              *cc,
          if (pass_auth && shard_log_valid(cfg, page, magic)) {
             num_valid_pages++;
             itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
-            next_extent_addr = shard_log_next_extent_addr(cfg, page);
+            next_log_page_addr = shard_log_next_log_page_addr(cfg, page);
          } else {
             cache_unget(cc, page);
             extent_addr = 0;
@@ -441,11 +441,11 @@ shard_log_iterator_init(cache              *cc,
          cache_unget(cc, page);
 
          // also abort if the next extent address is not valid
-         if (next_extent_addr == 0) {
+         if (next_log_page_addr == 0) {
             break;
          }
       }
-      extent_addr = next_extent_addr;
+      extent_addr = next_log_page_addr;
    }
 
    itor->contents = TYPED_ARRAY_MALLOC(
@@ -459,7 +459,7 @@ shard_log_iterator_init(cache              *cc,
    extent_addr          = addr;
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
       cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
-      next_extent_addr = 0;
+      next_log_page_addr = 0;
       for (i = 0; i < pages_per_extent; i++) {
          page_addr = extent_addr + i * shard_log_page_size(cfg);
          page_reference ref = { .addr = page_addr };
@@ -475,7 +475,7 @@ shard_log_iterator_init(cache              *cc,
                entry_idx++;
                cursor = log_entry_next(cursor);
             }
-            next_extent_addr = shard_log_next_extent_addr(cfg, page);
+            next_log_page_addr = shard_log_next_log_page_addr(cfg, page);
          } else {
             extent_addr = 0;
             cache_unget(cc, page);
@@ -483,12 +483,12 @@ shard_log_iterator_init(cache              *cc,
          }
          cache_unget(cc, page);
 
-         if (next_extent_addr == 0) {
+         if (next_log_page_addr == 0) {
             // if the next extent address is not valid, we are done
             break;
          }
       }
-      extent_addr = next_extent_addr;
+      extent_addr = next_log_page_addr;
    }
 
    // sort by generation
@@ -580,17 +580,17 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
       bool pass_auth = shard_log_page_authenticate(cfg, page);
       if (pass_auth && shard_log_valid(cfg, page, magic)) {
          // itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
-         next_log_page_addr = shard_log_next_extent_addr(cfg, page);
+         next_log_page_addr = shard_log_next_log_page_addr(cfg, page);
          // platform_default_log("Valid log page at ");
          // platform_default_log(
-         // " addr: %lu, magic: %lu, pass_auth: %d, next_extent_addr: %lu\n",
+         // " addr: %lu, magic: %lu, pass_auth: %d, next_log_page_addr: %lu\n",
          // page_addr,
          // magic,
-         // pass_auth, next_extent_addr);
+         // pass_auth, next_log_page_addr);
       }
       else {
          shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
-         hdr->next_extent_addr = 0;
+         hdr->next_log_page_addr = 0;
          
          cache_unget(cc, page);
          
@@ -642,14 +642,14 @@ shard_log_print(shard_log *log)
 
    while (extent_addr != 0 && cache_get_ref(cc, extent_addr) > 0) {
       cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
-      uint64 next_extent_addr = 0;
+      uint64 next_log_page_addr = 0;
       for (uint64 i = 0; i < pages_per_extent; i++) {
          uint64       page_addr = extent_addr + i * shard_log_page_size(cfg);
          page_reference ref = {.addr = page_addr };
          page_handle *page      = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
          bool pass_auth = shard_log_page_authenticate(cfg, page);
          if (pass_auth && shard_log_valid(cfg, page, magic)) {
-            next_extent_addr = shard_log_next_extent_addr(cfg, page);
+            next_log_page_addr = shard_log_next_log_page_addr(cfg, page);
             for (log_entry *le = first_log_entry(page->data);
                  !terminal_log_entry(cfg, page->data, le);
                  le = log_entry_next(le))
@@ -659,12 +659,12 @@ shard_log_print(shard_log *log)
                //                      message_string(dcfg, log_entry_message(le)),
                //                      le->generation);
                platform_default_log("%lu -- %lu : %lu\n",
-                                    extent_addr, next_extent_addr,
+                                    extent_addr, next_log_page_addr,
                                     le->generation);
             }
          }
          cache_unget(cc, page);
       }
-      extent_addr = next_extent_addr;
+      extent_addr = next_log_page_addr;
    }
 }
