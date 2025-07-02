@@ -126,6 +126,15 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return bytes;
 }
 
+int authbekv_fs_load_untrusted_page_for_pread(unsigned long num_remaining_pages, unsigned long addr) {
+   sgx_status_t ret;
+   unsigned long read_pages_num;
+   ret = ocall_load_page_for_pread(&read_pages_num, num_remaining_pages, addr);
+   platform_assert(ret == SGX_SUCCESS);
+   platform_assert(read_pages_num == num_remaining_pages);
+   return read_pages_num; 
+}
+
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long untrusted_buf;
    sgx_status_t ret;
@@ -153,17 +162,16 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-int authbekv_get_untrusted_ptr(unsigned long *o_cc, 
-                                  unsigned long *o_al, 
-                                  unsigned long *o_ts) {
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
+                                  unsigned long *untrusted_al, // allocator pointer
+                                  unsigned long *untrusted_ts) { // task system pointer
 
    int ptr;
-   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, o_cc, o_al, o_ts);
+   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts);
    platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
-                   *o_cc != 0 && *o_al != 0 && *o_ts != 0);
+                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
    return 0;
 }
-
 
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,

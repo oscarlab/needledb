@@ -31,9 +31,9 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
-extern int authbekv_get_untrusted_ptr(unsigned long *o_cc, 
-                                      unsigned long *o_al, 
-                                      unsigned long *o_ts);
+extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, 
+                                      unsigned long *untrusted_al, 
+                                      unsigned long *untrusted_ts);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -61,9 +61,9 @@ static io_ops laio_ops = {
    .cleanup_all   = laio_cleanup_all,
 };
 
-static clockcache   *o_cc;
-static rc_allocator *o_al;
-static task_system  *o_ts;
+static clockcache   *untrusted_cc;
+static rc_allocator *untrusted_al;
+static task_system  *untrusted_ts;
 
 
 platform_status
@@ -106,10 +106,10 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
-   authbekv_get_untrusted_ptr((unsigned long *)&o_cc,
-                              (unsigned long *)&o_al,
-                              (unsigned long *)&o_ts);
-   platform_assert(o_cc != NULL && o_al != NULL && o_ts != NULL);
+   authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
+                              (unsigned long *)&untrusted_al,
+                              (unsigned long *)&untrusted_ts);
+   platform_assert(untrusted_cc != NULL && untrusted_al != NULL && untrusted_ts != NULL);
 
    return STATUS_OK;
 }
@@ -131,6 +131,34 @@ io_handle_deinit(laio_handle *io)
    platform_free(io->heap_id, io->req);
 }
 
+// platform_status
+// laio_read(io_handle *ioh,
+//           void      *buf,
+//           uint64     bytes,
+//           uint64     addr)
+// {
+//    laio_handle *io;
+//    int ret;
+//    io = (laio_handle *)ioh;
+//    threadid tid = platform_get_tid_untrusted();
+
+
+//    if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
+//       // Almost all laio_read only reads one page.
+//       // For convenience, this function expects to copy only one page.
+//       ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
+//    }
+//    if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
+//       ret = authbekv_fs_pread(buf, bytes, addr);
+//    }
+
+   
+//    if (ret == bytes) {
+//       return STATUS_OK;
+//    }
+//    return STATUS_IO_ERROR;
+// }
+
 platform_status
 laio_read(io_handle *ioh,
           void      *buf,
@@ -142,21 +170,33 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
+   uint64 offset = 0;
+   uint64 page_size = untrusted_cc->cfg->io_cfg->page_size;
+   platform_assert(bytes % page_size == 0);
 
-   if (bytes == o_cc->cfg->io_cfg->page_size) {
-      // Almost all laio_read only reads one page.
-      // For convenience, this function expects to copy only one page.
-      ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
+   do {
+      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr + offset, tid, (char*)buf + offset);
+      offset += ret;
    }
-   if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
-      ret = authbekv_fs_pread(buf, bytes, addr);
-   }
-
+   while(offset < bytes && ret == page_size); 
    
-   if (ret == bytes) {
+   if(offset == bytes) {
       return STATUS_OK;
+   } else {
+      uint64 num_remaining_pages = (bytes - offset) / page_size;
+
+      ret = authbekv_fs_load_untrusted_page_for_pread(num_remaining_pages, addr + offset);
+
+      clockcache_copy_into_enclave_after_load(untrusted_cc, addr + offset, num_remaining_pages, tid, (char*)buf + offset);
+      
+      if(ret == num_remaining_pages) {
+         return STATUS_OK;
+      } else {
+         return STATUS_IO_ERROR;
+      }
    }
-   return STATUS_IO_ERROR;
+
+   platform_assert(0); // Should not reach here
 }
 
 platform_status

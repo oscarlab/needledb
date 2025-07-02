@@ -147,6 +147,14 @@ platform_set_tid(threadid t)
    xxxtid = t;
 }
 
+/*
+   * We have two SplinterDB instances - one trusted and one untrusted.
+   * The trusted instance is used for all operations that are done in the enclave,
+   * while the untrusted instance is used only for clockcache.
+   * We need one logical thread ID for each instance.
+   * Since the enclave have access to both instances, it needs to keep two thread IDs.
+   * The untrusted thread ID here is the same as the thread ID used when enclave thread ocalls out. 
+ */
 static inline threadid
 platform_get_tid_untrusted()
 {
@@ -160,7 +168,6 @@ platform_set_tid_untrusted(threadid t)
    extern __thread threadid untrusted_tid;
    untrusted_tid = t;
 }
-
 
 static inline void
 platform_yield()

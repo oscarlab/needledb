@@ -72,6 +72,19 @@ extern int timerdev_deinit(struct timer_dev** timer);
  */
 extern void* timerdev_task(void* arg);
 
+static inline clockcache_entry *
+clockcache_page_to_entry(const clockcache *cc, page_handle *page)
+{
+   return (clockcache_entry *)((char *)page - offsetof(clockcache_entry, page));
+}
+
+static inline uint64
+clockcache_page_to_entry_number(const clockcache *cc, page_handle *page)
+{
+   return clockcache_page_to_entry(cc, page) - cc->entry;
+}
+
+
 void create_timer_task() {
   int ret = timerdev_init(&timer_dev_mem);
   platform_default_log("%s: timer_dev_mem=%p\n", __func__, timer_dev_mem);
@@ -232,6 +245,26 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
    return bytes;
 }
 
+unsigned long ocall_load_page_for_pread(unsigned long num_remaining_pages, unsigned long addr)
+{
+   uint64 start = host_nanos();
+   uint64 page_size = g_al.cfg->io_cfg->page_size;
+
+   platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
+
+   cache *cc = (cache*) g_cc;
+
+   int loaded_num = 0;
+   while (loaded_num < num_remaining_pages) {
+      page_reference ref = {.addr = addr + (loaded_num * page_size)};
+      page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+      loaded_num++;
+   }
+   read_count += 1;
+   read_time_ns += (host_nanos() - start);
+   return num_remaining_pages;
+}
+
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
 {
    int page_size = g_al.cfg->io_cfg->page_size;
@@ -340,10 +373,10 @@ int ocall_io_destroy(void)
    return 0;
 }
 
-int ocall_get_untrusted_ptr(unsigned long *o_cc, unsigned long *o_al, unsigned long *o_ts) {
-   *o_cc = (uint64) g_cc;
-   *o_al = (uint64) &g_al;
-   *o_ts = (uint64) g_ts;
+int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
+   *untrusted_cc = (uint64) g_cc;
+   *untrusted_al = (uint64) &g_al;
+   *untrusted_ts = (uint64) g_ts;
     
    return 0;
 }

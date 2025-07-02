@@ -861,9 +861,6 @@ clockcache_wait(clockcache *cc)
    io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
 }
 
-
-
-
 /*
  *-----------------------------------------------------------------------------
  * ref counts
@@ -1036,57 +1033,6 @@ clockcache_try_get_read(clockcache *cc, uint64 entry_number, bool set_access)
 {
    const threadid tid = platform_get_tid();
 
-   // first check if write lock is held
-   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
-   if (UNLIKELY(cc_writing)) {
-      return GET_RC_CONFLICT;
-   }
-
-   // then obtain the read lock
-   clockcache_inc_ref(cc, entry_number, tid);
-
-   // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
-   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
-   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
-   if (LIKELY(!cc_free && !cc_writing)) {
-      // test and test and set to reduce contention
-      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
-      }
-      return GET_RC_SUCCESS;
-   }
-
-   // cannot hold the read lock (either write lock is held or entry has been
-   // evicted), dec ref and return
-   clockcache_dec_ref(cc, entry_number, tid);
-
-   if (cc_free) {
-      return GET_RC_EVICTED;
-   }
-
-   // must be cc_writing
-   debug_assert(cc_writing);
-   return GET_RC_CONFLICT;
-}
-
-/*
- *----------------------------------------------------------------------
- * clockcache_try_get_read_from_enclave
- *      
- *      Have to have a special enclave version of this 
- *      because we cannot obtain tid through platform_get_tid()
- * 
- *      returns:
- *      - GET_RC_SUCCESS if a read lock was obtained
- *      - GET_RC_EVICTED if the entry was evicted
- *      - GET_RC_CONFLICT if another thread holds a write lock
- *
- *      does not block
- *----------------------------------------------------------------------
- */
-static get_rc
-clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access, threadid tid)
-{
    // first check if write lock is held
    uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
    if (UNLIKELY(cc_writing)) {
@@ -2508,76 +2454,6 @@ clockcache_get_internal(clockcache   *cc,        // IN
 
 /*
  *----------------------------------------------------------------------
- * clockcache_try_copy_page_into_enclave
- * 
- *      This function is called inside the enclave. 
- *      It tries to check if addr is present in untrusted cache
- *      and, if present, copies the page into enclave memory.
- *
- *      returns:
- *      - clockcache_page_size if successful
- *      - 0 if failed
- *
- *----------------------------------------------------------------------
- */
-int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
-                                          uint64        addr,     // IN
-                                          threadid      tid,      // IN
-                                          void         *buffer)      // OUT
-{
-   debug_assert(addr % clockcache_page_size(cc) == 0);
-   uint64 entry_number = CC_UNMAPPED_ENTRY;
-   uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
-   debug_only uint64 base_addr    = clockcache_extent_base_addr(cc, addr);
-   (void)base_addr;
-   clockcache_entry *entry;
-   platform_status   status;
-   uint64            start, elapsed;
-   int               r; 
-
-   // We expect entry_number to be valid, but it's still validated below
-   // in case some arithmetic goes wrong.
-   entry_number = clockcache_lookup(cc, addr);
-
-   if (entry_number != CC_UNMAPPED_ENTRY) {
-         switch (clockcache_try_get_read_from_enclave(cc, entry_number, TRUE, tid)) {
-            case GET_RC_CONFLICT:
-               return 0;
-            case GET_RC_EVICTED:
-               return 0;
-            case GET_RC_SUCCESS:
-               if (clockcache_get_entry(cc, entry_number)->page.disk_addr
-                   != addr) {
-                  // this also means we raced with eviction and really lost
-                  clockcache_dec_ref(cc, entry_number, tid);
-                  return 0;
-               }
-               break;
-            default:
-               platform_assert(0);
-         }
-         while (clockcache_test_flag(cc, entry_number, CC_LOADING)) {
-            continue; // busy wait.
-         }
-
-         entry = clockcache_get_entry(cc, entry_number);
-         
-         memcpy(buffer, entry->page.data, clockcache_page_size(cc)); 
-
-         if (!clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-            clockcache_set_flag(cc, entry_number, CC_ACCESSED);
-         }
-         clockcache_dec_ref(cc, entry_number, tid);
-         return (int)clockcache_page_size(cc); 
-   } else {
-      return 0;
-   }
-
-}
-
-
-/*
- *----------------------------------------------------------------------
  * clockcache_get --
  *
  *      Returns a pointer to the page_handle for the page with address addr.
@@ -3725,3 +3601,187 @@ void reset_enable_print()
    enable_print = FALSE;
 }
 
+/*
+ *======================================================================
+ * ENCLAVE-SPECIFIC CLOCKCACHE UTILITY FUNCTIONS
+ *======================================================================
+ * 
+ * The following functions are specialized versions of clockcache 
+ * operations designed for use within secure enclaves. These functions
+ * differ from their standard counterparts primarily in how they handle
+ * thread ID and syscall.
+ *
+ * Key differences from standard clockcache functions:
+ * - Thread ID (tid) must be passed as a parameter if required in non-enclave version
+ * - Maintain same locking semantics and return codes as standard versions
+ * - Must not contain syscalls
+ *
+ *======================================================================
+ */
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_get_read_from_enclave
+ *      This function is a copy of non-blocking read lock function.
+ *      
+ *      Have to have a special enclave version of this 
+ *      because we cannot obtain tid through platform_get_tid()
+ *      
+ *      returns:
+ *      - GET_RC_SUCCESS if a read lock was obtained
+ *      - GET_RC_EVICTED if the entry was evicted
+ *      - GET_RC_CONFLICT if another thread holds a write lock
+ *
+ *      does not block
+ *----------------------------------------------------------------------
+ */
+static get_rc
+clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access, threadid tid)
+{
+   // first check if write lock is held
+   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (UNLIKELY(cc_writing)) {
+      return GET_RC_CONFLICT;
+   }
+
+   // then obtain the read lock
+   clockcache_inc_ref(cc, entry_number, tid);
+
+   // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
+   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
+   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (LIKELY(!cc_free && !cc_writing)) {
+      // test and test and set to reduce contention
+      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      }
+      return GET_RC_SUCCESS;
+   }
+
+   // cannot hold the read lock (either write lock is held or entry has been
+   // evicted), dec ref and return
+   clockcache_dec_ref(cc, entry_number, tid);
+
+   if (cc_free) {
+      return GET_RC_EVICTED;
+   }
+
+   // must be cc_writing
+   debug_assert(cc_writing);
+   return GET_RC_CONFLICT;
+}
+
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_copy_page_into_enclave
+ * 
+ *      This function is called inside the enclave. 
+ *      It tries to check if addr is present in untrusted cache
+ *      and, if present, copies the page into enclave memory.
+ *
+ *      returns:
+ *      - clockcache_page_size if successful
+ *      - 0 if failed
+ *
+ *----------------------------------------------------------------------
+ */
+int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
+                                          uint64        addr,     // IN
+                                          threadid      tid,      // IN
+                                          void         *buffer)      // OUT
+{
+   debug_assert(addr % clockcache_page_size(untrusted_cc) == 0);
+   uint64 entry_number = CC_UNMAPPED_ENTRY;
+   uint64            lookup_no    = clockcache_divide_by_page_size(untrusted_cc, addr);
+   debug_only uint64 base_addr    = clockcache_extent_base_addr(untrusted_cc, addr);
+   (void)base_addr;
+   clockcache_entry *entry;
+   platform_status   status;
+   uint64            start, elapsed;
+   int               r; 
+
+   // We expect entry_number to be valid, but it's still validated below
+   // in case some arithmetic goes wrong.
+   entry_number = clockcache_lookup(untrusted_cc, addr);
+
+   if (entry_number != CC_UNMAPPED_ENTRY) {
+         switch (clockcache_try_get_read_from_enclave(untrusted_cc, entry_number, TRUE, tid)) {
+            case GET_RC_CONFLICT:
+               return 0;
+            case GET_RC_EVICTED:
+               return 0;
+            case GET_RC_SUCCESS:
+               if (clockcache_get_entry(untrusted_cc, entry_number)->page.disk_addr
+                   != addr) {
+                  // this also means we raced with eviction and really lost
+                  clockcache_dec_ref(untrusted_cc, entry_number, tid);
+                  return 0;
+               }
+               break;
+            default:
+               platform_assert(0);
+         }
+         while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
+            continue; // busy wait.
+         }
+
+         entry = clockcache_get_entry(untrusted_cc, entry_number);
+         
+         memcpy(buffer, entry->page.data, clockcache_page_size(untrusted_cc)); 
+
+         if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+            clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+         }
+         clockcache_dec_ref(untrusted_cc, entry_number, tid);
+         return (int)clockcache_page_size(untrusted_cc); 
+   } else {
+      return 0;
+   }
+
+}
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_copy_into_enclave_after_load
+ * 
+ *      This function is called inside the enclave. 
+ *      Assumes that the untrusted pages have been allocated.
+ *      Copies the pages into enclave memory.
+ *
+ *      returns:
+ *      - clockcache_page_size if successful
+ *      - 0 if failed
+ *
+ *----------------------------------------------------------------------
+ */
+int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
+                                            uint64        addr,            // IN
+                                            uint64        count,           // IN
+                                            threadid      tid,             // IN
+                                            void         *buffer)          // OUT
+{
+   
+   uint64 entry_number;
+   uint64 page_size = untrusted_cc->cfg->io_cfg->page_size;
+   uint64 curr_addr = addr;
+   
+   for(int i = 0; i < count; i++) {
+      entry_number = clockcache_lookup(untrusted_cc, curr_addr);
+      platform_assert(entry_number != CC_UNMAPPED_ENTRY);
+      
+      clockcache_entry* entry = clockcache_get_entry(untrusted_cc, entry_number);
+      
+      memcpy((char*) buffer + i * page_size, entry->page.data, page_size); 
+      
+      if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+      }
+      
+      clockcache_dec_ref(untrusted_cc, entry_number, tid);
+
+      curr_addr += page_size;
+   }
+
+   return 0;
+}
