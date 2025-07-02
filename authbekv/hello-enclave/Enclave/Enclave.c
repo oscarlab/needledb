@@ -160,7 +160,6 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
    return 0;
 }
 
-
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
