@@ -3769,11 +3769,15 @@ int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
    for(int i = 0; i < count; i++) {
       entry_number = clockcache_lookup(untrusted_cc, curr_addr);
       platform_assert(entry_number != CC_UNMAPPED_ENTRY);
-      clockcache_entry* entry = clockcache_get_entry(cc, entry_number);
+      
+      clockcache_entry* entry = clockcache_get_entry(untrusted_cc, entry_number);
+      
       memcpy((char*) buffer + i * page_size, entry->page.data, page_size); 
+      
       if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
          clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
       }
+      
       clockcache_dec_ref(untrusted_cc, entry_number, tid);
 
       curr_addr += page_size;
