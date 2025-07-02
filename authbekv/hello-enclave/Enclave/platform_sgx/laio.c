@@ -131,6 +131,34 @@ io_handle_deinit(laio_handle *io)
    platform_free(io->heap_id, io->req);
 }
 
+// platform_status
+// laio_read(io_handle *ioh,
+//           void      *buf,
+//           uint64     bytes,
+//           uint64     addr)
+// {
+//    laio_handle *io;
+//    int ret;
+//    io = (laio_handle *)ioh;
+//    threadid tid = platform_get_tid_untrusted();
+
+
+//    if (bytes == o_cc->cfg->io_cfg->page_size) {
+//       // Almost all laio_read only reads one page.
+//       // For convenience, this function expects to copy only one page.
+//       ret = clockcache_try_copy_page_into_enclave(o_cc, addr, tid, buf);
+//    }
+//    if (bytes != o_cc->cfg->io_cfg->page_size || ret != bytes) {
+//       ret = authbekv_fs_pread(buf, bytes, addr);
+//    }
+
+   
+//    if (ret == bytes) {
+//       return STATUS_OK;
+//    }
+//    return STATUS_IO_ERROR;
+// }
+
 platform_status
 laio_read(io_handle *ioh,
           void      *buf,
@@ -142,21 +170,37 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
+   uint64 offset = 0;
+   uint64 page_size = o_cc->cfg->io_cfg->page_size;
+   platform_assert(bytes % page_size == 0);
 
-   if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
-      // Almost all laio_read only reads one page.
-      // For convenience, this function expects to copy only one page.
-      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
+   do {
+      ret = clockcache_try_copy_page_into_enclave(o_cc, addr + offset, tid, (char*)buf + offset);
+      offset += ret;
    }
-   if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
-      ret = authbekv_fs_pread(buf, bytes, addr);
-   }
-
+   while(offset < bytes && ret == page_size); 
    
-   if (ret == bytes) {
+   if(offset == bytes) {
       return STATUS_OK;
+   } else {
+      uint64 num_remaining_pages = (bytes - offset) / page_size;
+      
+      uint64* entry_numbers = TYPED_ARRAY_ZALLOC(io->heap_id, entry_numbers, num_remaining_pages);
+
+      ret = authbekv_fs_load_untrusted_page_for_pread(entry_numbers, num_remaining_pages, addr + offset);
+
+      clockcache_try_copy_page_into_enclave_after_load(o_cc, entry_numbers, num_remaining_pages, tid, (char*)buf + offset);
+
+      platform_free(io->heap_id, entry_numbers);
+      
+      if(ret == num_remaining_pages) {
+         return STATUS_OK;
+      } else {
+         return STATUS_IO_ERROR;
+      }
    }
-   return STATUS_IO_ERROR;
+
+   platform_assert(0); // Should not reach here
 }
 
 platform_status

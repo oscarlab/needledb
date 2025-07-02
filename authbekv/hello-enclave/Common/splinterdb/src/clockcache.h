@@ -186,5 +186,10 @@ int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
                                           threadid      tid,      // IN
                                           void         *buffer);
 
+int clockcache_try_copy_page_into_enclave_after_load(clockcache   *cc,        // IN
+                                                     uint64*       entry_numbers, // IN
+                                                     uint64        count, // IN
+                                                     threadid      tid,      // IN
+                                                     void         *buffer);      // OUT
 
 #endif // __CLOCKCACHE_H
