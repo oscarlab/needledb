@@ -215,7 +215,6 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    }
    laio_callback(req);
 
-   
    ocall_enqueue_task((unsigned long)new_task);
 
    return 0;

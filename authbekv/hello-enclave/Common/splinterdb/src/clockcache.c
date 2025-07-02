@@ -3785,3 +3785,75 @@ int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
 
    return 0;
 }
+
+/*----------------------------------------------------------------------
+ * clockcache_mark_dirty_from_enclave --
+ *
+ *      Marks the entry dirty. Does not do logging to be compatible with Enclave.
+ *----------------------------------------------------------------------
+ */
+void
+clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   debug_only clockcache_entry *entry = clockcache_page_to_entry(untrusted_cc, page);
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+;
+   clockcache_clear_flag(untrusted_cc, entry_number, CC_CLEAN);
+   return;
+}
+
+/*----------------------------------------------------------------------
+ * clockcache_unlock_from_enclave --
+ *
+ *      Unlocks the page. Removed logging.
+ *----------------------------------------------------------------------
+ */
+void
+clockcache_unlock_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   debug_only uint32 was_writing =
+      clockcache_clear_flag(untrusted_cc, entry_number, CC_WRITELOCKED);
+   debug_assert(was_writing);
+}
+
+/*----------------------------------------------------------------------
+ * clockcache_unclaim_from_enclave --
+ *
+ *      Unclaims the page. Removed logging.
+ *----------------------------------------------------------------------
+ */
+void
+clockcache_unclaim_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   debug_only uint32 status =
+      clockcache_clear_flag(untrusted_cc, entry_number, CC_CLAIMED);
+   debug_assert(status);
+}
+
+/*----------------------------------------------------------------------
+ * clockcache_unget_from_enclave --
+ *
+ *      Ungets the page read lock. Removed logging and adds thread ID as a parameter.
+ *----------------------------------------------------------------------
+ */
+void
+clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threadid tid)
+{
+   uint64         entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   // T&T&S reduces contention
+   if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+      clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+   }
+
+   clockcache_dec_ref(untrusted_cc, entry_number, tid);
+}

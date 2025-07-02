@@ -192,4 +192,16 @@ int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
                                             threadid      tid,             // IN
                                             void         *buffer);         // OUT
 
+void
+clockcache_unlock_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+void
+clockcache_unclaim_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+void
+clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threadid tid);
+
+void
+clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
 #endif // __CLOCKCACHE_H
