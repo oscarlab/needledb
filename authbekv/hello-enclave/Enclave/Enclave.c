@@ -149,8 +149,6 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-// o_cc, o_al, o_ts are pointers to data structures in untrusted memory
-
 int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
                                   unsigned long *untrusted_al, // allocator pointer
                                   unsigned long *untrusted_ts) { // task system pointer
