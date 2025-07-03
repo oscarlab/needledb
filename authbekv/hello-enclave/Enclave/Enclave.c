@@ -212,12 +212,12 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    }
    laio_callback(req);
 
-   for (int k = 0; k < num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      clockcache_mark_dirty_from_enclave(cc, handle_arr[k]);
-      clockcache_unlock_from_enclave(cc, handle_arr[k]);
-      clockcache_unclaim_from_enclave(cc, handle_arr[k]);
-      clockcache_unget_from_enclave(cc, handle_arr[k], untrusted_tid);
+   for (int k = 0; k < count; k++) {
+      platform_assert(handles[k] != NULL);
+      clockcache_mark_dirty_from_enclave(cc, handles[k]);
+      clockcache_unlock_from_enclave(cc, handles[k]);
+      clockcache_unclaim_from_enclave(cc, handles[k]);
+      clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
    }
 
    return 0;
