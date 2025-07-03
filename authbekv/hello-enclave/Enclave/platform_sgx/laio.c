@@ -33,7 +33,8 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
 #endif
 extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, 
                                       unsigned long *untrusted_al, 
-                                      unsigned long *untrusted_ts);
+                                      unsigned long *untrusted_ts,
+                                      unsigned long *untrusted_async_write_params_per_thread);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -64,7 +65,6 @@ static io_ops laio_ops = {
 static clockcache   *untrusted_cc;
 static rc_allocator *untrusted_al;
 static task_system  *untrusted_ts;
-
 
 platform_status
 io_handle_init(laio_handle          *io,
@@ -106,10 +106,14 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
+   unsigned long untrusted_async_write_params_per_thread;
    authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
                               (unsigned long *)&untrusted_al,
-                              (unsigned long *)&untrusted_ts);
+                              (unsigned long *)&untrusted_ts,
+                              (unsigned long *)&untrusted_async_write_params_per_thread);
    platform_assert(untrusted_cc != NULL && untrusted_al != NULL && untrusted_ts != NULL);
+
+   authbekv_set_async_write_param_pointer(untrusted_async_write_params_per_thread);
 
    return STATUS_OK;
 }

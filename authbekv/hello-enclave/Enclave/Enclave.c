@@ -59,6 +59,8 @@ typedef struct {
    page_handle **      handle_arr;              // page handles
 } async_write_param;
 
+static async_write_param** untrusted_async_write_param_per_thread = NULL;
+
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
   char buf[BUFSIZ] = {'\0'};
@@ -163,14 +165,20 @@ int authbekv_fs_io_destroy(void) {
 }
 
 int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
-                                  unsigned long *untrusted_al, // allocator pointer
-                                  unsigned long *untrusted_ts) { // task system pointer
+                   unsigned long *untrusted_al, // allocator pointer
+                   unsigned long *untrusted_ts, // task system pointer
+                   unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
    int ptr;
-   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts);
+   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
    platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
    return 0;
+}
+
+void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
+   untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
+   platform_assert(untrusted_async_write_param_per_thread != NULL);
 }
 
 int authbekv_fs_read_async(unsigned long req_ptr,

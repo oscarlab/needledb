@@ -96,7 +96,6 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
 
-
 /////////////////////////////////////////////
 //////////////////// Time Device ////////////
 /////////////////////////////////////////////
@@ -379,10 +378,11 @@ int ocall_io_destroy(void)
    return 0;
 }
 
-int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
+int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
+   *untrusted_async_write_params_per_thread = (uint64) g_async_write_param_per_thread;
     
    return 0;
 }
