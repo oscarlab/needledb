@@ -646,7 +646,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
    threadid tid = platform_get_tid();
    
    async_write_param *param = g_async_write_param_per_thread[tid];
-   if(param = NULL) {
+   if(param == NULL) {
       param = TYPED_ZALLOC(g_hid, param);
       g_async_write_param_per_thread[tid] = param;
    } 
