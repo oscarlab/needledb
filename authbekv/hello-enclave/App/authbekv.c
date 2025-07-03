@@ -80,15 +80,11 @@ typedef struct {
 
 typedef struct {
    cache *             cc;                      // IN
-   clockcache_config  *cfg;                     // IN
    task_system *       ts;                      // IN
    platform_heap_id    hid;                     // IN
-   uint64              req_ptr;                 // IN
-   uint64              callback_code;           // IN
    uint64 *            addr_arr;                // IN array of page addrs
-   bool *              was_async_arr;
-   uint64              num_pages;               // IN #of pages to get
    page_handle **      handle_arr;              // page handles
+   uint64              curr_arr_size;
 } async_write_param;
 
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
@@ -229,6 +225,18 @@ void authbekv_deinit_untrusted_cache() {
    platform_free(g_hid, g_io);
    platform_free(g_hid, g_splinter_cfg);
    platform_heap_destroy(&g_hh);
+
+   for(int i = 0; i < MAX_THREADS; i++) {
+      if (g_async_write_param_per_thread[i] != NULL) {
+         platform_assert(g_async_write_param_per_thread[i]->addr_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->addr_arr);
+         platform_assert(g_async_write_param_per_thread[i]->handle_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->handle_arr[j]);
+
+         platform_free(g_hid, g_async_write_param_per_thread[i]);
+         g_async_write_param_per_thread[i] = NULL;
+      }
+   }
 }
 
 // OCall implementations
@@ -652,77 +660,62 @@ void sync_writer_thread(void *arg1, void *arg2)
    platform_free(g_hid, param);
 }
 
-unsigned long ocall_fs_write_async(unsigned long count, unsigned long addr, unsigned long *new_task_ptr)
+void ocall_fs_write_async(unsigned long count, unsigned long addr)
 {
-   int i;
-   platform_status rc;
-   async_write_param *param;
    platform_assert(addr % g_al.cfg->io_cfg->page_size == 0); 
 
-   param = TYPED_ZALLOC(g_hid, param);
+   int i;
+   platform_status rc;
+   threadid tid = platform_get_tid();
+   
+   async_write_param *param = async_write_param_per_thread[tid];
+   if(param = NULL) {
+      param = TYPED_ZALLOC(g_hid, param);
+      g_async_write_param_per_thread[tid] = param;
+   } 
+
    param->cc = (cache *)g_cc;
-   param->num_pages = count;
-   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
-   param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
+   param->ts = g_ts;
+
+   if(param->addr_arr == NULL && param->handle_arr == NULL) {
+      // If the arrays are not allocated, allocate them.
+      // Allocate enough space to prevent reallocation.
+      unsigned long num_pages = 128;
+      if(count > 128) {
+         num_pages = count;
+      }
+
+      param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
+      param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
+      param->curr_arr_size = num_pages;
+   } else if (param->addr_arr != NULL && param->handle_arr != NULL) { 
+      // If the arrays are already allocated, check if we need to resize them
+      if(param->curr_arr_size < count) {
+         platform_free(g_hid, param->addr_arr);
+         platform_free(g_hid, param->handle_arr);
+         param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, count);
+         param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, count);
+         param->curr_arr_size = count;
+      }
+   } else {
+      platform_assert(0); // Should not happen, both should be NULL or both should be non-NULL
+   }
    
    for (i = 0; i < param->num_pages; i++) {
        param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
    }
-   
-   const uint64 *addr_arr = param->addr_arr;
-   page_handle **handle_arr = param->handle_arr;
-   unsigned long num_pages = param->num_pages;
-   cache *cc = param->cc;
 
-   //platform_log("%s is called, addr=%lx\n", __func__, addr);
-   task* new_task = TYPED_ZALLOC(g_ts->heap_id, new_task);
-
-   new_task->func = sync_writer_thread;
-   new_task->arg  = param;
-   new_task->ts   = g_ts;
-
-   *new_task_ptr = (unsigned long)new_task;
-
-   for (i = 0; i < num_pages; i++) {
-      page_handle tmp = { .disk_addr = addr_arr[i] };
-      if (cache_present(cc, &tmp)) {
-         page_reference ref = {.addr = addr_arr[i]};
-         handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-         cache_claim(cc, handle_arr[i]);
-         cache_lock(cc, handle_arr[i]);
+   for (i = 0; i < count; i++) {
+      page_handle tmp = { .disk_addr = param->addr_arr[i] };
+      if (cache_present(g_cc, &tmp)) {
+         page_reference ref = {.addr = param->addr_arr[i]};
+         param->handle_arr[i] = cache_get_no_auth(g_cc, &ref, TRUE, PAGE_TYPE_MISC);
+         cache_claim(g_cc, param->handle_arr[i]);
+         cache_lock(g_cc, param->handle_arr[i]);
       } else {
-         handle_arr[i] = cache_alloc(cc, addr_arr[i], PAGE_TYPE_MISC);
+         param->handle_arr[i] = cache_alloc(cc, param->addr_arr[i], PAGE_TYPE_MISC);
       }
    }
-
-   return (unsigned long) param;
-}
-
-void ocall_enqueue_task(unsigned long task_ptr)
-{
-   task *new_task = (task *)task_ptr;
-
-   async_write_param *param = (async_write_param*) new_task->arg;
-   page_handle **handle_arr =  param->handle_arr;
-   unsigned long num_pages = param->num_pages;
-   cache *cc = param->cc;
-
-   for (int k = 0; k < num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_mark_dirty(cc, handle_arr[k]);
-      // cache_pin(cc, handle_arr[k]);
-      cache_unlock(cc, handle_arr[k]);
-      cache_unclaim(cc, handle_arr[k]);
-      cache_unget(cc, handle_arr[k]);
-   }
-
-
-   platform_free(g_hid, param->handle_arr);
-   platform_free(g_hid, param->addr_arr);
-   platform_free(g_hid, param);
-   platform_free(g_hid, new_task);
-   // platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, new_task->func, new_task->arg, FALSE);
-   // platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 }
 
 void ocall_laio_cleanup(unsigned long count)

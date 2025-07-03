@@ -48,14 +48,10 @@ static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 typedef struct {
    cache *             cc;                      // IN
-   clockcache_config  *cfg;                     // IN
    task_system *       ts;                      // IN
    platform_heap_id    hid;                     // IN
    uint64              req_ptr;                 // IN
-   uint64              callback_code;           // IN
    uint64 *            addr_arr;                // IN array of page addrs
-   bool *              was_async_arr;
-   uint64              num_pages;               // IN #of pages to get
    page_handle **      handle_arr;              // page handles
 } async_write_param;
 
@@ -194,36 +190,35 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
 
-   unsigned long ret = 0;
-   unsigned long task_ptr = 0;
-   sgx_status_t status = ocall_fs_write_async(&ret, count, addr, &task_ptr);
-   task* new_task = (task *)task_ptr;
+   threadid untrusted_tid = platform_get_tid_untrusted();
+   sgx_status_t status = ocall_fs_write_async(count, addr);
 
-   platform_assert(status == SGX_SUCCESS && ret != 0);
+   platform_assert(status == SGX_SUCCESS);
 
-   async_write_param *param = (async_write_param *) ret;
-   param->req_ptr = req_ptr;
-
+   async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
    
    const uint64 *addr_arr = param->addr_arr;
-   page_handle **handle_arr = param->handle_arr;
-   cache *cc = param->cc;
+   page_handle **handles = param->handle_arr;
+   clockcache *cc = (clockcache*)param->cc;
    task_system *ts = param->ts;
-   uint64 i, k;
-   const uint64 num_pages = param->num_pages;
 
-   page_handle **handles = (page_handle **)handle_arr;
    io_async_req *req = (io_async_req *)req_ptr;
 
-   platform_assert(req->count == num_pages);
-   for (i = 0; i < num_pages; i++) {
+   platform_assert(req->count == count);
+   for (int i = 0; i < count; i++) {
       if (handles[i] != NULL) {
-         memcpy(handles[i]->data, req->iovec[i].iov_base, 4096);//HARDCODE FIXME!
+         memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
       }
    }
    laio_callback(req);
 
-   ocall_enqueue_task((unsigned long)new_task);
+   for (int k = 0; k < num_pages; k++) {
+      platform_assert(handle_arr[k] != NULL);
+      clockcache_mark_dirty_from_enclave(cc, handle_arr[k]);
+      clockcache_unlock_from_enclave(cc, handle_arr[k]);
+      clockcache_unclaim_from_enclave(cc, handle_arr[k]);
+      clockcache_unget_from_enclave(cc, handle_arr[k], untrusted_tid);
+   }
 
    return 0;
 }
