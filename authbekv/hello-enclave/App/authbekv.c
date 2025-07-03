@@ -54,6 +54,50 @@ static uint64 read_count;
 static uint64 read_time_ns;
 
 /////////////////////////////////////////////
+/////////////// async /////////////////////
+/////////////////////////////////////////////
+typedef struct io_async_req authbekv_io_async_req;
+
+typedef struct {
+   cache_async_ctxt    ctxt;
+   platform_semaphore *sema;
+} authbekv_async_ctxt;
+
+typedef struct {
+   cache *             cc;                      // IN
+   clockcache_config  *cfg;                     // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
+   uint64              callback_code;           // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   bool *              was_async_arr;
+   uint64              num_pages;               // IN #of pages to get
+   page_handle **      handle_arr;              // page handles
+   authbekv_async_ctxt* ctxt;                   // async_get() contexts
+   platform_semaphore  batch_sema;              // batch semaphore
+} async_param;
+
+typedef struct {
+   cache *             cc;                      // IN
+   clockcache_config  *cfg;                     // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
+   uint64              callback_code;           // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   bool *              was_async_arr;
+   uint64              num_pages;               // IN #of pages to get
+   page_handle **      handle_arr;              // page handles
+} async_write_param;
+
+static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
+
+#define ASYNC_OP_READ (1)
+#define ASYNC_OP_WRITE (0)
+
+
+/////////////////////////////////////////////
 //////////////////// Time Device ////////////
 /////////////////////////////////////////////
 struct timer_dev* timer_dev_mem = NULL;
@@ -321,44 +365,6 @@ void ocall_free(unsigned long buf)
    void *addr = (void*)buf;
    platform_free(hid, addr);
 }
-
-typedef struct io_async_req authbekv_io_async_req;
-
-typedef struct {
-   cache_async_ctxt    ctxt;
-   platform_semaphore *sema;
-} authbekv_async_ctxt;
-
-typedef struct {
-   cache *             cc;                      // IN
-   clockcache_config  *cfg;                     // IN
-   task_system *       ts;                      // IN
-   platform_heap_id    hid;                     // IN
-   uint64              req_ptr;                 // IN
-   uint64              callback_code;           // IN
-   uint64 *            addr_arr;                // IN array of page addrs
-   bool *              was_async_arr;
-   uint64              num_pages;               // IN #of pages to get
-   page_handle **      handle_arr;              // page handles
-   authbekv_async_ctxt* ctxt;                   // async_get() contexts
-   platform_semaphore  batch_sema;              // batch semaphore
-} async_param;
-
-typedef struct {
-   cache *             cc;                      // IN
-   clockcache_config  *cfg;                     // IN
-   task_system *       ts;                      // IN
-   platform_heap_id    hid;                     // IN
-   uint64              req_ptr;                 // IN
-   uint64              callback_code;           // IN
-   uint64 *            addr_arr;                // IN array of page addrs
-   bool *              was_async_arr;
-   uint64              num_pages;               // IN #of pages to get
-   page_handle **      handle_arr;              // page handles
-} async_write_param;
-
-#define ASYNC_OP_READ (1)
-#define ASYNC_OP_WRITE (0)
 
 int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 {
