@@ -231,7 +231,7 @@ void authbekv_deinit_untrusted_cache() {
          platform_assert(g_async_write_param_per_thread[i]->addr_arr != NULL);
          platform_free(g_hid, g_async_write_param_per_thread[i]->addr_arr);
          platform_assert(g_async_write_param_per_thread[i]->handle_arr != NULL);
-         platform_free(g_hid, g_async_write_param_per_thread[i]->handle_arr[i]);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->handle_arr);
 
          platform_free(g_hid, g_async_write_param_per_thread[i]);
          g_async_write_param_per_thread[i] = NULL;
