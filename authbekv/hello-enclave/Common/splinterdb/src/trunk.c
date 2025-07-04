@@ -3924,9 +3924,7 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
                                     bool         *is_compacted,
                                     char         *sig)
 {
-   // The current active memtable may occupy the same slot as an old memtable that is still being incorporated. 
-   // We need to wait for the old memtable to finish incorporation before we can use the slot. 
-   memtable *mt = trunk_try_get_memtable(spl, generation);
+   memtable *mt = trunk_get_memtable(spl, generation);
    platform_assert(memtable_ok_to_lookup(mt));
    
    if (memtable_ok_to_lookup_compacted(mt)) {
