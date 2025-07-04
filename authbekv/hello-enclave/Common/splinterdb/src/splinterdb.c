@@ -110,7 +110,7 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->fanout = 6;
    }
    if (!cfg->max_branches_per_node) {
-      cfg->max_branches_per_node = 8;
+      cfg->max_branches_per_node = 6;
    }
    if (!cfg->reclaim_threshold) {
       cfg->reclaim_threshold = UINT64_MAX;
@@ -648,21 +648,30 @@ splinterdb_insert_message(const splinterdb *kvs, // IN
 int
 splinterdb_insert(const splinterdb *kvsb, slice key, slice value)
 {
+  cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
    message msg = message_create(MESSAGE_TYPE_INSERT, value);
-   return splinterdb_insert_message(kvsb, key, msg);
+   int rv = splinterdb_insert_message(kvsb, key, msg);
+   cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
+   return rv;
 }
 
 int
 splinterdb_delete(const splinterdb *kvsb, slice key)
 {
-   return splinterdb_insert_message(kvsb, key, DELETE_MESSAGE);
+  cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
+  int rv =  splinterdb_insert_message(kvsb, key, DELETE_MESSAGE);
+  cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
+  return rv;
 }
 
 int
 splinterdb_update(const splinterdb *kvsb, slice key, slice update)
 {
-   message msg = message_create(MESSAGE_TYPE_UPDATE, update);
-   return splinterdb_insert_message(kvsb, key, msg);
+  cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
+  message msg = message_create(MESSAGE_TYPE_UPDATE, update);
+  int rv = splinterdb_insert_message(kvsb, key, msg);
+  cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
+  return rv;
 }
 
 /*
@@ -885,5 +894,3 @@ splinterdb_stats_reset(splinterdb *kvs)
 {
    trunk_reset_stats(kvs->spl);
 }
-
-
