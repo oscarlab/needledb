@@ -526,6 +526,8 @@ void async_reader_thread(void *arg1, void *arg2)
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
 
+   cache_assert_me_no_refs(cc);
+
    platform_semaphore_init(&param->batch_sema, 0, g_hid);
 
    do {
@@ -562,6 +564,7 @@ void async_reader_thread(void *arg1, void *arg2)
    platform_free(g_hid, param->was_async_arr);
    platform_free(g_hid, param->ctxt);
    platform_free(g_hid, param);
+   cache_assert_me_no_refs(cc);
 }
 
 unsigned long ocall_get_async_req(void)
@@ -634,7 +637,53 @@ int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned lon
 
 void sync_writer_thread(void *arg1, void *arg2)
 {
+
    platform_assert(0); // This function should not be called in the current implementation
+
+//    async_param *param = (async_param *)arg1;
+//    const uint64 *addr_arr = param->addr_arr;
+//    page_handle **handle_arr = param->handle_arr;
+//    cache *cc = param->cc;
+//    cache_assert_me_no_refs(cc);
+//    uint64 i, k;
+//    const uint64 num_pages = param->num_pages;
+
+//    for (i = 0; i < num_pages; i++) {
+//       page_handle tmp = { .disk_addr = addr_arr[i] };
+//       if (cache_present(cc, &tmp)) {
+//          page_reference ref = {.addr = addr_arr[i]};
+//          handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+//          cache_claim(cc, handle_arr[i]);
+//          cache_lock(cc, handle_arr[i]);
+//       } else {
+//          handle_arr[i] = cache_alloc(cc, addr_arr[i], PAGE_TYPE_MISC);
+//       }
+//    }
+
+//    int ptr;
+//    int ret = ecall_laio_callback(global_eid, &ptr,
+//                                  (uint64)param->handle_arr,
+//                                  param->num_pages,
+//                                  (uint64)param->req_ptr,
+//                                  g_al.cfg->io_cfg->page_size,
+//                                  ASYNC_OP_WRITE);
+//    platform_assert(ret == SGX_SUCCESS);
+
+//    for (k = 0; k < num_pages; k++) {
+//       platform_assert(handle_arr[k] != NULL);
+//       cache_mark_dirty(cc, handle_arr[k]);
+//       cache_unlock(cc, handle_arr[k]);
+//       cache_unclaim(cc, handle_arr[k]);
+//       /* DEP 10/18/24: Isn't this the sync writer thread? */
+//       cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
+//       cache_unget(cc, handle_arr[k]);
+//       handle_arr[k] = NULL;
+//    }
+//    platform_free(g_hid, param->handle_arr);
+//    platform_free(g_hid, param->addr_arr);
+//    platform_free(g_hid, param->ctxt);
+//    platform_free(g_hid, param);
+//    cache_assert_me_no_refs(cc);
 }
 
 void ocall_fs_write_async(unsigned long count, unsigned long addr)
