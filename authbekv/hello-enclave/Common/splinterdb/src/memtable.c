@@ -63,6 +63,16 @@ memtable_maybe_rotate_and_get_insert_lock(memtable_context *ctxt,
       }
 
       if (memtable_is_full(&ctxt->cfg, &ctxt->mt[mt_no])) {
+         uint64 next_gen   = *generation + 1;
+         uint64 next_mt_no = next_gen % ctxt->cfg.max_memtables;
+         memtable *next_mt = &ctxt->mt[next_mt_no];
+
+         if (next_mt->state != MEMTABLE_STATE_READY) {
+            // All memtable slots are full, need to wait for the next available slot
+            cache_unget(cc, *lock_page);
+            return STATUS_BUSY;
+         }
+         
          // If the current memtable is full, try to retire it.
          if (cache_claim(cc, *lock_page)) {
             // We successfully got the claim, so we do the finalization
