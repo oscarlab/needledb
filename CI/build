@@ -4,7 +4,7 @@ pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
     args '--device=/dev/isgx -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
-    label 'sgx'}
+    label 'sgx1-oot-driver'}
   }
 
   stages {

@@ -311,13 +311,16 @@ class AuthBEKVTester:
         
         result = self.run_command(cmd, output_file=self.result_file, check=False)
         
-        if result.returncode != 0:
-            print("Splinter test failed as expected.")
-            print(f"Look at {self.result_file} for more details.")
-            return True
-        else:
-            print("Splinter test passed unexpectedly.")
-            return False
+        # we check the failure by checking the result_file if there is Assertion failed in it
+        with open(self.result_file, 'r') as f:
+            content = f.read()
+            if "Assertion failed" in content:
+                print("Splinter test failed as expected.")
+                return True
+            else:
+                print("Splinter test passed unexpectedly.")
+                return False
+
 
     def restore_database(self, position, orig_byte):
         """Restore the database to its original state."""
