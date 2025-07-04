@@ -221,6 +221,12 @@ void
 clockcache_assert_no_locks_held(clockcache *cc);
 
 void
+clockcache_assert_me_no_refs_and_pins(clockcache *cc);
+
+void
+clockcache_assert_me_refs_and_pins(clockcache *cc, uint64_t count);
+
+void
 clockcache_print(platform_log_handle *log_handle, clockcache *cc);
 
 bool
@@ -480,6 +486,20 @@ clockcache_assert_no_locks_held_virtual(cache *c)
 }
 
 void
+clockcache_assert_me_no_refs_and_pins_virtual(cache *c)
+{
+   clockcache *cc = (clockcache *)c;
+   clockcache_assert_me_no_refs_and_pins(cc);
+}
+
+void
+clockcache_assert_me_refs_and_pins_virtual(cache *c, uint64_t count)
+{
+   clockcache *cc = (clockcache *)c;
+   clockcache_assert_me_refs_and_pins(cc, count);
+}
+
+void
 clockcache_print_virtual(platform_log_handle *log_handle, cache *c)
 {
    clockcache *cc = (clockcache *)c;
@@ -595,6 +615,8 @@ static cache_ops clockcache_ops = {
    .cleanup           = clockcache_wait_virtual,
    .assert_ungot      = clockcache_assert_ungot_virtual,
    .assert_free       = clockcache_assert_no_locks_held_virtual,
+   .assert_me_no_refs = clockcache_assert_me_no_refs_and_pins_virtual,
+   .assert_me_refs    = clockcache_assert_me_refs_and_pins_virtual,
    .print             = clockcache_print_virtual,
    .print_stats       = clockcache_print_stats_virtual,
    .io_stats          = clockcache_io_stats_virtual,
@@ -882,7 +904,7 @@ clockcache_get_ref_internal(clockcache *cc, uint64 entry_number)
           + entry_number / cc->cfg->cacheline_capacity;
 }
 
-static inline uint16
+static inline volatile uint8
 clockcache_get_ref(clockcache *cc, uint64 entry_number, uint64 counter_no)
 {
    counter_no %= CC_RC_WIDTH;
@@ -979,6 +1001,32 @@ clockcache_assert_no_refs_and_pins(clockcache *cc)
       }
    }
 }
+
+void
+clockcache_assert_me_no_refs_and_pins(clockcache *cc)
+{
+   threadid i;
+   uint32   j;
+   const threadid tid = platform_get_tid();
+   for (j = 0; j < cc->cfg->page_capacity; j++) {
+     int refs = clockcache_get_ref(cc, j, tid);
+     platform_assert(refs == 0);
+   }
+}
+
+void
+clockcache_assert_me_refs_and_pins(clockcache *cc, uint64_t count)
+{
+   threadid i;
+   uint32   j;
+   const threadid tid = platform_get_tid();
+   uint64_t my_sum = 0;
+   for (j = 0; j < cc->cfg->page_capacity; j++) {
+     my_sum += clockcache_get_ref(cc, j, tid);
+   }
+   platform_assert(my_sum == count);
+}
+
 
 void
 clockcache_assert_no_locks_held(clockcache *cc)
@@ -1176,7 +1224,7 @@ clockcache_get_write(clockcache *cc, uint64 entry_number)
    // Wait for readers to finish
    for (threadid thr_i = 0; thr_i < CC_RC_WIDTH; thr_i++) {
       if (tid % CC_RC_WIDTH != thr_i) {
-         while (clockcache_get_ref(cc, entry_number, thr_i)) {
+	      while (clockcache_get_ref(cc, entry_number, thr_i)) {
             platform_sleep(1);
          }
       } else {
@@ -2304,7 +2352,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
    clockcache_entry *entry;
    platform_status   status;
    uint64            start, elapsed;
-   int               r; 
+   int               r;
 
    // We expect entry_number to be valid, but it's still validated below
    // in case some arithmetic goes wrong.

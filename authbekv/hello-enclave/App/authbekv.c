@@ -499,6 +499,8 @@ void async_reader_thread(void *arg1, void *arg2)
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
 
+   cache_assert_me_no_refs(cc);
+
    platform_semaphore_init(&param->batch_sema, 0, g_hid);
 
    do {
@@ -535,6 +537,7 @@ void async_reader_thread(void *arg1, void *arg2)
    platform_free(g_hid, param->was_async_arr);
    platform_free(g_hid, param->ctxt);
    platform_free(g_hid, param);
+   cache_assert_me_no_refs(cc);
 }
 
 unsigned long ocall_get_async_req(void)
@@ -611,6 +614,7 @@ void sync_writer_thread(void *arg1, void *arg2)
    const uint64 *addr_arr = param->addr_arr;
    page_handle **handle_arr = param->handle_arr;
    cache *cc = param->cc;
+   cache_assert_me_no_refs(cc);
    uint64 i, k;
    const uint64 num_pages = param->num_pages;
 
@@ -649,6 +653,7 @@ void sync_writer_thread(void *arg1, void *arg2)
    platform_free(g_hid, param->addr_arr);
    platform_free(g_hid, param->ctxt);
    platform_free(g_hid, param);
+   cache_assert_me_no_refs(cc);
 }
 
 int ocall_fs_write_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
