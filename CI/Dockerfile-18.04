@@ -3,7 +3,15 @@ FROM ubuntu:18.04
 
 SHELL ["/bin/bash", "-c"]
 
-ENV DEBIAN_FRONTEND noninteractive
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Workaround to build the sdk in docker
+RUN mkdir /etc/init
+
+# Create an sgx group to match the Jenkins workers
+RUN groupadd -g 995 sgx
+RUN useradd -u 1004 jenkins
+RUN usermod -aG sgx jenkins
 
 # Add Node.js v10 APT repo
 
@@ -13,7 +21,7 @@ RUN apt-get install -y curl gnupg
 
 RUN curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | apt-key add -
 
-RUN sh -c "echo deb https://deb.nodesource.com/node_10.x bionic main > /etc/apt/sources.list.d/nodesource.list"
+RUN sh -c "echo deb https://deb.nodesource.com/node_14.x bionic main > /etc/apt/sources.list.d/nodesource.list"
 
 # Packages needed to build filesystem and run xfstests
 RUN apt-get clean
@@ -48,13 +56,13 @@ RUN apt-get install -y                      \
 
 # Install SGX SDK
 RUN git clone https://github.com/intel/linux-sgx.git
-RUN cd linux-sgx && git checkout sgx_2.12
+RUN cd linux-sgx && git checkout sgx_2.18.1
 RUN cd linux-sgx && make preparation && cp external/toolset/ubuntu18.04/* /usr/local/bin
 RUN cd linux-sgx && make sdk_install_pkg
-RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
+RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
 
 # (a) Install PSW
-RUN cd linux-sgx && make deb_psw_pkg
+RUN cd linux-sgx && source /opt/intel/sgxsdk/environment && make deb_psw_pkg
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-headers/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-enclave-common/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
