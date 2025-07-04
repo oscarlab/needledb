@@ -701,12 +701,14 @@ static inline uint16               trunk_add_branch_number         (trunk_handle
 static inline uint16               trunk_subtract_branch_number    (trunk_handle *spl, uint16 branch_no, uint16 offset);
 static inline void                 trunk_dec_ref                   (trunk_handle *spl, trunk_branch *branch, bool is_memtable);
 static inline void                 trunk_zap_branch_range          (trunk_handle *spl, trunk_branch *branch, const char *start_key, const char *end_key, page_type type);
+static inline void                 trunk_zap_branch_range_async    (trunk_handle *spl, trunk_branch *branch, const char *start_key, const char *end_key, page_type type);
 static inline void                 trunk_inc_intersection          (trunk_handle *spl, trunk_branch *branch, const char *key, bool is_memtable);
 void                               trunk_memtable_flush_virtual    (void *arg, uint64 generation);
 platform_status                    trunk_memtable_insert           (trunk_handle *spl, char *key, message data);
 void                               trunk_bundle_build_filters      (void *arg, void *scratch);
 static inline void                 trunk_inc_filter                (trunk_handle *spl, routing_filter *filter);
 static inline void                 trunk_dec_filter                (trunk_handle *spl, routing_filter *filter);
+static inline void                 trunk_dec_filter_async          (trunk_handle *spl, routing_filter *filter);
 void                               trunk_compact_bundle            (void *arg, void *scratch);
 platform_status                    trunk_flush                     (trunk_handle *spl, page_handle *parent, trunk_pivot_data *pdata, bool is_space_rec);
 platform_status                    trunk_flush_fullest             (trunk_handle *spl, page_handle *node);
@@ -2269,11 +2271,14 @@ trunk_bundle_clear_subbundles(trunk_handle *spl,
                               trunk_bundle *bundle)
 {
    trunk_hdr *hdr          = (trunk_hdr *)node->data;
-   // uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
+   uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
    uint16     end_filter   = trunk_bundle_end_filter(spl, node, bundle);
-   // This was used to decrement the count for the subbundle filters
-   //    removed to avoid missing bundle filters for read threads
-   //    the filters will be garbage collected after no other threads working on the old path
+   for (uint16 filter_no = start_filter; filter_no != end_filter;
+         filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
+   {
+      routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
+      trunk_dec_filter_async(spl, filter);
+   }
    hdr->start_sb_filter = end_filter;
    hdr->start_subbundle = bundle->end_subbundle;
    return hdr->start_subbundle;
@@ -2731,7 +2736,7 @@ trunk_replace_bundle_branches(trunk_handle             *spl,
          if (trunk_bundle_live_for_pivot(spl, node, bundle_no, pivot_no)) {
             const char *start_key = trunk_get_pivot(spl, node, pivot_no);
             const char *end_key   = trunk_get_pivot(spl, node, pivot_no + 1);
-            trunk_zap_branch_range(
+            trunk_zap_branch_range_async(
                spl, branch, start_key, end_key, PAGE_TYPE_BRANCH);
          }
       }
@@ -2875,7 +2880,7 @@ trunk_replace_bundle_branches(trunk_handle             *spl,
          uint64 kv_bytes_reclaimed = req->input_pivot_kv_byte_count[pos]
                                      - req->output_pivot_kv_byte_count[pos];
          req->kv_bytes_reclaimed += kv_bytes_reclaimed;
-         pdata->num_kv_bytes_bundle -= req->kv_bytes_reclaimed;
+         pdata->num_kv_bytes_bundle -= kv_bytes_reclaimed;
       }
    }
 
@@ -2938,6 +2943,97 @@ trunk_inc_branch_range(trunk_handle *spl,
 }
 
 static inline void
+trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
+{
+   uint64 my_idx               = spl->gc_task_queue_head;
+   my_idx                      = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
+   trunk_gc_task *task         = &spl->gc_task_queue[my_idx];
+   uint64         enqueue_time = task->enqueue_time;
+   int            i            = 0;
+   while (i < 2 && enqueue_time != 0
+          && (immediate
+              || TRUNK_GC_DELAY < platform_timestamp_elapsed(enqueue_time)))
+   {
+      if (__sync_bool_compare_and_swap(&task->enqueue_time, enqueue_time, 0)) {
+         __sync_fetch_and_add(&spl->gc_task_queue_head, 1);
+         switch (task->type) {
+            case TRUNK_GC_TYPE_ROUTING_FILTER_ZAP:
+               routing_filter_zap(spl->cc, &task->args.filter);
+               break;
+            case TRUNK_GC_TYPE_BTREE_DEC_REF_RANGE:
+               // platform_default_log("gc branch: start_key: %s, end_key: %s\n",
+               //                      task->args.btree_dec_ref_range.min_key.wb.length == 0
+               //                         ? "NULL"
+               //                         : task->args.btree_dec_ref_range.min_key.default_buffer,
+               //                      task->args.btree_dec_ref_range.max_key.wb.length == 0
+               //                         ? "NULL"
+               //                         : task->args.btree_dec_ref_range.max_key.default_buffer);
+               btree_dec_ref_range(
+                  spl->cc,
+                  &spl->cfg.btree_cfg,
+                  task->args.btree_dec_ref_range.root_addr,
+                  task->args.btree_dec_ref_range.min_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.min_key.default_buffer),
+                  task->args.btree_dec_ref_range.max_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.max_key.default_buffer),
+                  PAGE_TYPE_BRANCH);
+               key_buffer_deinit(&task->args.btree_dec_ref_range.min_key);
+               key_buffer_deinit(&task->args.btree_dec_ref_range.max_key);
+               break;
+            default:
+               platform_default_log("Unknown GC task type %d\n", task->type);
+               break;
+         }
+      }
+
+      my_idx       = spl->gc_task_queue_head;
+      my_idx       = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
+      task         = &spl->gc_task_queue[my_idx];
+      enqueue_time = task->enqueue_time;
+      i++;
+   }
+}
+
+static inline void
+trunk_enqueue_routing_filter_zap(trunk_handle *spl, routing_filter *filter)
+{
+   trunk_perform_gc_tasks(spl, FALSE);
+
+   uint64 my_idx = __sync_fetch_and_add(&spl->gc_task_queue_tail, 1);
+   platform_assert(my_idx - spl->gc_task_queue_head < TRUNK_GC_TASK_QUEUE_SIZE);
+   my_idx              = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
+   trunk_gc_task *task = &spl->gc_task_queue[my_idx];
+   platform_assert(task->enqueue_time == 0);
+
+   task->type         = TRUNK_GC_TYPE_ROUTING_FILTER_ZAP;
+   task->args.filter  = *filter;
+   task->enqueue_time = platform_get_timestamp();
+}
+
+static inline void
+trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
+                                  uint64        btree_root_addr,
+                                  slice           start_key,
+                                  slice           end_key,
+                    page_type           type)
+{
+   debug_assert(type == PAGE_TYPE_BRANCH);
+   trunk_perform_gc_tasks(spl, FALSE);
+
+   uint64 my_idx = __sync_fetch_and_add(&spl->gc_task_queue_tail, 1);
+   platform_assert(my_idx - spl->gc_task_queue_head < TRUNK_GC_TASK_QUEUE_SIZE);
+   my_idx              = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
+   trunk_gc_task *task = &spl->gc_task_queue[my_idx];
+   platform_assert(task->enqueue_time == 0);
+
+   task->type                               = TRUNK_GC_TYPE_BTREE_DEC_REF_RANGE;
+   task->args.btree_dec_ref_range.root_addr = btree_root_addr;
+   key_buffer_init_from_key(
+      &task->args.btree_dec_ref_range.min_key, spl->heap_id, start_key);
+   key_buffer_init_from_key(
+      &task->args.btree_dec_ref_range.max_key, spl->heap_id, end_key);
+   task->enqueue_time = platform_get_timestamp();
+}
+
+static inline void
 trunk_zap_branch_range(trunk_handle *spl,
                        trunk_branch *branch,
                        const char   *start_key,
@@ -2955,6 +3051,22 @@ trunk_zap_branch_range(trunk_handle *spl,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
+}
+
+static inline void
+trunk_zap_branch_range_async(trunk_handle *spl,
+                       trunk_branch *branch,
+                       const char   *start_key,
+                       const char   *end_key,
+                       page_type     type)
+{
+   trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
+   platform_assert(type == PAGE_TYPE_BRANCH);
+   platform_assert((start_key == NULL && end_key == NULL)
+                   || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
+   platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
+   trunk_enqueue_btree_dec_ref_range(
+      spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -3549,12 +3661,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
 {
    trunk_update_lock(spl);
 
-   // X. Get, claim and lock the lookup lock
-   page_handle *mt_lookup_lock_page =
-      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
-
-   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
-
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
    page_reference ref_array[TRUNK_MAX_HEIGHT] = {0};
@@ -3562,8 +3668,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    trunk_default_log_if_enabled(spl, "%s pid=%lu: trunk_get_cow_path is called at %d\n", __func__, platform_get_tid(), __LINE__);
    trunk_get_cow_path(spl, &spl->root_ref, "", node_path, ref_array, idx, &root_height, TRUNK_MAX_HEIGHT);
 
-   // X. Release lookup lock
-   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
+
 
    page_reference new_root_ref = ref_array[root_height];
    // X. Get, claim and lock the root
@@ -3659,17 +3764,12 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    // Normally need to hold incorp_mutex, but debug code and also guaranteed no
    // one is changing gen_to_incorp (we are the only thread that would try)
    debug_assert(generation == memtable_generation_to_incorporate(spl->mt_ctxt));
-   memtable_transition(
-      mt, MEMTABLE_STATE_INCORPORATION_ASSIGNED, MEMTABLE_STATE_INCORPORATING);
-   *branch = cmt->branch;
-   *filter = cmt->filter;
+
    if (spl->cfg.use_stats) {
       spl->stats[tid].memtable_flush_wait_time_ns +=
          platform_timestamp_elapsed(cmt->wait_start);
    }
 
-   memtable_transition(
-      mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
    trunk_log_node_if_enabled(&stream, spl, root);
    trunk_log_stream_if_enabled(
       spl, &stream, "----------------------------------------\n");
@@ -3701,11 +3801,39 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    }
 
    // X. Unlock the root
+   // only need to update its own hash, because it's root
    trunk_node_unlock(spl, root, &new_root_ref, __LINE__);
    trunk_node_unclaim(spl, root);
    trunk_node_unget(spl, &root);
+   
+   // X. Get, claim and lock the lookup lock
+   page_handle *mt_lookup_lock_page =
+      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
+
+   // ref change must happen before we hide the deprecated memtable, 
+   // or the reader thread will enter the wrong path and cannot find the correct keys.
+   // This needs to be protected by lookup lock to avoid double reference of the data
+   // once in the memtable and once in the trunk.
+   spl->root_ref = new_root_ref;
+
+   // Deprecates the old memtable from memtable array
+   // This will disallow future readers from reading the old memtable
+   memtable_increment_to_generation_retired(spl->mt_ctxt, generation);
+   // X. Release lookup lock
+   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
+   
+   // These memtable transition doesn't protect against anything.
+   // I also cannot find any reason to block reading into a memtable that is being incorporated.
+   // Still, I have to put them here to silent the checks in-place. 
+   memtable_transition(
+      mt, MEMTABLE_STATE_INCORPORATION_ASSIGNED, MEMTABLE_STATE_INCORPORATING);
+   memtable_transition(
+         mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
+
+   trunk_update_unlock(spl);
 
    // X. Dec-ref the now-incorporated memtable
+   // This will allow the memtable to be used for future insertions
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
 
    if (spl->cfg.use_stats) {
@@ -3717,9 +3845,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
          spl->stats[tid].memtable_flush_time_max_ns = flush_start;
       }
    }
-
-   spl->root_ref = new_root_ref;
-   trunk_update_unlock(spl);
 }
 
 /*
@@ -3791,8 +3916,15 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
                                     bool         *is_compacted,
                                     char         *sig)
 {
-   memtable *mt = trunk_get_memtable(spl, generation);
+   // The current active memtable may occupy the same slot as an old memtable that is still being incorporated. 
+   // We need to wait for the old memtable to finish incorporation before we can use the slot. 
+   memtable *mt = trunk_try_get_memtable(spl, generation);
+   while(mt == NULL) {
+      platform_yield();
+      mt = trunk_try_get_memtable(spl, generation);
+   }
    platform_assert(memtable_ok_to_lookup(mt));
+   
 
    if (memtable_ok_to_lookup_compacted(mt)) {
       // lookup in packed tree
@@ -3807,7 +3939,6 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
       return mt->root_addr;
    }
 }
-
 /*
  * trunk_memtable_lookup
  *
@@ -3869,6 +4000,15 @@ trunk_dec_filter(trunk_handle *spl, routing_filter *filter)
    }
    cache *cc = spl->cc;
    routing_filter_zap(cc, filter);
+}
+
+static inline void
+trunk_dec_filter_async(trunk_handle *spl, routing_filter *filter)
+{
+   if (filter->addr == 0) {
+      return;
+   }
+   trunk_enqueue_routing_filter_zap(spl, filter);
 }
 
 /*
@@ -4143,16 +4283,15 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       }
       platform_assert(pos != TRUNK_MAX_PIVOTS);
       debug_assert(pdata->generation < compact_req->max_pivot_generation);
-      // This was used to decrement the count for the pivot filters
-      //    removed to avoid missing pivot filters for read threads
-      //    the filters will be garbage collected after no other threads working on the old path 
+      trunk_dec_filter_async(spl, &pdata->filter);
       pdata->filter = filter_scratch->filter[pos];
       ZERO_CONTENTS(&filter_scratch->filter[pos]);
 
       // Move the tuples count from the bundle to whole branch
       uint64 bundle_num_tuples = compact_req->output_pivot_tuple_count[pos];
       debug_assert(pdata->num_tuples_bundle >= bundle_num_tuples);
-      debug_assert((bundle_num_tuples == 0) == (pdata->filter.addr == 0));
+      debug_assert((bundle_num_tuples + pdata->num_tuples_whole == 0)
+                   == (pdata->filter.addr == 0));
       pdata->num_tuples_bundle -= bundle_num_tuples;
       pdata->num_tuples_whole += bundle_num_tuples;
 
@@ -4179,96 +4318,6 @@ trunk_replace_routing_filter(trunk_handle             *spl,
 }
 
 /*
- * From splinter mainline:
- *
- * trunk_garbage_collect_node_get fetches the node at the
- * given height containing the given key from the snapshot with root given by
- * old_root_addr. It performs hand-over-hand write-locking to drain readers
- * along the path.
- *
- * Returns the node with a write lock.
- */
-static inline page_handle*
-trunk_garbage_collect_node_get(trunk_handle             *spl,
-                               page_reference           *old_root_ref,
-                               trunk_compact_bundle_req *req)
-{
-   uint16 height    = req->height;
-   /*
-    * Note: don't need to acquire the trunk_root_lock here, since this is an
-    * old snapshot
-    */
-   page_handle *node = trunk_node_get(spl, old_root_ref);
-   uint16 root_height = trunk_height(spl, node);
-   trunk_node_claim(spl, &node);
-   trunk_node_lock(spl, node);
-   platform_assert(height <= root_height);
-
-   for (uint16 h = root_height; h > height; h--) {
-      debug_assert(trunk_height(spl, node) == h);
-      uint16 pivot_no =
-         trunk_find_pivot(spl, node, req->start_key, less_than_or_equal);
-      debug_assert(pivot_no < trunk_num_children(spl, node));
-      trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
-      page_handle      *child = trunk_node_get(spl, &pdata->ref);
-      // Here is where we would deallocate the trunk node
-      trunk_node_claim(spl, &child);
-      trunk_node_lock(spl, child);
-      trunk_node_unlock(spl, node, NULL, __LINE__);
-      trunk_node_unclaim(spl, node);
-      trunk_node_unget(spl, &node);
-      node = child;
-   }
-
-   debug_assert(trunk_height(spl, node) == height);
-   debug_assert(trunk_key_compare(spl, trunk_min_key(spl, node), req->start_key)
-                <= 0);
-   // debug_assert(trunk_key_compare(spl, req->end_key, trunk_max_key(spl, node))
-   //              < 0);
-
-   return node;
-}
-
-/*
- * garbage collect the pivot's filters in the node at the given height
- */
-static inline void
-trunk_garbage_collect_filters(trunk_handle             *spl,
-                              page_reference           *old_root_ref,
-                              trunk_compact_bundle_req *req)
-{
-   page_handle *node = trunk_garbage_collect_node_get(spl, old_root_ref, req);
-
-   uint16 num_children = trunk_num_children(spl, node);
-   // pivot filters
-   for (uint16 pivot_no = 0; pivot_no < num_children; pivot_no++) {
-      trunk_pivot_data *pdata = trunk_get_pivot_data(spl, node, pivot_no);
-      if (!trunk_bundle_live_for_pivot(spl, node, req->bundle_no, pivot_no)) {
-         continue;
-      }
-      debug_assert(pdata->generation < req->max_pivot_generation);
-      trunk_dec_filter(spl, &pdata->filter);
-   }
-
-   // bundle filters
-   trunk_bundle *bundle = trunk_get_bundle(spl, node, req->bundle_no);
-   uint16     start_filter = trunk_bundle_start_filter(spl, node, bundle);
-   uint16     end_filter   = trunk_bundle_end_filter(spl, node, bundle);
-   for (uint16 filter_no = start_filter; filter_no != end_filter;
-        filter_no        = trunk_add_subbundle_filter_number(spl, filter_no, 1))
-   {
-      routing_filter *filter = trunk_get_sb_filter(spl, node, filter_no);
-      platform_default_log("(%lu) trunk_bundle_clear_subbundle cleaning filter addr: %lu\n",
-                           platform_get_tid(),
-                           filter->addr);
-      trunk_dec_filter(spl, filter);
-   }
-   trunk_node_unlock(spl, node, NULL, __LINE__);
-   trunk_node_unclaim(spl, node);
-   trunk_node_unget(spl, &node);
-}
-
-/*
  * Asynchronous task function which builds routing filters for a compacted
  * bundle
  */
@@ -4277,7 +4326,6 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 {
    trunk_compact_bundle_req *compact_req = (trunk_compact_bundle_req *)arg;
    trunk_handle             *spl         = compact_req->spl;
-   bool replaced_filter = FALSE;
 
    trunk_update_lock(spl);
 
@@ -4383,7 +4431,6 @@ trunk_bundle_build_filters(void *arg, void *scratch)
             // disable this line of code to not destroy the filters
             trunk_clear_bundle(spl, node, compact_req->bundle_no);
          }
-         replaced_filter = TRUE;
          trunk_node_pre_unlock(spl, node, &new_root_ref,
                                &node_ref, node_height,
                                root_height, ref_array, idx, __LINE__);
@@ -4463,17 +4510,12 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 
 out:
    // FIXME: is this a good place to switch the root
-   {
-   page_reference old_root_ref = spl->root_ref;
    spl->root_ref = new_root_ref;
-   if (replaced_filter) {
-      trunk_garbage_collect_filters(spl, &old_root_ref, compact_req);
-   }
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
    trunk_update_unlock(spl);
-   }
+   
    return;
 }
 
@@ -4687,11 +4729,19 @@ trunk_flush(trunk_handle     *spl,
 
    page_reference ref = pdata->ref;
    page_handle *child = trunk_node_get(spl, &ref);
-   trunk_node_claim(spl, &child);
 
-   if (!trunk_room_to_flush(spl, parent, child, pdata)) {
+   int node_height = trunk_height(spl, child);
+
+   // only copy the target child
+   page_handle *cow_node = trunk_alloc(spl, node_height);
+   memcpy(cow_node->data, child->data, trunk_page_size(&spl->cfg));
+   pdata->ref.addr = cow_node->disk_addr;
+   trunk_node_unlock(spl, cow_node, &pdata->ref, __LINE__);
+   trunk_node_unget(spl, &child);
+
+   if (!trunk_room_to_flush(spl, parent, cow_node, pdata)) {
       platform_error_log(
-         "Flush failed: %lu %lu\n", parent->disk_addr, child->disk_addr);
+         "Flush failed: %lu %lu\n", parent->disk_addr, cow_node->disk_addr);
       if (spl->cfg.use_stats) {
          if (parent->disk_addr == spl->root_ref.addr) {
             spl->stats[tid].root_failed_flushes++;
@@ -4699,8 +4749,8 @@ trunk_flush(trunk_handle     *spl,
             spl->stats[tid].failed_flushes[trunk_height(spl, parent)]++;
          }
       }
-      trunk_node_unclaim(spl, child);
-      trunk_node_unget(spl, &child);
+      trunk_node_unclaim(spl, cow_node);
+      trunk_node_unget(spl, &cow_node);
       return STATUS_INVALID_STATE;
    }
 
@@ -4714,9 +4764,9 @@ trunk_flush(trunk_handle     *spl,
       pdata->srq_idx = -1;
    }
 
-   trunk_node_lock(spl, child);
+   trunk_node_lock(spl, cow_node);
 
-   debug_assert(trunk_verify_node(spl, child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
    if (spl->cfg.use_stats) {
       if (parent->disk_addr == spl->root_ref.addr) {
@@ -4732,61 +4782,41 @@ trunk_flush(trunk_handle     *spl,
    // flush the branch references into a new bundle in the child
    trunk_compact_bundle_req *req = TYPED_ZALLOC(spl->heap_id, req);
    trunk_bundle             *bundle =
-      trunk_flush_into_bundle(spl, parent, child, pdata, req);
+      trunk_flush_into_bundle(spl, parent, cow_node, pdata, req);
 
    trunk_tuples_in_bundle(spl,
-                          child,
+                          cow_node,
                           bundle,
                           req->input_pivot_tuple_count,
                           req->input_pivot_kv_byte_count);
    trunk_pivot_add_bundle_tuple_counts(spl,
-                                       child,
+                                       cow_node,
                                        bundle,
                                        req->input_pivot_tuple_count,
                                        req->input_pivot_kv_byte_count);
-   trunk_bundle_inc_pivot_rc(spl, child, bundle);
+   trunk_bundle_inc_pivot_rc(spl, cow_node, bundle);
    req->type = is_space_rec ? TRUNK_COMPACTION_TYPE_FLUSH
                             : TRUNK_COMPACTION_TYPE_SPACE_REC;
 
-   debug_assert(trunk_verify_node(spl, child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
    // split child if necessary
-   if (trunk_needs_split(spl, child)) {
-      if (trunk_is_leaf(spl, child)) {
+   if (trunk_needs_split(spl, cow_node)) {
+      if (trunk_is_leaf(spl, cow_node)) {
          platform_free(spl->heap_id, req);
          uint16 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
-         debug_assert(trunk_verify_node(spl, child));
-         trunk_split_leaf(spl, parent, child, &ref_p, &ref_ch, child_idx);
-         debug_assert(trunk_verify_node(spl, child));
+         debug_assert(trunk_verify_node(spl, cow_node));
+         trunk_split_leaf(spl, parent, cow_node, &ref_p, &ref_ch, child_idx);
+         debug_assert(trunk_verify_node(spl, cow_node));
          return STATUS_OK;
       } else {
          uint64 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
-         trunk_split_index(spl, parent, child, child_idx);
+         trunk_split_index(spl, parent, cow_node, child_idx);
       }
    }
 
-   debug_assert(trunk_verify_node(spl, child));
+   debug_assert(trunk_verify_node(spl, cow_node));
 
-   trunk_node_unlock(spl, child, &ref, __LINE__);
-
-   // TODO(yizheng.jiao): Get rid of this copy
-   memcpy(&pdata->ref, &ref, sizeof(ref));
-
-   trunk_node_unclaim(spl, child);
-   trunk_node_unget(spl, &child);
-
-   trunk_default_log_if_enabled(
-      spl,
-      "compact_bundle enqueue: range %s-%s, height %u, bundle %u\n",
-      key_string(trunk_data_config(spl),
-                 slice_create(trunk_key_size(spl), req->start_key)),
-      key_string(trunk_data_config(spl),
-                 slice_create(trunk_key_size(spl), req->end_key)),
-      req->height,
-      req->bundle_no);
-   rc =
-      task_enqueue(spl->ts, TASK_TYPE_NORMAL, trunk_compact_bundle, req, FALSE);
-   platform_assert_status_ok(rc);
    if (spl->cfg.use_stats) {
       flush_start = platform_timestamp_elapsed(flush_start);
       if (parent->disk_addr == spl->root_ref.addr) {
@@ -4802,6 +4832,25 @@ trunk_flush(trunk_handle     *spl,
          }
       }
    }
+
+   trunk_node_unlock(spl, cow_node, &pdata->ref, __LINE__);
+
+   trunk_node_unclaim(spl, cow_node);
+   trunk_node_unget(spl, &cow_node);
+
+   trunk_default_log_if_enabled(
+      spl,
+      "compact_bundle enqueue: range %s-%s, height %u, bundle %u\n",
+      key_string(trunk_data_config(spl),
+                 slice_create(trunk_key_size(spl), req->start_key)),
+      key_string(trunk_data_config(spl),
+                 slice_create(trunk_key_size(spl), req->end_key)),
+      req->height,
+      req->bundle_no);
+   rc =
+      task_enqueue(spl->ts, TASK_TYPE_NORMAL, trunk_compact_bundle, req, FALSE);
+   platform_assert_status_ok(rc);
+
    return rc;
 }
 
@@ -4859,8 +4908,9 @@ trunk_flush_fullest(trunk_handle *spl, page_handle *node)
       platform_assert(fullest_pivot_no != TRUNK_INVALID_PIVOT_NO);
       trunk_pivot_data *pdata =
          trunk_get_pivot_data(spl, node, fullest_pivot_no);
-      return trunk_flush(spl, node, pdata, FALSE);
+      rc = trunk_flush(spl, node, pdata, FALSE);
    }
+   
    return rc;
 }
 
@@ -5747,6 +5797,8 @@ trunk_split_index(trunk_handle *spl,
    trunk_log_node_if_enabled(&stream, spl, right_node);
    trunk_close_log_stream_if_enabled(spl, &stream);
 
+   // need to set the ancestor's ref for the right node
+   trunk_set_pivot_data_ref(spl, parent, pivot_no + 1, right_node);
    trunk_node_unlock(spl, right_node, NULL, __LINE__);
    trunk_node_unclaim(spl, right_node);
    trunk_node_unget(spl, &right_node);
@@ -6154,6 +6206,7 @@ trunk_split_leaf(trunk_handle *spl,
 
          debug_assert(trunk_verify_node(spl, leaf));
          trunk_set_pivot_data_ref(spl, parent, leaf_no + child_idx - 1, leaf);
+         
          trunk_node_unlock(spl, leaf, NULL, __LINE__);
          trunk_node_unclaim(spl, leaf);
          trunk_node_unget(spl, &leaf);
@@ -6358,7 +6411,8 @@ trunk_range_iterator_init(trunk_handle         *spl,
       range_itor->num_branches++;
    }
 
-   page_handle *node = trunk_node_get(spl, &spl->root_ref);
+   page_reference root_ref = spl->root_ref;
+   page_handle *node = trunk_node_get(spl, &root_ref);
    memtable_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
 
    // index btrees
@@ -7025,7 +7079,8 @@ trunk_lookup(trunk_handle *spl, char *key, merge_accumulator *result)
    }
 
    // hold root read lock to prevent memtable flush
-   page_handle *node = trunk_node_get(spl, &spl->root_ref);
+   page_reference root_ref = spl->root_ref;
+   page_handle *node = trunk_node_get(spl, &root_ref);
 
    // release memtable lookup lock
    memtable_unget_lookup_lock(spl->mt_ctxt, mt_lookup_lock_page);
@@ -7925,6 +7980,10 @@ trunk_prepare_for_shutdown(trunk_handle *spl)
    // finish any outstanding tasks and destroy task system for this table.
    task_perform_all(spl->ts);
 
+   while (spl->gc_task_queue_head < spl->gc_task_queue_tail) {
+      trunk_perform_gc_tasks(spl, TRUE);
+   }
+
    // destroy memtable context (and its memtables)
    memtable_context_destroy(spl->heap_id, spl->mt_ctxt);
 
@@ -7985,6 +8044,11 @@ trunk_destroy(trunk_handle *spl)
    trunk_prepare_for_shutdown(spl);
 
    trunk_for_each_node(spl, trunk_node_destroy, NULL);
+
+   while (spl->gc_task_queue_head < spl->gc_task_queue_tail) {
+      trunk_perform_gc_tasks(spl, TRUE);
+   }
+
    mini_unkeyed_dec_ref(spl->cc, spl->mini.meta_head, PAGE_TYPE_TRUNK, FALSE);
 
    // clear out this splinter table from the meta page.

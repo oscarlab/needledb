@@ -19,7 +19,7 @@ uint64 total_ns_compute_hash;
 const char secret_key[10] = {'b', 'e', 't', 'r', 'e', 'e', 'g', 'o', 'o', 'd'};
 
 static uint8_t aes_key[QE_AES_KEY_SIZE] = {
-    '0', '1', '2', '3', 
+    '0', '1', '2', '3',
     '4', '5', '6', '7',
     '8', '9', 'a', 'b',
     'c', 'd', 'e', 'f'
@@ -62,7 +62,7 @@ sgx_status_t sign_kv_aes_gcm128(
     sgx_aes_gcm_128bit_tag_t tag;
 
     se_ret = sgx_rijndael128GCM_encrypt(
-         &key, 
+         &key,
          NULL,
          0,
          NULL,
@@ -113,7 +113,7 @@ int old_ghash(char *data, int data_len, char *sig, int sig_len)
 
    sgx_aes_gcm_128bit_tag_t tag;
    se_ret = sgx_rijndael128GCM_encrypt(
-            &key, 
+            &key,
             NULL,
             0,
             NULL,
@@ -147,6 +147,8 @@ void print_hash_counters() {
    platform_default_log("%s: hash_compute_branch_count=%lu\n", __func__, hash_compute_branch_count);
    platform_default_log("%s: hash_compute_cow_btree_pack_count=%lu\n", __func__, hash_compute_cow_btree_pack_count);
    platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
+   // Reset after each print; XXX: benchmark hack - assumes close delineates workload phases
+   init_hash_counters();
 }
 
 int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type)
@@ -203,4 +205,3 @@ void hash_bench() {
       int ret = trunk_hmac(buf, 4096, sig, 16, PAGE_TYPE_LOG);
    }
 }
-

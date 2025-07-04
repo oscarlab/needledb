@@ -68,8 +68,12 @@ std::map<string, string> default_props = {
   {"splinterdb.max_branches_per_node", "0"},
   {"splinterdb.use_stats", "0"},
   {"splinterdb.reclaim_threshold", "0"},
+  {"splinterdb.authentication_debug_mode", "0"},
 
   {"rocksdb.database_filename", "/mnt/rocksdb.db"},
+
+  // Default enclave cache size
+  {"authbekv.enclave_cache_size_mb", "80"}
 };
 
 void exit(int line) {
@@ -158,7 +162,7 @@ void* DelegateClient(void *arg) {
 }
 
 extern "C"
-int ycsb_test(const int argc, const char *argv[]) {
+int ycsb_scan_test(const int argc, const char *argv[], const char* key_name) {
   utils::Properties props;
   WorkloadProperties load_workload;
   vector<WorkloadProperties> run_workloads;
@@ -187,6 +191,38 @@ int ycsb_test(const int argc, const char *argv[]) {
     exit(__LINE__);
   }
 
+  const std::string key(key_name);
+  vector<std::pair<std::string, std::string>> result_holder;
+
+  db->Read("table", key, NULL, result_holder);
+  delete db;
+  return 0;
+}
+
+extern "C"
+int ycsb_test(const int argc, const char *argv[]) {
+  utils::Properties props;
+  WorkloadProperties load_workload;
+  vector<WorkloadProperties> run_workloads;
+  ParseCommandLine(argc, argv, props, load_workload, run_workloads);
+
+  const unsigned int num_threads = stoi(props.GetProperty("threadcount", "1"));
+  progress_mode pmode = no_progress;
+  if (props.GetProperty("progress", "none") == "hash") {
+    pmode = hash_progress;
+  } else if (props.GetProperty("progress", "none") == "percent") {
+    pmode = percent_progress;
+  }
+
+  pthread_t* threads = (pthread_t*)malloc(sizeof(pthread_t)*num_threads);
+  thread_extra_t * load_args = (thread_extra_t*)malloc(sizeof(thread_extra_t)*num_threads);
+
+  uint64_t record_count;
+  uint64_t total_ops;
+  uint64_t sum;
+  utils::Timer<double> timer;
+
+
   record_count = stoi(load_workload.props[ycsbc::CoreWorkload::RECORD_COUNT_PROPERTY]);
   uint64_t batch_size = sqrt(record_count);
   if (record_count / batch_size < num_threads)
@@ -202,6 +238,13 @@ int ycsb_test(const int argc, const char *argv[]) {
 
   // Perform the Load phase
   if (!load_workload.preloaded) {
+    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
+    if (!db) {
+      //cout << "Unknown database name " << props["dbname"] << endl;
+      sgx_print("Unknown database name %s\n", props["dbname"]);
+      exit(__LINE__);
+    }
+
     timer.Start();
     {
       sgx_print("# Loading records:\t %ld\n", record_count);
@@ -236,17 +279,27 @@ int ycsb_test(const int argc, const char *argv[]) {
     //cerr << sum / load_duration / 1000 << endl;
     sgx_print("# Load throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
-    sgx_print("Thoughput\t=%f\n", sum * 1e6 / load_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / load_duration);
+
+    delete db;
   }
 
   free(threads);
   free(load_args);
+
 
   pthread_t* work_threads = (pthread_t*)malloc(sizeof(pthread_t)*num_threads);
   thread_extra_t * work_args = (thread_extra_t*)malloc(sizeof(thread_extra_t)*num_threads);
 
   // Perform any Run phases
   for (unsigned int i = 0; i < run_workloads.size(); i++) {
+    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, true);
+    if (!db) {
+      //cout << "Unknown database name " << props["dbname"] << endl;
+      sgx_print("Unknown database name %s\n", props["dbname"]);
+      exit(__LINE__);
+    }
+
     auto workload = run_workloads[i];
     for (unsigned int i = 0; i < num_threads; ++i) {
       wls[i].InitRunWorkload(workload.props, num_threads, i);
@@ -276,6 +329,7 @@ int ycsb_test(const int argc, const char *argv[]) {
       for (unsigned int i = 0; i < num_threads; ++i) {
         pthread_join(work_threads[i], NULL);
         sum += work_args[i].oks_;
+        wls[i].DeInitRunWorkload();
       }
       if (pmode != no_progress) {
         //cout << "\n";
@@ -287,17 +341,17 @@ int ycsb_test(const int argc, const char *argv[]) {
 
     sgx_print("# Transaction throughput (KTPS)\n");
     sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
-    sgx_print("Throught\t=%f\n", sum * 1e6 / run_duration);
+    sgx_print("Throughput\t=%f\n", sum * 1e6 / run_duration);
 
     //cerr << "# Transaction throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / run_duration / 1000 << endl;
+    delete db;
   }
 
   free(work_threads);
   free(work_args);
 
-  delete db;
   return 0;
 }
 
@@ -337,6 +391,14 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         exit(__LINE__);
       }
       props.SetProperty("splinterdb.use_filter", "0");
+      argindex++;
+    } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
+      if (props["dbname"] != "authbekv") {
+        sgx_print("Option -attack-mode is only valid for SplinterDB\n");
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      props.SetProperty("splinterdb.authentication_debug_mode", "1");
       argindex++;
     } else if (strcmp(argv[argindex], "-progress") == 0) {
       argindex++;

@@ -19,13 +19,13 @@ Please install these packages:
 
     sudo apt-get install libxxhash-dev libaio-dev sysstat
 
-## Prerequisite: Node.js version 10
+## Prerequisite: Node.js version 14
 
-The SGX SDK requires Node.js version 10, which does not ship with Ubuntu 18.04.
+The SGX SDK requires Node.js version 14, which does not ship with Ubuntu 18.04.
 The following steps add a repository to your system to pull down a more recent version.
 
     curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | sudo apt-key add -
-    sudo sh -c "echo deb https://deb.nodesource.com/node_10.x bionic main > /etc/apt/sources.list.d/nodesource.list"
+    sudo sh -c "echo deb https://deb.nodesource.com/node_14.x bionic main > /etc/apt/sources.list.d/nodesource.list"
     sudo apt-get update
     sudo apt-get install nodejs
 
@@ -39,7 +39,7 @@ The following steps add a repository to your system to pull down a more recent v
 
     git clone https://github.com/intel/linux-sgx.git
     cd linux-sgx
-    git checkout sgx_2.12
+    git checkout sgx_2.18.1
     make preparation
     sudo cp external/toolset/ubuntu18.04/* /usr/local/bin/
 
@@ -47,7 +47,7 @@ The following steps add a repository to your system to pull down a more recent v
 
     make sdk_install_pkg
     cd linux/installer/bin
-    sudo ./sgx_linux_x64_sdk_2.12.100.3.bin --prefix /opt/intel
+    sudo ./sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
     source /opt/intel/sgxsdk/environment
     cd ../../../
 
@@ -64,9 +64,11 @@ and run
 
     sudo dpkg -i *.deb
 
-(c) install debugging symbols
+If you want to install debugging symbols, also run:
 
-First, you likely have to add an additional repository list file to find the packages
+    sudo dpkg -i *.ddeb
+
+You may also need to add an additional repository list file to find the packages without building from scratch:
 
     sudo vim /etc/apt/sources.list.d/intel-sgx.list
     # paste the following line into the file:
@@ -76,22 +78,25 @@ Then, try
 
     sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym=CORRECT_VERSION
     # example
-    sudo apt-get install libsgx-urts-dbgsym=2.12.100.3-bionic1
+    sudo apt-get install libsgx-urts-dbgsym=2.18.101.1-bionic1
 
 if it complains about public key not available, do
 
     sudo apt-key adv --keyserver keyserver.ubuntu.com --recv-keys *WHATEVER PUBLICKEY*
     sudo apt-get update
 
-Be sure to install specify the current version; otherwise, it will auto-install the newest version and will crash your sgx. 
+Be sure to specify the current version; otherwise, it will auto-install the newest version and will crash your sgx.
+
+
+
 
 To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Here is how to use:
 
-    source /opt/intel/sgxsdk/environment  
-    # Or you can put the above line in .bashrc or similar config files 
+    source /opt/intel/sgxsdk/environment
+    # Or you can put the above line in .bashrc or similar config files
     # so that you do not have to rerun this every time you create a new process
-    sudo sgx-gdb ./app
-    
+    sgx-gdb ./app
+
 
 ## Install Fortanix's Linux SGX Driver
 
@@ -105,6 +110,27 @@ To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Her
     sudo /sbin/modprobe isgx
 
 Note: You need to reboot the machine to make sgx module take effect
+
+## (Optional) Install Fortanix's sgxtop and sgxstat
+
+This is optional, but it lets you use `sgxtop` and `sgxstat` to export SGX usage information. These tools require Fortanix's SGX driver.
+
+They'll list the enclave count, overall enclave memory use, paging rates, and the enclaves in use, along with their memory usage and information about the owning process.
+
+    git clone https://github.com/fortanix/sgxtop.git
+    cd sgxtop
+    ./maintainer.sh
+    sudo make install
+
+Go back to Fortanix's SGX driver directory to rebuild the driver, reinstall it, and restart the AESM daemon:
+
+    cd ../linux-sgx-driver
+    make
+    sudo make install
+    sudo systemctl stop aesmd
+    sudo rmmod isgx
+    sudo insmod isgx.ko
+    sudo systemctl start aesmd
 
 ## SGX "Hello World"
 
@@ -120,9 +146,9 @@ Note: You need to reboot the machine to make sgx module take effect
     git clone git@github.com:intel/intel-sgx-ssl.git
     cd intel-sgx-ssl/openssl_source
     source /opt/intel/sgxsdk/environment
-    wget https://github.com/openssl/openssl/releases/download/openssl-3.0.13/openssl-3.0.13.tar.gz
+    wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
     cd ../Linux
-    make all
+    make all FIPS=1
     sudo make install
 
 
@@ -139,7 +165,7 @@ Note: You need to reboot the machine to make sgx module take effect
     cd splinterdb
     ./make.sh
 
-## Build YSCB-C to test Merklized SplinterDB
+## Build YCSB-C to test Merklized SplinterDB
 
     cd ycsb-c
     make
@@ -158,4 +184,58 @@ The tests must run as root.
 run ycsb workload by changing “-L workloads/load.spec” to run different workloads.
 
 # Run Tweezer
-Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer
+
+For convenience, we have a fork of the tweezer repository
+with the needed steps to compile YCSB with tweezer.
+The instructions in the README.md are the same as baseline
+tweezer, except for running the benchmark.
+
+To clone the module:
+
+   git submodule update --init
+
+Follow the instructions in this link (https://github.com/cssl-unist/tweezer) to build and run tweezer, recapped here for
+convenience:
+
+   cd tweezer
+
+## Installation using Docker
+* Please install docker before proceeding. [Install Docker](https://docs.docker.com/engine/install/ubuntu/)
+* Please register [scone container registry](https://sconedocs.github.io/) to pull cross compiler.
+~~~{.sh}
+# In project root directory
+$ docker build -t tweezer:0.0 ./
+~~~
+
+## Preparation for testing.
+* Compiling db_bench for each instance.
+* Each db_bench will installed in \{Root project dir\}/binary
+~~~{.sh}
+# Prepare vanilla rocksdb
+$ script/compile_unmodified.sh
+
+# Prepare tweezer & speicher version of rocksdb.
+$ script/compile.sh
+~~~
+
+~~~{.sh}
+# Generate tmpfs for untrusted memory
+$ cd script
+$ sudo ./generate_tmpfs.sh
+~~~
+
+When you are finished, you can delete the tempfs as follows:
+
+~~~{.sh}
+# Delete tmpfs
+$ cd script
+$ sudo ./delete_tmpfs.sh
+~~~
+
+This is actually invoked the same way as other YCSB variants, and will be run
+by the script in authbekv/hello-enclave/tests.py
+
+# Misc Debugging Tips
+
+If you need to use a debugger in sgx, you need to set the optimization level to 0 in SGX_COMMON_CFLAGS
+in authbekv/hello-enclave/Makefile.

@@ -83,11 +83,18 @@ io_handle_init(laio_handle         *io,
    platform_assert(status == 0);
    if (cfg->flags & O_CREAT) {
       io->fd = open(cfg->filename, cfg->flags, cfg->perms);
-      fallocate(io->fd, 0, 0, 128 * 1024);
+      int rc = fallocate(io->fd, 0, 0, 128 * 1024);
+      if (rc) {
+         platform_error_log("fallocate failed: %s\n", strerror(errno));
+         return STATUS_IO_ERROR;
+      }
    } else {
       io->fd = open(cfg->filename, cfg->flags);
    }
-   platform_assert(io->fd != -1);
+   if (io->fd == -1){
+     platform_error_log("Failed to open database file %s with error: %s\n", cfg->filename, strerror(errno));
+     platform_assert(0);
+   }
 
    req_size =
       sizeof(io_async_req) + cfg->async_max_pages * sizeof(struct iovec);

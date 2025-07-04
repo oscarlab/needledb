@@ -1909,7 +1909,8 @@ clockcache_config_init(clockcache_config *cache_cfg,
                        io_config         *io_cfg,
                        uint64             capacity,
                        const char        *cache_logfile,
-                       uint64             use_stats)
+                       uint64             use_stats,
+                       bool               authentication_debug_mode)   
 {
    int rc;
    ZERO_CONTENTS(cache_cfg);
@@ -1926,6 +1927,7 @@ clockcache_config_init(clockcache_config *cache_cfg,
 #else
    cache_cfg->use_stats     = TRUE;
 #endif
+   cache_cfg->authentication_debug_mode   = authentication_debug_mode;
 
    rc = snprintf(cache_cfg->logfile, MAX_STRING_LENGTH, "%s", cache_logfile);
    platform_assert(rc < MAX_STRING_LENGTH);
@@ -1962,7 +1964,16 @@ clockcache_init(clockcache          *cc,   // OUT
    platform_assert(cc->cfg->page_capacity % PLATFORM_CACHELINE_SIZE == 0);
    platform_assert(cc->cfg->capacity == debug_capacity);
    platform_assert(cc->cfg->page_capacity % CC_ENTRIES_PER_BATCH == 0);
-
+   platform_default_log("Cache Capacity: %lu\n", cc->cfg->capacity);
+#ifdef SGX_TEST
+   if (cc->cfg->capacity > ENCLAVE_CACHE_MAX_SIZE) {
+      platform_error_log(
+         "Cache size %lu is larger than max %lu\n",
+         cc->cfg->capacity,
+         ENCLAVE_CACHE_MAX_SIZE);
+      platform_assert(0);
+   }
+#endif
    cc->cleaner_gap = CC_CLEANER_GAP;
 
 #if defined(CC_LOG) || defined(ADDR_TRACING)
@@ -2100,6 +2111,10 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
                   "alloc: entry %lu addr %lu\n",
                   entry_no,
                   entry->page.disk_addr);
+   if (cc->cfg->authentication_debug_mode)
+      platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
+                        entry->page.disk_addr,
+                        entry_no, type);
    return &entry->page;
 }
 
@@ -2514,6 +2529,9 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
          if (!clockcache_page_skip_check(type)) {
             clockcache_authenticate_page(cc, handle, ref, type, succeed);
          }
+         if (cc->cfg->authentication_debug_mode) 
+            platform_default_log("get page type %u at disk_addr %lu, entry %lu\n",
+                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
       }
    }
@@ -2541,8 +2559,11 @@ clockcache_get_self_auth(clockcache *cc, page_reference *ref, bool blocking, pag
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
       if (!retry) {
-	clockcache_self_authenticate_page(cc, handle, succeed);
-	return handle;
+         clockcache_self_authenticate_page(cc, handle, succeed);
+         if (cc->cfg->authentication_debug_mode) 
+            platform_default_log("get self_auth page type %u at disk_addr %lu, entry %lu\n",
+                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
+         return handle;
       }
    }
 }
@@ -2572,6 +2593,9 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, TRUE, type, &handle);
       if (!retry) {
+         if (cc->cfg->authentication_debug_mode) 
+            platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
+                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
       }
    }

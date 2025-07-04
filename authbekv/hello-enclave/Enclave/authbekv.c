@@ -11,6 +11,8 @@
 #include "splinterdb/default_data_config.h"
 #include "splinterdb/data.h"
 #include "platform.h"
+
+#include "Enclave_t.h"
 //#include "functional/random.h"
 //#include "rc_allocator.h"
 //#include "task.h"
@@ -63,11 +65,13 @@ int authbekv_teardown() {
 
 int authbekv_init() {
   splinterdb_register_thread(spl); 
+  ocall_register_thread();
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
+  ocall_deregister_thread();
   return 0;
 }
 
@@ -77,11 +81,11 @@ int authbekv_read(const char *data, int len) {
   slice key_slice = slice_create(len, data);
   assert(!splinterdb_lookup(spl, key_slice, &lookup_result));
   if (!splinterdb_lookup_found(&lookup_result)) {
-    platform_default_log("FAILED lookup\n");
-    platform_assert(0);
+    splinterdb_lookup_result_deinit(&lookup_result);
+    return ENOENT; // No such key
   }
   splinterdb_lookup_result_deinit(&lookup_result);
-  return SGX_SUCCESS;
+  return 0; // Success
 }
 
 int authbekv_scan(const char *key, int size, int len) {
@@ -99,7 +103,7 @@ int authbekv_scan(const char *key, int size, int len) {
   }
   platform_assert(!splinterdb_iterator_status(itor));
   splinterdb_iterator_deinit(itor);
-  return SGX_SUCCESS;
+  return 0;
 }
 
 int authbekv_update(const char *key, int keylen, char *val, int vallen) {

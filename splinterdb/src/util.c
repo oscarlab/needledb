@@ -9,6 +9,7 @@
 #include "poison.h"
 
 const slice NULL_SLICE = (slice){0, NULL};
+const slice INVALID_SLICE = (slice){-1, NULL};
 
 uint64 log2_ceil(uint64 value)
 {
@@ -54,13 +55,6 @@ writable_buffer_resize(writable_buffer *wb, uint64 newlength)
    wb->length = newlength;
    return rc;
 }
-
-#ifdef SGX_CODE
-int isascii(int c)
-{
-   return c >= 0 && c< 128;
-}
-#endif
 
 /*
  *----------------------------------------------------------------------

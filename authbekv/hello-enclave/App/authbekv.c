@@ -655,6 +655,16 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
+void ocall_register_thread() {
+   size_t scratch_size = trunk_get_scratch_size();
+   task_register_this_thread(g_ts, scratch_size);
+
+}
+
+void ocall_deregister_thread() {
+   task_deregister_this_thread(g_ts);
+}
+
 void ocall_platform_get_real_time(unsigned long *timestamp)
 {
   *timestamp = platform_get_real_time();

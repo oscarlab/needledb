@@ -243,11 +243,11 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
               shard_log_page_size(cfg) - HASH_SIZE,
               (char*)&checksum, HASH_SIZE, PAGE_TYPE_LOG);
    if (0 != memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
-      //char buf[64] = { 0 };
-      //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
-      //snprintf(buf, 64, "computed checksum:\n");
-      //print_sig((char*)&checksum, HASH_SIZE, buf);
+      // char buf[64] = { 0 };
+      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+      // snprintf(buf, 64, "computed checksum:\n");
+      // print_sig((char*)&checksum, HASH_SIZE, buf);
       return FALSE;
    }
    return TRUE;
@@ -273,19 +273,20 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
      cache_assert_me_refs(cc, 1);
      page_reference ref = { .addr = thread_data->addr };
      page        = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
+
      cache_assert_me_refs(cc, 2);
-      //bool pass_auth = shard_log_page_authenticate(log->cfg, page);
-      //platform_assert(pass_auth);
-      uint64 wait = 1;
-      while (!cache_claim(cc, page)) {
-         platform_sleep(wait);
-         wait = wait > 1024 ? wait : 2 * wait;
-      }
-      cache_assert_me_refs(cc, 2);
-      cache_lock(cc, page);
-      cache_assert_me_refs(cc, 2);
-      page = thread_data->page;
-      platform_assert(page != NULL);
+     platform_assert(page != NULL);
+     bool pass_auth = shard_log_page_authenticate(log->cfg, page);
+     platform_assert(pass_auth);
+     uint64 wait = 1;
+     while (!cache_claim(cc, page)) {
+       platform_sleep(wait);
+       wait = wait > 1024 ? wait : 2 * wait;
+     }
+     cache_assert_me_refs(cc, 2);
+     cache_lock(cc, page);
+     cache_assert_me_refs(cc, 2);
+     thread_data->page = page;
    }
 
    cache_assert_me_refs(cc, 2);
@@ -302,9 +303,9 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    if (free_space < new_entry_size) {
       memset(cursor, 0, free_space);
       hdr->checksum = shard_log_checksum(log->cfg, page);
-      //char buf[64] = { 0 };
-      //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+      // char buf[64] = { 0 };
+      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
       cache_unlock(cc, page);
       cache_unclaim(cc, page);
       cache_page_sync(cc, page, FALSE, PAGE_TYPE_LOG);
@@ -332,13 +333,14 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    debug_assert(thread_data->offset <= shard_log_page_size(log->cfg));
 
    // Caclculate the hash for every write
-   // hdr->checksum = shard_log_checksum(log->cfg, page);
-   //char buf[64] = { 0 };
-   //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-   //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+   hdr->checksum = shard_log_checksum(log->cfg, page);
+   // char buf[64] = { 0 };
+   // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+   // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
    cache_unget(cc, page);
+   thread_data->page = NULL;
 
    cache_assert_me_refs(cc, 1);
 

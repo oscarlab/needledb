@@ -3518,7 +3518,13 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
                                     uint64        generation,
                                     bool         *is_compacted)
 {
-   memtable *mt = trunk_get_memtable(spl, generation);
+   // The current active memtable may occupy the same slot as an old memtable that is still being incorporated. 
+   // We need to wait for the old memtable to finish incorporation before we can use the slot. 
+   memtable *mt = trunk_try_get_memtable(spl, generation);
+   while(mt == NULL) {
+      platform_yield();
+      mt = trunk_try_get_memtable(spl, generation);
+   }
    platform_assert(memtable_ok_to_lookup(mt));
 
    if (memtable_ok_to_lookup_compacted(mt)) {
@@ -3870,7 +3876,8 @@ trunk_replace_routing_filter(trunk_handle             *spl,
       // Move the tuples count from the bundle to whole branch
       uint64 bundle_num_tuples = compact_req->output_pivot_tuple_count[pos];
       debug_assert(pdata->num_tuples_bundle >= bundle_num_tuples);
-      debug_assert((bundle_num_tuples == 0) == (pdata->filter.addr == 0));
+      debug_assert((bundle_num_tuples + pdata->num_tuples_whole == 0)
+                   == (pdata->filter.addr == 0));
       pdata->num_tuples_bundle -= bundle_num_tuples;
       pdata->num_tuples_whole += bundle_num_tuples;
 

@@ -7,7 +7,7 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
 
 ./app --ycsb-test -db authbekv \
         -no-filter \
-        -threads 1 -L workloads/load.spec \
+        -threads 4 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
         -w recordcount 4000000 \
@@ -24,6 +24,7 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
         -W workloads/workloadf.spec \
         -w operationcount 1000000 \
         -p splinterdb.cache_size_mb 1024 \
+        -p authbekv.enclave_cache_size_mb 80 \
         -p splinterdb.disk_size_gb 20
 
 iostat /dev/nvme0n1 | grep Device
