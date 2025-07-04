@@ -575,7 +575,6 @@ out:
 platform_status
 task_perform_one(task_system *ts)
 {
-   platform_assert(!ts->use_bg_threads);
    platform_status rc = STATUS_OK;
    for (task_type type = 0; type != NUM_TASK_TYPES; type++) {
       rc = task_group_perform_one(&ts->group[type]);
