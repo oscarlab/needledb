@@ -4531,10 +4531,7 @@ out:
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
    trunk_update_unlock(spl);
-
-//    Why is this here
-//    cache_assert_me_no_refs(spl->cc);
-//    }
+   cache_assert_me_no_refs(spl->cc);
 
    return;
 }
