@@ -3771,7 +3771,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
                platform_assert(0);
          }
          while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            continue; // busy wait.
+            clockcache_wait(untrusted_cc);
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
