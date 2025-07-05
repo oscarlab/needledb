@@ -728,7 +728,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
 void ocall_laio_cleanup(unsigned long count)
 {
   //platform_default_log("%s is caled\n", __func__);
-//   cache_cleanup((cache*)g_cc);
+  cache_cleanup((cache*)g_cc);
 }
 
 void ocall_laio_cleanup_all(void)

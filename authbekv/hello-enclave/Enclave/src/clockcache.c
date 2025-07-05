@@ -3670,9 +3670,8 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             default:
                platform_assert(0);
          }
-         if (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            clockcache_dec_ref(untrusted_cc, entry_number, tid);
-            return 0;
+         while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
+            ocall_laio_cleanup(0);
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
