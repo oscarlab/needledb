@@ -23,6 +23,7 @@
 #include "test_data.h"
 #include "util.h"
 #include "poison.h"
+#include "async.h"
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -45,15 +46,6 @@ static rc_allocator         g_untrusted_al;
 static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
-
-typedef struct {
-   cache *             cc;                      // IN
-   task_system *       ts;                      // IN
-   platform_heap_id    hid;                     // IN
-   uint64 *            addr_arr;                // IN array of page addrs
-   page_handle **      handle_arr;              // page handles
-   uint64              curr_arr_size;
-} async_write_param;
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
 

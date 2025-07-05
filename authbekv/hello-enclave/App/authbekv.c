@@ -24,6 +24,7 @@
 #include "functional/test.h"
 #include "util.h"
 #include "timer_dev.h"
+#include "async.h"
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -78,15 +79,6 @@ typedef struct {
    platform_semaphore  batch_sema;              // batch semaphore
 } async_param;
 
-typedef struct {
-   cache *             cc;                      // IN
-   task_system *       ts;                      // IN
-   platform_heap_id    hid;                     // IN
-   uint64 *            addr_arr;                // IN array of page addrs
-   page_handle **      handle_arr;              // page handles
-   uint64              curr_arr_size;
-} async_write_param;
-
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
 
 #define ASYNC_OP_READ (1)
@@ -110,19 +102,6 @@ extern int timerdev_deinit(struct timer_dev** timer);
  * counter
  */
 extern void* timerdev_task(void* arg);
-
-static inline clockcache_entry *
-clockcache_page_to_entry(const clockcache *cc, page_handle *page)
-{
-   return (clockcache_entry *)((char *)page - offsetof(clockcache_entry, page));
-}
-
-static inline uint64
-clockcache_page_to_entry_number(const clockcache *cc, page_handle *page)
-{
-   return clockcache_page_to_entry(cc, page) - cc->entry;
-}
-
 
 void create_timer_task() {
   int ret = timerdev_init(&timer_dev_mem);
