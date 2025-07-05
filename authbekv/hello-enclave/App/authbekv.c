@@ -176,7 +176,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_assert(FALSE);
    }
 
-   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 }; // no bg threads
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 }; // no bg threads
    rc = test_init_task_system(g_hid, g_io, &g_ts, g_splinter_cfg->use_stats, TRUE,
          num_bg_threads);
    if (!SUCCESS(rc)) {
@@ -497,53 +497,55 @@ test_do_read_batch(async_param *param)
 
 void async_reader_thread(void *arg1, void *arg2)
 {
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   async_param *param = (async_param *) arg1;
-   bool need_retry;
-   int k;
-   uint64 *addr_arr = param->addr_arr;
-   page_handle **handle_arr = param->handle_arr;
-   cache *cc = param->cc;
+   platform_assert(0); // This function is not used in the current implementation
 
-   cache_assert_me_no_refs(cc);
+   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   // async_param *param = (async_param *) arg1;
+   // bool need_retry;
+   // int k;
+   // uint64 *addr_arr = param->addr_arr;
+   // page_handle **handle_arr = param->handle_arr;
+   // cache *cc = param->cc;
 
-   platform_semaphore_init(&param->batch_sema, 0, g_hid);
+   // cache_assert_me_no_refs(cc);
 
-   do {
-      need_retry = test_do_read_batch(param);
-      if (need_retry) {
-         cache_cleanup(cc);
-      }
-   } while (need_retry);
+   // platform_semaphore_init(&param->batch_sema, 0, g_hid);
 
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   int ptr;
-   int ret = ecall_laio_callback(global_eid, &ptr,
-                                 (uint64)param->handle_arr,
-                                 param->num_pages,
-                                 (uint64)param->req_ptr,
-                                 g_al.cfg->io_cfg->page_size,
-                                 ASYNC_OP_READ);
-   platform_assert(ret == SGX_SUCCESS);
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   // do {
+   //    need_retry = test_do_read_batch(param);
+   //    if (need_retry) {
+   //       cache_cleanup(cc);
+   //    }
+   // } while (need_retry);
 
-   platform_semaphore_destroy(&param->batch_sema);
+   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   // int ptr;
+   // int ret = ecall_laio_callback(global_eid, &ptr,
+   //                               (uint64)param->handle_arr,
+   //                               param->num_pages,
+   //                               (uint64)param->req_ptr,
+   //                               g_al.cfg->io_cfg->page_size,
+   //                               ASYNC_OP_READ);
+   // platform_assert(ret == SGX_SUCCESS);
+   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
 
-   for (k = 0; k < param->num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_unget(cc, handle_arr[k]);
-      cache_assert_ungot(cc, addr_arr[k]);
-   }
-   for (k = 0; k < param->num_pages; k++) {
-      cache_assert_ungot(cc, addr_arr[k]);
-   }
+   // platform_semaphore_destroy(&param->batch_sema);
 
-   platform_free(g_hid, param->handle_arr);
-   platform_free(g_hid, param->addr_arr);
-   platform_free(g_hid, param->was_async_arr);
-   platform_free(g_hid, param->ctxt);
-   platform_free(g_hid, param);
-   cache_assert_me_no_refs(cc);
+   // for (k = 0; k < param->num_pages; k++) {
+   //    platform_assert(handle_arr[k] != NULL);
+   //    cache_unget(cc, handle_arr[k]);
+   //    cache_assert_ungot(cc, addr_arr[k]);
+   // }
+   // for (k = 0; k < param->num_pages; k++) {
+   //    cache_assert_ungot(cc, addr_arr[k]);
+   // }
+
+   // platform_free(g_hid, param->handle_arr);
+   // platform_free(g_hid, param->addr_arr);
+   // platform_free(g_hid, param->was_async_arr);
+   // platform_free(g_hid, param->ctxt);
+   // platform_free(g_hid, param);
+   // cache_assert_me_no_refs(cc);
 }
 
 unsigned long ocall_get_async_req(void)
