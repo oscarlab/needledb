@@ -135,34 +135,6 @@ io_handle_deinit(laio_handle *io)
    platform_free(io->heap_id, io->req);
 }
 
-// platform_status
-// laio_read(io_handle *ioh,
-//           void      *buf,
-//           uint64     bytes,
-//           uint64     addr)
-// {
-//    laio_handle *io;
-//    int ret;
-//    io = (laio_handle *)ioh;
-//    threadid tid = platform_get_tid_untrusted();
-
-
-//    if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
-//       // Almost all laio_read only reads one page.
-//       // For convenience, this function expects to copy only one page.
-//       ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
-//    }
-//    if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
-//       ret = authbekv_fs_pread(buf, bytes, addr);
-//    }
-
-   
-//    if (ret == bytes) {
-//       return STATUS_OK;
-//    }
-//    return STATUS_IO_ERROR;
-// }
-
 platform_status
 laio_read(io_handle *ioh,
           void      *buf,
