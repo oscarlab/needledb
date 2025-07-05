@@ -3212,7 +3212,7 @@ clockcache_prefetch_callback(void           *metadata,
 void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
-   ocall_laio_cleanup(1);
+   ocall_prefetch(base_addr, (int)type);
 }
 
 /*

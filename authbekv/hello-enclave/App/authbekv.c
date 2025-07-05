@@ -751,6 +751,11 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
   *timestamp = platform_get_real_time();
 }
 
+void ocall_prefetch(unsigned long addr, int type)
+{
+  cache_prefetch((cache*)g_cc, addr, (page_type)type);
+}
+
 ///////////////////////////////////////////
 int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   authbekv_init_untrusted_cache(0, NULL);
