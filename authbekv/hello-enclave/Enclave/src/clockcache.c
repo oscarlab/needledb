@@ -3670,8 +3670,8 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             default:
                platform_assert(0);
          }
-         while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            continue; // busy wait.
+         if (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
+            return 0; // entry is being loaded, cannot copy. Go outside and do io_cleanup. 
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
