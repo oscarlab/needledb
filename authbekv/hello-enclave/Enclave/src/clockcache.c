@@ -14,6 +14,7 @@
 #include "clockcache.h"
 #include "io.h"
 #include "task.h"
+#include "Enclave_t.h"
 
 #include <stddef.h>
 #include "util.h"
@@ -3211,108 +3212,7 @@ clockcache_prefetch_callback(void           *metadata,
 void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
-   io_async_req *req;
-   struct iovec *iovec;
-   uint64        pages_per_extent = cc->cfg->pages_per_extent;
-   uint64        pages_in_req     = 0;
-   uint64        req_start_addr   = CC_UNMAPPED_ADDR;
-   threadid      tid              = platform_get_tid();
-
-   debug_assert(base_addr % clockcache_extent_size(cc) == 0);
-
-   for (uint64 page_off = 0; page_off < pages_per_extent; page_off++) {
-      uint64 addr = base_addr + clockcache_multiply_by_page_size(cc, page_off);
-      uint64 entry_no = clockcache_lookup(cc, addr);
-      get_rc get_read_rc;
-      if (entry_no != CC_UNMAPPED_ENTRY) {
-         clockcache_record_backtrace(cc, entry_no);
-         get_read_rc = clockcache_try_get_read(cc, entry_no, TRUE);
-      } else {
-         get_read_rc = GET_RC_EVICTED;
-      }
-
-      switch (get_read_rc) {
-         case GET_RC_SUCCESS:
-            clockcache_dec_ref(cc, entry_no, tid);
-            // fallthrough
-         case GET_RC_CONFLICT:
-            // in cache, issue IO req if started
-            if (pages_in_req != 0) {
-               req->bytes = clockcache_multiply_by_page_size(cc, pages_in_req);
-               platform_status rc = io_read_async(cc->io,
-                                                  req,
-                                                  clockcache_prefetch_callback,
-                                                  pages_in_req,
-                                                  req_start_addr);
-               platform_assert_status_ok(rc);
-               pages_in_req   = 0;
-               req_start_addr = CC_UNMAPPED_ADDR;
-            }
-            clockcache_log(addr,
-                           entry_no,
-                           "prefetch (cached): entry %lu addr %lu\n",
-                           entry_no,
-                           addr);
-            break;
-         case GET_RC_EVICTED:
-         {
-            // need to prefetch
-            uint64 free_entry_no = clockcache_get_free_page(
-               cc, CC_READ_LOADING_STATUS, FALSE, TRUE);
-            clockcache_entry *entry = &cc->entry[free_entry_no];
-            entry->page.disk_addr   = addr;
-            entry->type             = type;
-            uint64 lookup_no        = clockcache_divide_by_page_size(cc, addr);
-            if (iceberg_insert(&cc->lookup, lookup_no, free_entry_no))
-            {
-               if (pages_in_req == 0) {
-                  debug_assert(req_start_addr == CC_UNMAPPED_ADDR);
-                  // start a new IO req
-                  req                          = io_get_async_req(cc->io, TRUE);
-                  void *req_metadata           = io_get_metadata(cc->io, req);
-                  *(clockcache **)req_metadata = cc;
-                  iovec                        = io_get_iovec(cc->io, req);
-                  req_start_addr               = addr;
-               }
-               iovec[pages_in_req++].iov_base = entry->page.data;
-               clockcache_log(addr,
-                              entry_no,
-                              "prefetch (load): entry %lu addr %lu\n",
-                              entry_no,
-                              addr);
-               // Need to reset the hash to zero
-               // for the prefetched pages
-               memset(entry->sig, 0, HASH_SIZE);
-            } else {
-               /*
-                * someone else is already loading this page, release the free
-                * entry and retry
-                */
-               entry->page.disk_addr = CC_UNMAPPED_ADDR;
-               entry->status         = CC_FREE_STATUS;
-               // Need to reset the hash to zero
-               // for the prefetched pages
-               memset(entry->sig, 0, HASH_SIZE);
-               page_off--;
-            }
-            break;
-         }
-         default:
-            platform_assert(0);
-      }
-   }
-   // issue IO req if started
-   if (pages_in_req != 0) {
-      req->bytes         = clockcache_multiply_by_page_size(cc, pages_in_req);
-      platform_status rc = io_read_async(cc->io,
-                                         req,
-                                         clockcache_prefetch_callback,
-                                         pages_in_req,
-                                         req_start_addr);
-      pages_in_req       = 0;
-      req_start_addr     = CC_UNMAPPED_ADDR;
-      platform_assert_status_ok(rc);
-   }
+   ocall_laio_cleanup(1);
 }
 
 /*
