@@ -127,8 +127,8 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
         -IEnclave/platform_sgx \
         -IEnclave/sort_r \
         -IInclude \
-        -Icommon \
 		-ICommon/async \
+        -Icommon_enclave \
         -IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
