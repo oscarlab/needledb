@@ -497,55 +497,53 @@ test_do_read_batch(async_param *param)
 
 void async_reader_thread(void *arg1, void *arg2)
 {
-   platform_assert(0); // This function is not used in the current implementation
+   //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   async_param *param = (async_param *) arg1;
+   bool need_retry;
+   int k;
+   uint64 *addr_arr = param->addr_arr;
+   page_handle **handle_arr = param->handle_arr;
+   cache *cc = param->cc;
 
-   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   // async_param *param = (async_param *) arg1;
-   // bool need_retry;
-   // int k;
-   // uint64 *addr_arr = param->addr_arr;
-   // page_handle **handle_arr = param->handle_arr;
-   // cache *cc = param->cc;
+   cache_assert_me_no_refs(cc);
 
-   // cache_assert_me_no_refs(cc);
+   platform_semaphore_init(&param->batch_sema, 0, g_hid);
 
-   // platform_semaphore_init(&param->batch_sema, 0, g_hid);
+   do {
+      need_retry = test_do_read_batch(param);
+      if (need_retry) {
+         cache_cleanup(cc);
+      }
+   } while (need_retry);
 
-   // do {
-   //    need_retry = test_do_read_batch(param);
-   //    if (need_retry) {
-   //       cache_cleanup(cc);
-   //    }
-   // } while (need_retry);
+   //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   int ptr;
+   int ret = ecall_laio_callback(global_eid, &ptr,
+                                 (uint64)param->handle_arr,
+                                 param->num_pages,
+                                 (uint64)param->req_ptr,
+                                 g_al.cfg->io_cfg->page_size,
+                                 ASYNC_OP_READ);
+   platform_assert(ret == SGX_SUCCESS);
+   //platform_default_log("%s is called %d\n", __func__, __LINE__);
 
-   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   // int ptr;
-   // int ret = ecall_laio_callback(global_eid, &ptr,
-   //                               (uint64)param->handle_arr,
-   //                               param->num_pages,
-   //                               (uint64)param->req_ptr,
-   //                               g_al.cfg->io_cfg->page_size,
-   //                               ASYNC_OP_READ);
-   // platform_assert(ret == SGX_SUCCESS);
-   // //platform_default_log("%s is called %d\n", __func__, __LINE__);
+   platform_semaphore_destroy(&param->batch_sema);
 
-   // platform_semaphore_destroy(&param->batch_sema);
+   for (k = 0; k < param->num_pages; k++) {
+      platform_assert(handle_arr[k] != NULL);
+      cache_unget(cc, handle_arr[k]);
+      cache_assert_ungot(cc, addr_arr[k]);
+   }
+   for (k = 0; k < param->num_pages; k++) {
+      cache_assert_ungot(cc, addr_arr[k]);
+   }
 
-   // for (k = 0; k < param->num_pages; k++) {
-   //    platform_assert(handle_arr[k] != NULL);
-   //    cache_unget(cc, handle_arr[k]);
-   //    cache_assert_ungot(cc, addr_arr[k]);
-   // }
-   // for (k = 0; k < param->num_pages; k++) {
-   //    cache_assert_ungot(cc, addr_arr[k]);
-   // }
-
-   // platform_free(g_hid, param->handle_arr);
-   // platform_free(g_hid, param->addr_arr);
-   // platform_free(g_hid, param->was_async_arr);
-   // platform_free(g_hid, param->ctxt);
-   // platform_free(g_hid, param);
-   // cache_assert_me_no_refs(cc);
+   platform_free(g_hid, param->handle_arr);
+   platform_free(g_hid, param->addr_arr);
+   platform_free(g_hid, param->was_async_arr);
+   platform_free(g_hid, param->ctxt);
+   platform_free(g_hid, param);
+   cache_assert_me_no_refs(cc);
 }
 
 unsigned long ocall_get_async_req(void)
@@ -592,28 +590,30 @@ void sync_reader_thread(void *arg1, void *arg2)
 int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
 {
    //platform_default_log("%s called at %d, addr=%lx\n", __func__, __LINE__, addr);
-   int i;
-   platform_status rc;
-   async_param *param;
-   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+   platform_assert(0); // This function should not be called in the current implementation
+   
+   // int i;
+   // platform_status rc;
+   // async_param *param;
+   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
-   param = TYPED_ZALLOC(g_hid, param);
-   param->cc = (cache *)g_cc;
-   param->req_ptr = req_ptr;
-   param->num_pages = count;
-   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
-   param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
-   param->was_async_arr= TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
-   param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+   // param = TYPED_ZALLOC(g_hid, param);
+   // param->cc = (cache *)g_cc;
+   // param->req_ptr = req_ptr;
+   // param->num_pages = count;
+   // param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
+   // param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
+   // param->was_async_arr= TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
+   // param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
 
-   for (i = 0; i < param->num_pages; i++) {
-      param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
-   }
+   // for (i = 0; i < param->num_pages; i++) {
+   //    param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+   // }
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+   // rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
+   // platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 
-   return 0;
+   // return 0;
 }
 
 void sync_writer_thread(void *arg1, void *arg2)
