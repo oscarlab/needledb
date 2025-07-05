@@ -3671,7 +3671,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
                platform_assert(0);
          }
          if (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            return 0; // entry is being loaded, cannot copy. Go outside and do io_cleanup. 
+            ocall_laio_cleanup(0);
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
