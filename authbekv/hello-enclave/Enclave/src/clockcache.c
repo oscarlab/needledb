@@ -3212,7 +3212,7 @@ clockcache_prefetch_callback(void           *metadata,
 void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
-   // ocall_prefetch(base_addr, (int)type);  // Will cause synchronization issues. Simply disbling will lead to performance enhancement. 
+   ocall_prefetch(base_addr, (int)type);  
 }
 
 /*
