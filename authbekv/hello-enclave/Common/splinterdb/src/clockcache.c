@@ -2124,8 +2124,17 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
  *
  *      Given a disk_addr, allocate entry in the cache and return its page with
  *      a write lock. 
- *      This variant allows collision at iceberg_insert, 
- *      if collision happens, return NULL
+ *      
+ *      The original function assumes that the addr is allocated for the first time 
+ *      and that there is locking to ensure that no other thread may read this addr.
+ *      
+ *      However, when we write from enclave to untrusted cache. We cannot tell if 
+ *      a given addr is written for the first time or not. This ambiguity causes us
+ *      to use clockcache_alloc unsafely that other threads may allocate an entry
+ *      at the same time as clockcache_alloc, causing failure. 
+ * 
+ *      This function adds retry mechanism to clockcache_alloc and serves currently 
+ *      only for the ocall async write interface. 
  *----------------------------------------------------------------------
  */
 page_handle *
