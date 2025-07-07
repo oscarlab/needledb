@@ -720,7 +720,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
          cache_claim(param->cc, param->handle_arr[i]);
          cache_lock(param->cc, param->handle_arr[i]);
       } else {
-         param->handle_arr[i] = cache_alloc(param->cc, param->addr_arr[i], PAGE_TYPE_MISC);
+         param->handle_arr[i] = clockcache_alloc_maybe_fail(g_cc, param->addr_arr[i], PAGE_TYPE_MISC);
       }
    }
 }

@@ -181,4 +181,7 @@ clockcache_init(clockcache          *cc,   // OUT
 void
 clockcache_deinit(clockcache *cc); // IN
 
+page_handle *
+clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type);
+
 #endif // __CLOCKCACHE_H

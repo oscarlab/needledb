@@ -2120,6 +2120,48 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
 
 /*
  *----------------------------------------------------------------------
+ * clockcache_alloc_maybe_fail --
+ *
+ *      Given a disk_addr, allocate entry in the cache and return its page with
+ *      a write lock. 
+ *      This variant allows collision at iceberg_insert, 
+ *      if collision happens, return NULL
+ *----------------------------------------------------------------------
+ */
+page_handle *
+clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type)
+{
+   uint64            entry_no = clockcache_get_free_page(cc,
+                                              CC_ALLOC_STATUS,
+                                              TRUE,  // refcount
+                                              TRUE); // blocking
+   clockcache_entry *entry    = &cc->entry[entry_no];
+   entry->page.disk_addr      = addr;
+   entry->type                = type;
+   uint64 lookup_no = clockcache_divide_by_page_size(cc, entry->page.disk_addr);
+   bool ret = iceberg_insert(&cc->lookup, lookup_no, entry_no);
+
+   if(ret == FALSE) {
+      clockcache_dec_ref(cc, entry_number, tid);
+      entry->status = CC_FREE_STATUS;
+      memset(entry->sig, 0, HASH_SIZE);
+      return NULL;
+   } else {
+      clockcache_log(entry->page.disk_addr,
+                     entry_no,
+                     "alloc: entry %lu addr %lu\n",
+                     entry_no,
+                     entry->page.disk_addr);
+      if (cc->cfg->authentication_debug_mode)
+         platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
+                           entry->page.disk_addr,
+                           entry_no, type);
+      return &entry->page;
+   }
+}
+
+/*
+ *----------------------------------------------------------------------
  * clockcache_try_hard_evict --
  *
  *      Evicts the page with address addr if it is in cache.
