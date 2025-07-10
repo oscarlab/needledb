@@ -102,6 +102,128 @@ int ghash(char *data, int data_len, char *sig, int sig_len) {
   return 0;
 }
 
+int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,
+                                   int plaintext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   uint8_t *ciphertext,
+                                   int *ciphertext_len,
+                                   uint8_t *tag,
+                                   int tag_len)
+{
+    EVP_CIPHER_CTX *ctx;
+    int len = 0;
+    int ret = 0;
+
+    // Create and initialise the context
+    if (!(ctx = EVP_CIPHER_CTX_new())) {
+        return -1;
+    }
+
+    // Initialise the encryption operation using AES-128-GCM.
+    if (1 != EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, NULL, NULL)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Set IV length. GCM recommends 12 bytes.
+    if (1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, iv_len, NULL)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Initialise key and IV
+    if (1 != EVP_EncryptInit_ex(ctx, NULL, NULL, aes_key, iv)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Encrypt plaintext
+    if (1 != EVP_EncryptUpdate(ctx, ciphertext, &len, plaintext, plaintext_len)) {
+        ret = -1;
+        goto out;
+    }
+    *ciphertext_len = len;
+
+    // Finalise the encryption.
+    if (1 != EVP_EncryptFinal_ex(ctx, ciphertext + len, &len)) {
+        ret = -1;
+        goto out;
+    }
+    *ciphertext_len += len;
+
+    // Get the authentication tag
+    if (1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, tag_len, tag)) {
+        ret = -1;
+        goto out;
+    }
+
+out:
+    EVP_CIPHER_CTX_free(ctx);
+    return ret;
+}
+
+int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
+                                   int ciphertext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   const uint8_t *tag,
+                                   int tag_len,
+                                   uint8_t *plaintext,
+                                   int *plaintext_len)
+{
+    EVP_CIPHER_CTX *ctx;
+    int len;
+    int ret = 0;
+
+    // Create and initialise the context
+    if(!(ctx = EVP_CIPHER_CTX_new())) return -1;
+
+    // Initialise the decryption operation.
+    if(1 != EVP_DecryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, NULL, NULL)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Set IV length.
+    if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, iv_len, NULL)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Initialise key and IV
+    if(1 != EVP_DecryptInit_ex(ctx, NULL, NULL, aes_key, iv)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Decrypt ciphertext
+    if(1 != EVP_DecryptUpdate(ctx, plaintext, &len, ciphertext, ciphertext_len)) {
+        ret = -1;
+        goto out;
+    }
+    *plaintext_len = len;
+
+    // Set expected tag value.
+    if(1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, (void*)tag)) {
+        ret = -1;
+        goto out;
+    }
+
+    // Finalise the decryption. A successful finalisation operation will
+    // return 1, anything else is a failure - the plaintext is not
+    // authenticated and should be discarded.
+    if(EVP_DecryptFinal_ex(ctx, plaintext + len, &len) <= 0) {
+        ret = -1;
+        goto out;
+    }
+    *plaintext_len += len;
+
+out:
+    EVP_CIPHER_CTX_free(ctx);
+    return ret;
+}
+
 ////////////////////////////////////////////////////////////////////
 //static unsigned char *key = (unsigned char*)"This is your secret";
 int old_ghash(char *data, int data_len, char *sig, int sig_len)
