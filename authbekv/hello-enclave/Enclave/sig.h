@@ -26,4 +26,22 @@ void print_sig(char *data, int data_len, char *info);
 void hash_bench();
 void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig);
 
+int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,
+                                   int plaintext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   uint8_t *ciphertext,
+                                   int *ciphertext_len,
+                                   uint8_t *tag,
+                                   int tag_len);
+int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
+                                   int ciphertext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   const uint8_t *tag,
+                                   int tag_len,
+                                   uint8_t *plaintext,
+                                   int *plaintext_len);
+
+
 #endif //_SIG_H_
