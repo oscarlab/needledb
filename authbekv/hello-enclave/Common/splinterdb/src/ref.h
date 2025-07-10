@@ -5,6 +5,7 @@
 typedef struct page_reference {
   uint64 addr;
   char hash[HASH_SIZE];
+  uint64 iv;
 } page_reference;
 
 #endif
