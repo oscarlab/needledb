@@ -44,7 +44,7 @@ endif
 # App_Cpp_Files := App/App.cpp $(wildcard App/Edger8rSyntax/*.cpp) $(wildcard App/TrustedLibrary/*.cpp)
 App_Cpp_Files := App/App.cpp App/sgx_utils/sgx_utils.cpp
 # App_Include_Paths := -IInclude -IApp -I$(SGX_SDK)/include
-App_Include_Paths := -IApp  -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
+App_Include_Paths := -IApp  -I/usr/lib/gcc/x86_64-linux-gnu/13/include \
 			-ICommon/splinterdb/tests \
 			-ICommon/splinterdb/src/platform_linux \
 			-ICommon/splinterdb/src \
@@ -188,7 +188,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
 #       Enclave/splinter_test_insert_async_lookup_threaded.c \
 
 
-Enclave_C_Flags := $(SGX_COMMON_CFLAGS) -march=native -nostdinc -fvisibility=hidden -fpie -fstack-protector $(Enclave_Include_Paths) \
+Enclave_C_Flags := $(SGX_COMMON_CFLAGS) -march=native -nostdinc -fcommon -fvisibility=hidden -fpie -fstack-protector $(Enclave_Include_Paths) \
 	-DSGX_MEMTABLE -DSGX_MEMTABLE_DEBUG -DSGX_CODE -DSPLINTERDB_PLATFORM_DIR=platform_sgx $(GIT_VERSION_CFLAGS)
 Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
 Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefaultlibs -nostartfiles -L$(SGX_LIBRARY_PATH) \
