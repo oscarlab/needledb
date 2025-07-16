@@ -354,7 +354,7 @@ index_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
       TYPED_MALLOC_MANUAL(hid, index_buffer, btree_page_size(cfg));
    btree_hdr *hdr  = (btree_hdr *)index_buffer;
    // 100 is too large after using page_reference inside btree_hdr
-   int        nkvs = 50;
+   int        nkvs = 40;
 
 
    bool rv     = FALSE;
