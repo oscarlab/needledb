@@ -221,6 +221,12 @@ void
 clockcache_assert_no_locks_held(clockcache *cc);
 
 void
+clockcache_assert_me_no_refs_and_pins(clockcache *cc);
+
+void
+clockcache_assert_me_refs_and_pins(clockcache *cc, uint64_t count);
+
+void
 clockcache_print(platform_log_handle *log_handle, clockcache *cc);
 
 bool
@@ -480,6 +486,20 @@ clockcache_assert_no_locks_held_virtual(cache *c)
 }
 
 void
+clockcache_assert_me_no_refs_and_pins_virtual(cache *c)
+{
+   clockcache *cc = (clockcache *)c;
+   clockcache_assert_me_no_refs_and_pins(cc);
+}
+
+void
+clockcache_assert_me_refs_and_pins_virtual(cache *c, uint64_t count)
+{
+   clockcache *cc = (clockcache *)c;
+   clockcache_assert_me_refs_and_pins(cc, count);
+}
+
+void
 clockcache_print_virtual(platform_log_handle *log_handle, cache *c)
 {
    clockcache *cc = (clockcache *)c;
@@ -595,6 +615,8 @@ static cache_ops clockcache_ops = {
    .cleanup           = clockcache_wait_virtual,
    .assert_ungot      = clockcache_assert_ungot_virtual,
    .assert_free       = clockcache_assert_no_locks_held_virtual,
+   .assert_me_no_refs = clockcache_assert_me_no_refs_and_pins_virtual,
+   .assert_me_refs    = clockcache_assert_me_refs_and_pins_virtual,
    .print             = clockcache_print_virtual,
    .print_stats       = clockcache_print_stats_virtual,
    .io_stats          = clockcache_io_stats_virtual,
@@ -861,7 +883,6 @@ clockcache_wait(clockcache *cc)
    io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
 }
 
-
 /*
  *-----------------------------------------------------------------------------
  * ref counts
@@ -883,7 +904,7 @@ clockcache_get_ref_internal(clockcache *cc, uint64 entry_number)
           + entry_number / cc->cfg->cacheline_capacity;
 }
 
-static inline uint16
+static inline volatile uint8
 clockcache_get_ref(clockcache *cc, uint64 entry_number, uint64 counter_no)
 {
    counter_no %= CC_RC_WIDTH;
@@ -980,6 +1001,32 @@ clockcache_assert_no_refs_and_pins(clockcache *cc)
       }
    }
 }
+
+void
+clockcache_assert_me_no_refs_and_pins(clockcache *cc)
+{
+   threadid i;
+   uint32   j;
+   const threadid tid = platform_get_tid();
+   for (j = 0; j < cc->cfg->page_capacity; j++) {
+     int refs = clockcache_get_ref(cc, j, tid);
+     platform_assert(refs == 0);
+   }
+}
+
+void
+clockcache_assert_me_refs_and_pins(clockcache *cc, uint64_t count)
+{
+   threadid i;
+   uint32   j;
+   const threadid tid = platform_get_tid();
+   uint64_t my_sum = 0;
+   for (j = 0; j < cc->cfg->page_capacity; j++) {
+     my_sum += clockcache_get_ref(cc, j, tid);
+   }
+   platform_assert(my_sum == count);
+}
+
 
 void
 clockcache_assert_no_locks_held(clockcache *cc)
@@ -1177,7 +1224,7 @@ clockcache_get_write(clockcache *cc, uint64 entry_number)
    // Wait for readers to finish
    for (threadid thr_i = 0; thr_i < CC_RC_WIDTH; thr_i++) {
       if (tid % CC_RC_WIDTH != thr_i) {
-         while (clockcache_get_ref(cc, entry_number, thr_i)) {
+	      while (clockcache_get_ref(cc, entry_number, thr_i)) {
             platform_sleep(1);
          }
       } else {
@@ -2305,7 +2352,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
    clockcache_entry *entry;
    platform_status   status;
    uint64            start, elapsed;
-   int               r; 
+   int               r;
 
    // We expect entry_number to be valid, but it's still validated below
    // in case some arithmetic goes wrong.
@@ -2452,7 +2499,6 @@ clockcache_get_internal(clockcache   *cc,        // IN
    *page = &entry->page;
    return FALSE;
 }
-
 
 /*
  *----------------------------------------------------------------------
@@ -3603,3 +3649,142 @@ void reset_enable_print()
    enable_print = FALSE;
 }
 
+/*
+ *======================================================================
+ * ENCLAVE-SPECIFIC CLOCKCACHE UTILITY FUNCTIONS
+ *======================================================================
+ * 
+ * The following functions are specialized versions of clockcache 
+ * operations designed for use within secure enclaves. These functions
+ * differ from their standard counterparts primarily in how they handle
+ * thread ID and syscall.
+ *
+ * Key differences from standard clockcache functions:
+ * - Thread ID (tid) must be passed as a parameter if required in non-enclave version
+ * - Maintain same locking semantics and return codes as standard versions
+ * - Must not contain syscalls
+ *
+ *======================================================================
+ */
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_get_read_from_enclave
+ *      This function is a copy of non-blocking read lock function.
+ *      
+ *      Have to have a special enclave version of this 
+ *      because we cannot obtain tid through platform_get_tid()
+ *      
+ *      returns:
+ *      - GET_RC_SUCCESS if a read lock was obtained
+ *      - GET_RC_EVICTED if the entry was evicted
+ *      - GET_RC_CONFLICT if another thread holds a write lock
+ *
+ *      does not block
+ *----------------------------------------------------------------------
+ */
+static get_rc
+clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access, threadid tid)
+{
+   // first check if write lock is held
+   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (UNLIKELY(cc_writing)) {
+      return GET_RC_CONFLICT;
+   }
+
+   // then obtain the read lock
+   clockcache_inc_ref(cc, entry_number, tid);
+
+   // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
+   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
+   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (LIKELY(!cc_free && !cc_writing)) {
+      // test and test and set to reduce contention
+      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      }
+      return GET_RC_SUCCESS;
+   }
+
+   // cannot hold the read lock (either write lock is held or entry has been
+   // evicted), dec ref and return
+   clockcache_dec_ref(cc, entry_number, tid);
+
+   if (cc_free) {
+      return GET_RC_EVICTED;
+   }
+
+   // must be cc_writing
+   debug_assert(cc_writing);
+   return GET_RC_CONFLICT;
+}
+
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_try_copy_page_into_enclave
+ * 
+ *      This function is called inside the enclave. 
+ *      It tries to check if addr is present in untrusted cache
+ *      and, if present, copies the page into enclave memory.
+ *
+ *      returns:
+ *      - clockcache_page_size if successful
+ *      - 0 if failed
+ *
+ *----------------------------------------------------------------------
+ */
+int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
+                                          uint64        addr,     // IN
+                                          threadid      tid,      // IN
+                                          void         *buffer)      // OUT
+{
+   debug_assert(addr % clockcache_page_size(untrusted_cc) == 0);
+   uint64 entry_number = CC_UNMAPPED_ENTRY;
+   uint64            lookup_no    = clockcache_divide_by_page_size(untrusted_cc, addr);
+   debug_only uint64 base_addr    = clockcache_extent_base_addr(untrusted_cc, addr);
+   (void)base_addr;
+   clockcache_entry *entry;
+   platform_status   status;
+   uint64            start, elapsed;
+   int               r; 
+
+   // We expect entry_number to be valid, but it's still validated below
+   // in case some arithmetic goes wrong.
+   entry_number = clockcache_lookup(untrusted_cc, addr);
+
+   if (entry_number != CC_UNMAPPED_ENTRY) {
+         switch (clockcache_try_get_read_from_enclave(untrusted_cc, entry_number, TRUE, tid)) {
+            case GET_RC_CONFLICT:
+               return 0;
+            case GET_RC_EVICTED:
+               return 0;
+            case GET_RC_SUCCESS:
+               if (clockcache_get_entry(untrusted_cc, entry_number)->page.disk_addr
+                   != addr) {
+                  // this also means we raced with eviction and really lost
+                  clockcache_dec_ref(untrusted_cc, entry_number, tid);
+                  return 0;
+               }
+               break;
+            default:
+               platform_assert(0);
+         }
+         while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
+            clockcache_wait(untrusted_cc);
+         }
+
+         entry = clockcache_get_entry(untrusted_cc, entry_number);
+         
+         memcpy(buffer, entry->page.data, clockcache_page_size(untrusted_cc)); 
+
+         if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+            clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+         }
+         clockcache_dec_ref(untrusted_cc, entry_number, tid);
+         return (int)clockcache_page_size(untrusted_cc); 
+   } else {
+      return 0;
+   }
+
+}
