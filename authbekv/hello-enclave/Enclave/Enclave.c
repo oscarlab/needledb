@@ -35,6 +35,43 @@ struct timer_dev *timer = NULL;
 #define NUM_MEMTABLES_PER_TABLE (2)
 #define NUM_CONFIG (1)
 
+//////////////////////////////////////
+#define MAX_REQUESTS (500)
+typedef struct {
+   void      *buf;
+   uint64     bytes;
+   uint64     addr;
+   volatile int status;
+} pread_request_t;
+
+typedef struct {
+   volatile uint32_t head;
+   volatile uint32_t tail;
+   uint32_t capacity;
+   pread_request_t requests[MAX_REQUESTS];
+} request_queue_t;
+
+static request_queue_t *queue;
+
+pread_request_t *submit_pread_request(void *buf, uint64 bytes, uint64 addr) {
+   uint32_t current_tail = __atomic_load_n(&queue->tail, __ATOMIC_ACQUIRE);
+   uint32_t next_tail = (current_tail + 1) % queue->capacity;
+   
+   if (next_tail == __atomic_load_n(&queue->head, __ATOMIC_ACQUIRE)) {
+       return NULL;
+   }
+   
+   pread_request_t* req = &queue->requests[current_tail];
+   req->buf = buf;
+   req->bytes = bytes;
+   req->addr = addr;
+   req->status = 0;
+
+   __atomic_store_n(&queue->tail, next_tail, __ATOMIC_RELEASE);
+   return req;
+}
+//////////////////////////////////////
+
 extern void laio_callback(io_async_req *req);
 
 // Global variables
@@ -105,23 +142,81 @@ int authbekv_fs_close(int fd) {
 }
 
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
-   sgx_status_t ret;
-   unsigned long read_bytes;
-   ret = ocall_pread(&read_bytes, buf, bytes, addr);
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(read_bytes == bytes);
+   pread_request_t *req = submit_pread_request(buf, bytes, addr);
+   if (req == NULL) {
+      platform_default_log("Failed to submit pread request: queue full\n");
+      return -1; // Indicate failure
+   }
+   while (!req->status) {
+      platform_sleep(1);
+   }
+
+   req->status = 1;
+
    return bytes;
+
+   // sgx_status_t ret;
+   // unsigned long read_bytes;
+   // unsigned long total = 0;
+   // const unsigned long CHUNK = 25 * 4 * 1024;          // keep ocall buffers small
+
+   // // platform_default_log("%s is called\n", __func__);
+   // // platform_default_log("ocall_pread  length=%lu, addr=%lx\n", bytes, addr);
+
+   // while (total < bytes) {
+   //    unsigned long todo = (bytes - total > CHUNK) ? CHUNK : (bytes - total);
+
+   //    sgx_status_t st = ocall_pread(&read_bytes,
+   //                                  (void *)((uintptr_t)buf + total),   // advance dest ptr
+   //                                  todo,
+   //                                  addr + total);
+
+   //    if (st != SGX_SUCCESS || read_bytes != todo)
+   //       return st;                      // or map to your own error code
+
+   //    total += read_bytes;
+   // }
+
+   // // platform_default_log("ocall_pread  returned\n");
+   // platform_assert(total == bytes);
+   // return bytes;
+   // // */
+   // return bytes;
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
+   // unsigned long untrusted_buf;
+   // sgx_status_t ret;
+
+   // unsigned long written_bytes;
+   // platform_default_log("%s is called\n", __func__);
+   // ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
+   // platform_assert(ret == SGX_SUCCESS);
+   // platform_assert(written_bytes == bytes);
+   // return bytes;
    unsigned long untrusted_buf;
    sgx_status_t ret;
 
    unsigned long written_bytes;
-   platform_default_log("%s is called\n", __func__);
-   ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(written_bytes == bytes);
+   // platform_default_log("%s is called\n", __func__);
+   // platform_default_log("ocall_pwrite length=%ld, addr=%lx\n", bytes);
+   // ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
+   unsigned long total = 0;
+   const unsigned long CHUNK = 25 * 4 * 1024;
+
+   while (total < bytes) {
+      unsigned long todo = (bytes - total > CHUNK) ? CHUNK : (bytes - total);
+      sgx_status_t st = ocall_pwrite(&written_bytes,
+                                    buf + total,
+                                    todo,
+                                    addr + total);
+      if (st != SGX_SUCCESS || written_bytes != todo)
+         return st;                     // or handle error
+      total += todo;
+   }
+   // platform_default_log("ocall_pwrite returned\n");
+   // platform_assert(ret == SGX_SUCCESS);
+   platform_assert(total == bytes);
    return bytes;
 }
 
@@ -147,7 +242,7 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                   unsigned long *untrusted_ts) { // task system pointer
 
    int ptr;
-   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts);
+   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts, (void**)&queue);
    platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
    return 0;

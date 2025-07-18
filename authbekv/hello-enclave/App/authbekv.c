@@ -72,6 +72,68 @@ extern int timerdev_deinit(struct timer_dev** timer);
  */
 extern void* timerdev_task(void* arg);
 
+//////////////////////////////////////
+#define MAX_REQUESTS (500)
+#define MAX_WORKER_THREADS (8)
+typedef struct {
+   void      *buf;
+   uint64     bytes;
+   uint64     addr;
+   volatile int status;
+} pread_request_t;
+
+typedef struct {
+   volatile uint32_t head;
+   volatile uint32_t tail;
+   uint32_t capacity;
+   pread_request_t requests[MAX_REQUESTS];
+} request_queue_t;
+
+static request_queue_t *queue;
+static pthread_t g_worker_threads[MAX_WORKER_THREADS];
+
+void* worker_thread(void* arg) {
+   while (1) {
+       uint32_t current_head = __atomic_load_n(&queue->head, __ATOMIC_ACQUIRE);
+       if (current_head == __atomic_load_n(&queue->tail, __ATOMIC_ACQUIRE)) {
+           usleep(1); // Or use more sophisticated waiting
+           continue;
+       }
+       
+       pread_request_t* req = &queue->requests[current_head];
+       if (req->status == 0) {
+            // uint64 start = host_nanos();
+
+            char *buf = (char *)req->buf;
+            unsigned long bytes = req->bytes;
+            long addr = req->addr;
+
+            // Make sure bytes and adddr are page-aligned
+            platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
+            platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
+         
+            cache *cc = (cache*) g_cc;
+         
+            int copied_len = 0;
+            while (copied_len < bytes) {
+               page_reference ref = {.addr = addr + copied_len};
+               page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+               memcpy(buf + copied_len, ph->data, g_al.cfg->io_cfg->page_size);
+               cache_unget(cc, ph);
+               copied_len += g_al.cfg->io_cfg->page_size;
+            }
+            read_count += 1;
+            // read_time_ns += (host_nanos() - start);
+           
+            req->status = 1;
+           
+           __atomic_store_n(&queue->head, (current_head + 1) % queue->capacity, __ATOMIC_RELEASE);
+       }
+   }
+   return NULL;
+}
+//////////////////////////////////////
+
 void create_timer_task() {
   int ret = timerdev_init(&timer_dev_mem);
   platform_default_log("%s: timer_dev_mem=%p\n", __func__, timer_dev_mem);
@@ -316,6 +378,7 @@ typedef struct {
 
 int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 {
+   platform_default_log("ocall_io_setup started\n");
     cc_ptr[0] = (uint64) g_cc;
     laioh_ptr[0] = (uint64) g_io;
     fd[0] = (uint64) g_io->fd;
@@ -327,10 +390,23 @@ int ocall_io_destroy(void)
    return 0;
 }
 
-int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
+int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, void **queue_e) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
+
+   queue = TYPED_MALLOC_MANUAL(platform_get_heap_id(), queue, sizeof(request_queue_t));
+   memset(queue, 0, sizeof(request_queue_t));
+   queue->capacity = MAX_REQUESTS;
+   *queue_e = ((void*)queue);
+
+   for (int i = 0; i < MAX_WORKER_THREADS; i++) {
+      if (pthread_create(&g_worker_threads[i], NULL, worker_thread, 
+                        (void*)(intptr_t)i) != 0) {
+          platform_default_log("Failed to create worker thread %d\n", i);
+      }
+  }
+  platform_default_log("ocall_io_setup finished\n");
     
    return 0;
 }
