@@ -881,7 +881,8 @@ clockcache_extent_size(const clockcache *cc)
 void
 clockcache_wait(clockcache *cc)
 {
-   io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
+   // should do no-op. There is no IO to cleanup.
+   // io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
 }
 
 /*
@@ -3671,7 +3672,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
                platform_assert(0);
          }
          while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            ocall_laio_cleanup(0);
+            continue;
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);

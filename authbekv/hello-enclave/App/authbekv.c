@@ -72,7 +72,6 @@ typedef struct {
    clockcache_config  *cfg;                     // IN
    task_system *       ts;                      // IN
    platform_heap_id    hid;                     // IN
-   uint64              req_ptr;                 // IN
    uint64              callback_code;           // IN
    uint64 *            addr_arr;                // IN array of page addrs
    bool *              was_async_arr;
@@ -518,17 +517,6 @@ void async_reader_thread(void *arg1, void *arg2)
       }
    } while (need_retry);
 
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   int ptr;
-   int ret = ecall_laio_callback(global_eid, &ptr,
-                                 (uint64)param->handle_arr,
-                                 param->num_pages,
-                                 (uint64)param->req_ptr,
-                                 g_al.cfg->io_cfg->page_size,
-                                 ASYNC_OP_READ);
-   platform_assert(ret == SGX_SUCCESS);
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
-
    platform_semaphore_destroy(&param->batch_sema);
 
    for (k = 0; k < param->num_pages; k++) {
@@ -766,7 +754,28 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
 
 void ocall_prefetch(unsigned long addr, int type)
 {
-  cache_prefetch((cache*)g_cc, addr, (page_type)type);
+   int i;
+   platform_status rc;
+   async_param *param;
+   unsigned long count = g_cc->cfg->pages_per_extent;
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+
+   param = TYPED_ZALLOC(g_hid, param);
+   param->cc = (cache *)g_cc;
+   param->num_pages = count;
+   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
+   param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
+   param->was_async_arr= TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
+   param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+
+   for (i = 0; i < param->num_pages; i++) {
+      param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+   }
+
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+
+   return 0;
 }
 
 ///////////////////////////////////////////

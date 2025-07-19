@@ -40,7 +40,7 @@
 #define CC_CLEANER_GAP 512
 
 /* number of events to poll for during clockcache_wait */
-#define CC_DEFAULT_MAX_IO_EVENTS 128
+#define CC_DEFAULT_MAX_IO_EVENTS 32
 
 /*
  *-----------------------------------------------------------------------------
@@ -882,7 +882,6 @@ clockcache_wait(clockcache *cc)
 {
    io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
 }
-
 
 /*
  *-----------------------------------------------------------------------------
