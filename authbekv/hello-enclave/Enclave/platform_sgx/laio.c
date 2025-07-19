@@ -35,8 +35,6 @@ extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc,
                                       unsigned long *untrusted_al, 
                                       unsigned long *untrusted_ts,
                                       unsigned long *untrusted_async_write_params_per_thread);
-);
-
 
 #define LAIO_HAND_BATCH_SIZE 32
 

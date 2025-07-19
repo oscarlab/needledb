@@ -155,14 +155,6 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-
-int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
-                   unsigned long *untrusted_al, // allocator pointer
-                   unsigned long *untrusted_ts, // task system pointer
-                   unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
-}
-
 int authbekv_fs_pread_buffer_setup() {
    ocall_pread_buffer_setup();
    return 0;
@@ -178,13 +170,11 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   int ptr;
-   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
-   platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
-                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
+   platform_assert(ret == SGX_SUCCESS &&
+                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
    return 0;
 }
-
 
 void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
    untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
