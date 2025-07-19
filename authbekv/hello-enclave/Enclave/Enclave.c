@@ -153,6 +153,18 @@ int authbekv_fs_pread_buffer_destroy(void) {
    return 0;
 }
 
+// o_cc, o_al, o_ts are pointers to data structures in untrusted memory
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
+                                  unsigned long *untrusted_al, // allocator pointer
+                                  unsigned long *untrusted_ts) { // task system pointer
+
+   int ptr;
+   sgx_status_t ret = ocall_get_untrusted_ptr(&ptr, untrusted_cc, untrusted_al, untrusted_ts);
+   platform_assert(ret == SGX_SUCCESS && ptr == 0 &&
+                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
+   return 0;
+}
+
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
