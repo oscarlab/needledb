@@ -13,15 +13,12 @@ RUN groupadd -g 995 sgx
 RUN useradd -u 1004 jenkins
 RUN usermod -aG sgx jenkins
 
-# Add Node.js v10 APT repo
+# Add Node.js 22.x LTS
 
 RUN apt-get clean
 RUN apt-get update
-RUN apt-get install -y curl gnupg
 
-RUN curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | apt-key add -
-
-RUN sh -c "echo deb https://deb.nodesource.com/node_14.x noble main > /etc/apt/sources.list.d/nodesource.list"
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - 
 
 # Packages needed to build filesystem and run xfstests
 RUN apt-get clean
