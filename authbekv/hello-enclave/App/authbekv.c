@@ -282,26 +282,6 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
    return bytes;
 }
 
-unsigned long ocall_load_page_for_pread(unsigned long num_remaining_pages, unsigned long addr)
-{
-   uint64 start = host_nanos();
-   uint64 page_size = g_al.cfg->io_cfg->page_size;
-
-   platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
-
-   cache *cc = (cache*) g_cc;
-
-   int loaded_num = 0;
-   while (loaded_num < num_remaining_pages) {
-      page_reference ref = {.addr = addr + (loaded_num * page_size)};
-      page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-      loaded_num++;
-   }
-   read_count += 1;
-   read_time_ns += (host_nanos() - start);
-   return num_remaining_pages;
-}
-
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
 {
    int page_size = g_al.cfg->io_cfg->page_size;
