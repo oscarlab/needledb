@@ -327,6 +327,14 @@ int ocall_io_destroy(void)
    return 0;
 }
 
+int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
+   *untrusted_cc = (uint64) g_cc;
+   *untrusted_al = (uint64) &g_al;
+   *untrusted_ts = (uint64) g_ts;
+    
+   return 0;
+}
+
 void
 test_async_callback(cache_async_ctxt *ctxt)
 {
@@ -645,7 +653,7 @@ int ocall_fs_write_async(unsigned long req_ptr, unsigned long count, unsigned lo
 void ocall_laio_cleanup(unsigned long count)
 {
   //platform_default_log("%s is caled\n", __func__);
-  //cache_cleanup((cache*)g_cc);
+  cache_cleanup((cache*)g_cc);
 }
 
 void ocall_laio_cleanup_all(void)
@@ -655,10 +663,10 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-void ocall_register_thread() {
+uint64 ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
-
+   return platform_get_tid();
 }
 
 void ocall_deregister_thread() {
