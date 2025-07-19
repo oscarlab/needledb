@@ -4,8 +4,7 @@ pipeline {
   agent {
     dockerfile { filename 'CI/Dockerfile-18.04'
       args '--device=/dev/sgx_enclave -v /var/run/aesmd:/var/run/aesmd --group-add=sgx'
-    	label 'nigel'
-     }
+      label 'sgx1'}
   }
 
   stages {
@@ -66,7 +65,7 @@ pipeline {
       }
     }
 
-	stage('Corruption Tests') {
+    stage('Corruption Tests') {
       steps {
         timeout(time: 20, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {

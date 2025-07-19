@@ -4,6 +4,7 @@
 #include "platform.h"
 
 __thread threadid xxxtid;
+__thread threadid untrusted_tid;
 
 bool platform_use_hugetlb = FALSE;
 bool platform_use_mlock = FALSE;
