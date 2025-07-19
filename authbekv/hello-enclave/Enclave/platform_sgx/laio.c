@@ -106,6 +106,9 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
+   status = authbekv_fs_pread_buffer_setup();
+   platform_assert(status == 0);
+
    unsigned long untrusted_async_write_params_per_thread;
    authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
                               (unsigned long *)&untrusted_al,
@@ -132,6 +135,8 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
+   status = authbekv_fs_pread_buffer_destroy();
+   platform_assert(status == 0);
    platform_free(io->heap_id, io->req);
 }
 
@@ -146,33 +151,21 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
-   uint64 offset = 0;
-   uint64 page_size = untrusted_cc->cfg->io_cfg->page_size;
-   platform_assert(bytes % page_size == 0);
 
-   do {
-      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr + offset, tid, (char*)buf + offset);
-      offset += ret;
+   if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
+      // Almost all laio_read only reads one page.
+      // For convenience, this function expects to copy only one page.
+      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
    }
-   while(offset < bytes && ret == page_size); 
+   if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
+      ret = authbekv_fs_pread(buf, bytes, addr);
+   }
+
    
-   if(offset == bytes) {
+   if (ret == bytes) {
       return STATUS_OK;
-   } else {
-      uint64 num_remaining_pages = (bytes - offset) / page_size;
-
-      ret = authbekv_fs_load_untrusted_page_for_pread(num_remaining_pages, addr + offset);
-
-      clockcache_copy_into_enclave_after_load(untrusted_cc, addr + offset, num_remaining_pages, tid, (char*)buf + offset);
-      
-      if(ret == num_remaining_pages) {
-         return STATUS_OK;
-      } else {
-         return STATUS_IO_ERROR;
-      }
    }
-
-   platform_assert(0); // Should not reach here
+   return STATUS_IO_ERROR;
 }
 
 platform_status
