@@ -3788,3 +3788,54 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
    }
 
 }
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_alloc_maybe_fail --
+ *
+ *      Given a disk_addr, allocate entry in the cache and return its page with
+ *      a write lock. 
+ *      
+ *      The original function assumes that the addr is allocated for the first time 
+ *      and that there is locking to ensure that no other thread may read this addr.
+ *      
+ *      However, when we write from enclave to untrusted cache. We cannot tell if 
+ *      a given addr is written for the first time or not. This ambiguity causes us
+ *      to use clockcache_alloc unsafely that other threads may allocate an entry
+ *      at the same time as clockcache_alloc, causing failure. 
+ * 
+ *      This function adds retry mechanism to clockcache_alloc and serves currently 
+ *      only for the ocall async write interface. 
+ *----------------------------------------------------------------------
+ */
+page_handle *
+clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type)
+{
+   uint64            entry_no = clockcache_get_free_page(cc,
+                                              CC_ALLOC_STATUS,
+                                              TRUE,  // refcount
+                                              TRUE); // blocking
+   clockcache_entry *entry    = &cc->entry[entry_no];
+   entry->page.disk_addr      = addr;
+   entry->type                = type;
+   uint64 lookup_no = clockcache_divide_by_page_size(cc, entry->page.disk_addr);
+   bool ret = iceberg_insert(&cc->lookup, lookup_no, entry_no);
+
+   if(ret == FALSE) {
+      clockcache_dec_ref(cc, entry_no, platform_get_tid());
+      entry->status = CC_FREE_STATUS;
+      memset(entry->sig, 0, HASH_SIZE);
+      return NULL;
+   } else {
+      clockcache_log(entry->page.disk_addr,
+                     entry_no,
+                     "alloc: entry %lu addr %lu\n",
+                     entry_no,
+                     entry->page.disk_addr);
+      if (cc->cfg->authentication_debug_mode)
+         platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
+                           entry->page.disk_addr,
+                           entry_no, type);
+      return &entry->page;
+   }
+}

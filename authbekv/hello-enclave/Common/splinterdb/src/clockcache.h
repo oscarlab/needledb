@@ -186,5 +186,6 @@ int clockcache_try_copy_page_into_enclave(clockcache   *cc,        // IN
                                           threadid      tid,      // IN
                                           void         *buffer);
 
+page_handle * clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type);
 
 #endif // __CLOCKCACHE_H
