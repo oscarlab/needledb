@@ -629,7 +629,6 @@ void sync_writer_thread(void *arg1, void *arg2)
          }
       }
    }
-   }
 
    int ptr;
    int ret = ecall_laio_callback(global_eid, &ptr,
