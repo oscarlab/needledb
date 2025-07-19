@@ -349,7 +349,8 @@ void ocall_pread_buffer_destroy(void) {
           ocall_pread_buffers[i] = NULL;
       }
   }
-  
+}
+
 int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
