@@ -3655,6 +3655,7 @@ void reset_enable_print()
  *======================================================================
  * 
  * The following functions are specialized versions of clockcache 
+
  * functions designed to manupulate untrusted clockcache within enclave. 
  * These functions differ from their standard counterparts primarily 
  * in how they handle thread ID and avoid syscall.
