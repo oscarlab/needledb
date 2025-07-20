@@ -24,6 +24,7 @@
 #include "functional/test.h"
 #include "util.h"
 #include "timer_dev.h"
+#include "async.h"
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -55,6 +56,36 @@ static test_message_generator g_gen;
 /////////////////////////////////////////////
 static uint64 read_count;
 static uint64 read_time_ns;
+
+/////////////////////////////////////////////
+/////////////// async /////////////////////
+/////////////////////////////////////////////
+typedef struct io_async_req authbekv_io_async_req;
+
+typedef struct {
+   cache_async_ctxt    ctxt;
+   platform_semaphore *sema;
+} authbekv_async_ctxt;
+
+typedef struct {
+   cache *             cc;                      // IN
+   clockcache_config  *cfg;                     // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
+   uint64              callback_code;           // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   bool *              was_async_arr;
+   uint64              num_pages;               // IN #of pages to get
+   page_handle **      handle_arr;              // page handles
+   authbekv_async_ctxt* ctxt;                   // async_get() contexts
+   platform_semaphore  batch_sema;              // batch semaphore
+} async_param;
+
+static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
+
+#define ASYNC_OP_READ (1)
+#define ASYNC_OP_WRITE (0)
 
 /////////////////////////////////////////////
 //////////////////// Time Device ////////////
@@ -176,6 +207,18 @@ void authbekv_deinit_untrusted_cache() {
    platform_free(g_hid, g_io);
    platform_free(g_hid, g_splinter_cfg);
    platform_heap_destroy(&g_hh);
+
+   for(int i = 0; i < MAX_THREADS; i++) {
+      if (g_async_write_param_per_thread[i] != NULL) {
+         platform_assert(g_async_write_param_per_thread[i]->addr_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->addr_arr);
+         platform_assert(g_async_write_param_per_thread[i]->handle_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->handle_arr);
+
+         platform_free(g_hid, g_async_write_param_per_thread[i]);
+         g_async_write_param_per_thread[i] = NULL;
+      }
+   }
 }
 
 // OCall implementations
@@ -296,31 +339,6 @@ void ocall_free(unsigned long buf)
    platform_free(hid, addr);
 }
 
-typedef struct io_async_req authbekv_io_async_req;
-
-typedef struct {
-   cache_async_ctxt    ctxt;
-   platform_semaphore *sema;
-} authbekv_async_ctxt;
-
-typedef struct {
-   cache *             cc;                      // IN
-   clockcache_config  *cfg;                     // IN
-   task_system *       ts;                      // IN
-   platform_heap_id    hid;                     // IN
-   uint64              req_ptr;                 // IN
-   uint64              callback_code;           // IN
-   uint64 *            addr_arr;                // IN array of page addrs
-   bool *              was_async_arr;
-   uint64              num_pages;               // IN #of pages to get
-   page_handle **      handle_arr;              // page handles
-   authbekv_async_ctxt* ctxt;                   // async_get() contexts
-   platform_semaphore  batch_sema;              // batch semaphore
-} async_param;
-
-#define ASYNC_OP_READ (1)
-#define ASYNC_OP_WRITE (0)
-
 int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 {
     cc_ptr[0] = (uint64) g_cc;
@@ -351,12 +369,11 @@ void ocall_pread_buffer_destroy(void) {
   }
 }
 
-int ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts) {
+void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
-    
-   return 0;
+   *untrusted_async_write_params_per_thread = (uint64) g_async_write_param_per_thread;
 }
 
 void
@@ -601,77 +618,111 @@ int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned lon
 
 void sync_writer_thread(void *arg1, void *arg2)
 {
-   async_param *param = (async_param *)arg1;
-   const uint64 *addr_arr = param->addr_arr;
-   page_handle **handle_arr = param->handle_arr;
-   cache *cc = param->cc;
-   cache_assert_me_no_refs(cc);
-   uint64 i, k;
-   const uint64 num_pages = param->num_pages;
 
-   for (i = 0; i < num_pages; i++) {
-      page_handle tmp = { .disk_addr = addr_arr[i] };
-      if (cache_present(cc, &tmp)) {
-         page_reference ref = {.addr = addr_arr[i]};
-         handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-         cache_claim(cc, handle_arr[i]);
-         cache_lock(cc, handle_arr[i]);
-      } else {
-         handle_arr[i] = cache_alloc(cc, addr_arr[i], PAGE_TYPE_MISC);
-      }
-   }
+   platform_assert(0); // This function should not be called in the current implementation
 
-   int ptr;
-   int ret = ecall_laio_callback(global_eid, &ptr,
-                                 (uint64)param->handle_arr,
-                                 param->num_pages,
-                                 (uint64)param->req_ptr,
-                                 g_al.cfg->io_cfg->page_size,
-                                 ASYNC_OP_WRITE);
-   platform_assert(ret == SGX_SUCCESS);
+//    async_param *param = (async_param *)arg1;
+//    const uint64 *addr_arr = param->addr_arr;
+//    page_handle **handle_arr = param->handle_arr;
+//    cache *cc = param->cc;
+//    cache_assert_me_no_refs(cc);
+//    uint64 i, k;
+//    const uint64 num_pages = param->num_pages;
 
-   for (k = 0; k < num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_mark_dirty(cc, handle_arr[k]);
-      cache_unlock(cc, handle_arr[k]);
-      cache_unclaim(cc, handle_arr[k]);
-      /* DEP 10/18/24: Isn't this the sync writer thread? */
-      cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
-      cache_unget(cc, handle_arr[k]);
-      handle_arr[k] = NULL;
-   }
-   platform_free(g_hid, param->handle_arr);
-   platform_free(g_hid, param->addr_arr);
-   platform_free(g_hid, param->ctxt);
-   platform_free(g_hid, param);
-   cache_assert_me_no_refs(cc);
+//    for (i = 0; i < num_pages; i++) {
+//       page_handle tmp = { .disk_addr = addr_arr[i] };
+//       if (cache_present(cc, &tmp)) {
+//          page_reference ref = {.addr = addr_arr[i]};
+//          handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+//          cache_claim(cc, handle_arr[i]);
+//          cache_lock(cc, handle_arr[i]);
+//       } else {
+//          handle_arr[i] = cache_alloc(cc, addr_arr[i], PAGE_TYPE_MISC);
+//       }
+//    }
+
+//    int ptr;
+//    int ret = ecall_laio_callback(global_eid, &ptr,
+//                                  (uint64)param->handle_arr,
+//                                  param->num_pages,
+//                                  (uint64)param->req_ptr,
+//                                  g_al.cfg->io_cfg->page_size,
+//                                  ASYNC_OP_WRITE);
+//    platform_assert(ret == SGX_SUCCESS);
+
+//    for (k = 0; k < num_pages; k++) {
+//       platform_assert(handle_arr[k] != NULL);
+//       cache_mark_dirty(cc, handle_arr[k]);
+//       cache_unlock(cc, handle_arr[k]);
+//       cache_unclaim(cc, handle_arr[k]);
+//       /* DEP 10/18/24: Isn't this the sync writer thread? */
+//       cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
+//       cache_unget(cc, handle_arr[k]);
+//       handle_arr[k] = NULL;
+//    }
+//    platform_free(g_hid, param->handle_arr);
+//    platform_free(g_hid, param->addr_arr);
+//    platform_free(g_hid, param->ctxt);
+//    platform_free(g_hid, param);
+//    cache_assert_me_no_refs(cc);
 }
 
-int ocall_fs_write_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
+void ocall_fs_write_async(unsigned long count, unsigned long addr)
 {
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0); 
+
    int i;
    platform_status rc;
-   async_param *param;
+   threadid tid = platform_get_tid();
+   
+   async_write_param *param = g_async_write_param_per_thread[tid];
+   if(param == NULL) {
+      param = TYPED_ZALLOC(g_hid, param);
+      g_async_write_param_per_thread[tid] = param;
+   } 
 
-   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
-
-   param = TYPED_ZALLOC(g_hid, param);
    param->cc = (cache *)g_cc;
-   param->req_ptr = req_ptr;
-   param->num_pages = count;
-   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
-   param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
-   param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+   param->ts = g_ts;
 
-   //platform_log("%s is called, addr=%lx\n", __func__, addr);
-   for (i = 0; i < param->num_pages; i++) {
+   if(param->addr_arr == NULL && param->handle_arr == NULL) {
+      // If the arrays are not allocated, allocate them.
+      // Allocate enough space to prevent reallocation.
+      unsigned long num_pages = 128;
+      if(count > 128) {
+         num_pages = count;
+      }
+
+      param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, num_pages);
+      param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, num_pages);
+      param->curr_arr_size = num_pages;
+   } else if (param->addr_arr != NULL && param->handle_arr != NULL) { 
+      // If the arrays are already allocated, check if we need to resize them
+      if(param->curr_arr_size < count) {
+         platform_free(g_hid, param->addr_arr);
+         platform_free(g_hid, param->handle_arr);
+         param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, count);
+         param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, count);
+         param->curr_arr_size = count;
+      }
+   } else {
+      platform_assert(0); // Should not happen, both should be NULL or both should be non-NULL
+   }
+   
+   for (i = 0; i < count; i++) {
        param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
    }
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, sync_writer_thread, param, FALSE);
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
-
-   return 0;
+   for (i = 0; i < count; i++) {
+      page_handle tmp = { .disk_addr = param->addr_arr[i] };
+      if (cache_present(param->cc, &tmp)) {
+         page_reference ref = {.addr = param->addr_arr[i]};
+         param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
+         cache_claim(param->cc, param->handle_arr[i]);
+         cache_lock(param->cc, param->handle_arr[i]);
+      } else {
+         param->handle_arr[i] = cache_alloc(param->cc, param->addr_arr[i], PAGE_TYPE_MISC);
+      }
+   }
 }
 
 void ocall_laio_cleanup(unsigned long count)
