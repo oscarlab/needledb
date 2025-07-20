@@ -3984,7 +3984,7 @@ clockcache_prefetch_callback_with_semaphore(void           *metadata,
 int
 clockcache_prefetch_with_semaphore(clockcache *cc, uint64 base_addr, page_type type)
 {
-   int ret;
+   int ret = 0;
    io_async_req *req;
    struct iovec *iovec;
    uint64        pages_per_extent = cc->cfg->pages_per_extent;
