@@ -1,9 +1,0 @@
-{
-    "files.associations": {
-        "default_data_config.h": "c",
-        "data.h": "c",
-        "public_platform.h": "c",
-        "string.h": "c",
-        "stdarg.h": "c"
-    }
-}
