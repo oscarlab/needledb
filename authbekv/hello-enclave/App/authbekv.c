@@ -762,8 +762,9 @@ void ocall_prefetch(unsigned long addr, int type)
 
       do {
          rc = platform_semaphore_try_wait(&g_cc->sem);
-         cache_cleanup(g_cc);
+         cache_cleanup((cache*) g_cc);
       } while (STATUS_IS_EQ(rc, STATUS_BUSY));
+      
       platform_assert(SUCCESS(rc));
    }
 }
