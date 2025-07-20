@@ -787,7 +787,7 @@ void ocall_prefetch(unsigned long addr, int type)
    param->type = type;
    param->addr = addr;
 
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
+   platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 
 }
