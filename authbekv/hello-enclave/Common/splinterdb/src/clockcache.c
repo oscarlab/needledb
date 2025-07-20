@@ -3823,6 +3823,7 @@ clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type)
 
    if(ret == FALSE) {
       clockcache_dec_ref(cc, entry_no, platform_get_tid());
+      entry->page.disk_addr = CC_UNMAPPED_ADDR;
       entry->status = CC_FREE_STATUS;
       memset(entry->sig, 0, HASH_SIZE);
       return NULL;
