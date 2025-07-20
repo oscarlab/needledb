@@ -186,6 +186,7 @@ clockcache_deinit(clockcache *cc); // IN
 page_handle *
 clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type);
 
+int
 clockcache_prefetch_with_semaphore(clockcache *cc, uint64 base_addr, page_type type);
 
 #endif // __CLOCKCACHE_H
