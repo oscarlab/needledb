@@ -2026,7 +2026,7 @@ clockcache_init(clockcache          *cc,   // OUT
       TYPED_ARRAY_ZALLOC(cc->heap_id, cc->pincount, cc->cfg->page_capacity);
 
    /* initialize semaphore for async read */
-   platform_semaphore_init(cc->sem, 0, platform_get_heap_id());
+   platform_semaphore_init(&cc->sem, 0, platform_get_heap_id());
 
    /* The hands and associated page */
    cc->free_hand  = 0;
@@ -3965,7 +3965,7 @@ clockcache_prefetch_callback_with_semaphore(void           *metadata,
       debug_assert(entry_no == clockcache_lookup(cc, addr));
    }
 
-   platform_semaphore_post(cc->sem);
+   platform_semaphore_post(&cc->sem);
 
    if (cc->cfg->use_stats) {
       threadid tid = platform_get_tid();
@@ -4045,7 +4045,7 @@ clockcache_prefetch_with_semaphore(clockcache *cc, uint64 base_addr, page_type t
                   // start a new IO req
                   req                          = io_get_async_req(cc->io, TRUE);
                   void *req_metadata           = io_get_metadata(cc->io, req);
-                  *(prefetch_ctxt **)req_metadata = cc;
+                  *(clockcache **)req_metadata = cc;
                   iovec                        = io_get_iovec(cc->io, req);
                   req_start_addr               = addr;
                }

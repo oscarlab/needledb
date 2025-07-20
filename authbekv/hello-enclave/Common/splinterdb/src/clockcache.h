@@ -155,12 +155,6 @@ struct clockcache {
    task_system *ts;
 };
 
-struct prefetch_ctxt {
-   clockcache* cc;
-   platform_semaphore* sem;
-}
-
-
 /*
  *-----------------------------------------------------------------------------
  * Function declarations
@@ -212,23 +206,5 @@ clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
 
 int
 clockcache_prefetch_with_semaphore(clockcache *cc, uint64 base_addr, page_type type);
-
-int clockcache_copy_into_enclave_after_load(clockcache   *untrusted_cc,    // IN
-                                            uint64        addr,            // IN
-                                            uint64        count,           // IN
-                                            threadid      tid,             // IN
-                                            void         *buffer);         // OUT
-
-void
-clockcache_unlock_from_enclave(clockcache *untrusted_cc, page_handle *page);
-
-void
-clockcache_unclaim_from_enclave(clockcache *untrusted_cc, page_handle *page);
-
-void
-clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threadid tid);
-
-void
-clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
 
 #endif // __CLOCKCACHE_H
