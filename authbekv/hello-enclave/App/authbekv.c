@@ -754,26 +754,17 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
 
 void ocall_prefetch(unsigned long addr, int type)
 {
-   int i;
-   platform_status rc;
-   async_param *param;
-   unsigned long count = g_cc->cfg->pages_per_extent;
-   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+   int num_req = clockcache_prefetch_with_semaphore(g_cc, addr, type);
 
-   param = TYPED_ZALLOC(g_hid, param);
-   param->cc = (cache *)g_cc;
-   param->num_pages = count;
-   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
-   param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
-   param->was_async_arr= TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
-   param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+   for (i = 0; i < num_req; j++) {
+      platform_status rc;
 
-   for (i = 0; i < param->num_pages; i++) {
-      param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+      do {
+         rc = platform_semaphore_try_wait(g_cc->sem);
+         cache_cleanup(param->cc);
+      } while (STATUS_IS_EQ(rc, STATUS_BUSY));
+      platform_assert(SUCCESS(rc));
    }
-
-   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 }
 
 ///////////////////////////////////////////

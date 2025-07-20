@@ -146,11 +146,19 @@ struct clockcache {
       bool            enable_sync_get;
    } PLATFORM_CACHELINE_ALIGNED per_thread[MAX_THREADS];
 
+   // shared semaphore for asynchronous read 
+   platform_semaphore sem;
+
    // Stats
    cache_stats stats[MAX_THREADS];
 
    task_system *ts;
 };
+
+struct prefetch_ctxt {
+   clockcache* cc;
+   platform_semaphore* sem;
+}
 
 
 /*
@@ -201,5 +209,8 @@ clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threa
 
 void
 clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+int
+clockcache_prefetch_with_semaphore(clockcache *cc, uint64 base_addr, page_type type);
 
 #endif // __CLOCKCACHE_H
