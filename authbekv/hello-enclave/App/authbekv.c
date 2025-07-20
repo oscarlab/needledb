@@ -757,12 +757,12 @@ void ocall_prefetch(unsigned long addr, int type)
 {
    int num_req = clockcache_prefetch_with_semaphore(g_cc, addr, type);
 
-   for (i = 0; i < num_req; j++) {
+   for (int i = 0; i < num_req; i++) {
       platform_status rc;
 
       do {
-         rc = platform_semaphore_try_wait(g_cc->sem);
-         cache_cleanup(param->cc);
+         rc = platform_semaphore_try_wait(&g_cc->sem);
+         cache_cleanup(g_cc);
       } while (STATUS_IS_EQ(rc, STATUS_BUSY));
       platform_assert(SUCCESS(rc));
    }
