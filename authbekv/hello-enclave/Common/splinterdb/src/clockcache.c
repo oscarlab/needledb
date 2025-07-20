@@ -2176,6 +2176,7 @@ clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type)
    bool ret = iceberg_insert(&cc->lookup, lookup_no, entry_no);
 
    if(ret == FALSE) {
+      // This sequence follows other parts of the code
       entry->page.disk_addr = CC_UNMAPPED_ADDR;
       entry->status = CC_FREE_STATUS;
       memset(entry->sig, 0, HASH_SIZE);
