@@ -72,6 +72,7 @@ typedef struct {
    clockcache_config  *cfg;                     // IN
    task_system *       ts;                      // IN
    platform_heap_id    hid;                     // IN
+   uint64              req_ptr;                 // IN
    uint64              callback_code;           // IN
    uint64 *            addr_arr;                // IN array of page addrs
    bool *              was_async_arr;
