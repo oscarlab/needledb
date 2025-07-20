@@ -82,6 +82,11 @@ typedef struct {
    platform_semaphore  batch_sema;              // batch semaphore
 } async_param;
 
+typedef struct {
+   uint64 addr;
+   int    type;
+} prefetch_param;
+
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
 
 #define ASYNC_OP_READ (1)
@@ -179,7 +184,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_assert(FALSE);
    }
 
-   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 }; // no bg threads
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 }; // yes bg threads
    rc = test_init_task_system(g_hid, g_io, &g_ts, g_splinter_cfg->use_stats, TRUE,
          num_bg_threads);
    if (!SUCCESS(rc)) {
@@ -753,8 +758,10 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
   *timestamp = platform_get_real_time();
 }
 
-void ocall_prefetch(unsigned long addr, int type)
-{
+void prefetch_thread(void *arg1, void *arg2) {
+   prefetch_param *param = (prefetch_param*) arg1;
+   uint64 addr = param->addr;
+   int type = param->type;
    int num_req = clockcache_prefetch_with_semaphore(g_cc, addr, type);
 
    for (int i = 0; i < num_req; i++) {
@@ -767,6 +774,22 @@ void ocall_prefetch(unsigned long addr, int type)
       
       platform_assert(SUCCESS(rc));
    }
+
+   platform_free(param);
+}
+
+void ocall_prefetch(unsigned long addr, int type)
+{
+   prefetch_param *param;
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+
+   param = TYPED_ZALLOC(g_hid, param);
+   param->type = type;
+   param->addr = addr;
+
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+
 }
 
 ///////////////////////////////////////////
