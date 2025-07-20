@@ -775,7 +775,7 @@ void prefetch_thread(void *arg1, void *arg2) {
       platform_assert(SUCCESS(rc));
    }
 
-   platform_free(param);
+   platform_free(g_hid, param);
 }
 
 void ocall_prefetch(unsigned long addr, int type)
