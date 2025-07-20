@@ -16,6 +16,11 @@
 #include "task.h"
 
 #include <stddef.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/wait.h>
 #include "util.h"
 
 #include "poison.h"
@@ -1734,7 +1739,22 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 #endif
 }
 
-
+void gdb_stack_trace_basic() {
+    char pid_buf[30];
+    char gdb_command[1024];
+    
+    // Get current process ID
+    sprintf(pid_buf, "%d", getpid());
+    
+    // Build GDB command to attach and get backtrace
+   sprintf(gdb_command, 
+            "gdb -batch -ex 'set confirm off' -ex 'attach %s' "
+            "-ex 'thread apply all bt' "
+            "-ex 'detach' -ex 'quit' 2>/dev/null",
+            pid_buf);
+    
+    int result = system(gdb_command);
+}
 /*
  *----------------------------------------------------------------------
  * clockcache_get_free_page --
@@ -1789,7 +1809,7 @@ clockcache_get_free_page(clockcache *cc,
             }
             entry->status = status;
             if(entry->page.disk_addr != CC_UNMAPPED_ADDR) {
-               return CC_UNMAPPED_ADDR;
+               gdb_stack_trace_basic();
             }
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
 #ifdef SGX_TEST
