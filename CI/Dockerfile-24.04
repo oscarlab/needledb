@@ -17,8 +17,9 @@ RUN usermod -aG sgx jenkins
 
 RUN apt-get clean
 RUN apt-get update
+RUN apt-get install -y curl gnupg
 
-RUN curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - 
+RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - 
 
 # Packages needed to build filesystem and run xfstests
 RUN apt-get clean
