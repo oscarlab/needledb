@@ -19,10 +19,10 @@ Please install these packages:
 
     sudo apt-get install libxxhash-dev libaio-dev sysstat
 
-## Prerequisite: Node.js version 14
+## Prerequisite: Node.js version 22
 
-The SGX SDK requires Node.js version 14 or above, which does not ship with Ubuntu 24.04.
-The following steps add a repository to your system to pull down a more recent version.
+The SGX SDK requires Node.js version 14 or above.
+The following steps add a repository to your system to pull down a more recent version compatible with Ubuntu 24.04.
 
     curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - 
     sudo apt-get install -y nodejs
