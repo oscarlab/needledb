@@ -1788,6 +1788,9 @@ clockcache_get_free_page(clockcache *cc,
                clockcache_inc_ref(cc, entry_no, tid);
             }
             entry->status = status;
+            if(entry->page.disk_addr != CC_UNMAPPED_ADDR) {
+               return CC_UNMAPPED_ADDR;
+            }
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
 #ifdef SGX_TEST
             //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
