@@ -45,19 +45,23 @@ RUN apt-get install -y                      \
 		       ocamlbuild           \
 		       perl                 \
 		       protobuf-compiler    \
-		       python               \
-		       python3              \
+		       python-is-python3    \
 		       reprepro             \
 		       sysstat              \
 		       unzip                \
+			   pkgconf              \
+			   libboost-dev         \
+			   libboost-system-dev  \
+			   libboost-thread-dev  \
+			   lsb-release          \
+			   libsystemd0          \
 		       wget
 
 # Install SGX SDK
 RUN git clone https://github.com/intel/linux-sgx.git
-RUN cd linux-sgx && git checkout sgx_2.18.1
-RUN cd linux-sgx && make preparation && cp external/toolset/ubuntu24.04/* /usr/local/bin
+RUN cd linux-sgx && make preparation
 RUN cd linux-sgx && make sdk_install_pkg
-RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
+RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_*.bin --prefix /opt/intel
 
 # (a) Install PSW
 RUN cd linux-sgx && source /opt/intel/sgxsdk/environment && make deb_psw_pkg

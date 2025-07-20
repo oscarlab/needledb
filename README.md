@@ -33,18 +33,18 @@ The following steps add a repository to your system to pull down a more recent v
 
     sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python-is-python3 libssl-dev git cmake perl \
                          libxxhash-dev libaio-dev libcurl4-openssl-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
-			 reprepro unzip sysstat
+			             reprepro unzip sysstat pkgconf libboost-dev  libboost-system-dev libboost-thread-dev \
+                         lsb-release libsystemd0
 
     git clone https://github.com/intel/linux-sgx.git
     cd linux-sgx
     make preparation
 
-(a) install sdk: builds the Intel(R) SGX SDK with default    configuration firstly and then generates the target SDK Installer
+(a) install sdk: builds the Intel(R) SGX SDK with default configuration firstly and then generates the target SDK Installer
 
     make sdk_install_pkg
     cd linux/installer/bin
-    # Name of the binary installer may be different
-    sudo ./sgx_linux_x64_sdk_2.26.100.0.bin --prefix /opt/intel
+    sudo ./sgx_linux_x64_sdk_*.bin --prefix /opt/intel
     source /opt/intel/sgxsdk/environment
     cd ../../../
 
