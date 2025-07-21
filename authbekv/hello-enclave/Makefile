@@ -49,6 +49,7 @@ App_Include_Paths := -IApp  -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
 			-ICommon/splinterdb/src/platform_linux \
 			-ICommon/splinterdb/src \
 			-ICommon/splinterdb/include \
+			-ICommon/async \
 			-I$(SGX_SDK)/include
 
 # track git ref in the built library. We don't put this into CFLAGS

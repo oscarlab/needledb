@@ -11,6 +11,9 @@
 #include "platform.h"
 
 #include "laio.h"
+#include "clockcache.h"
+#include "rc_allocator.h"
+#include "task.h"
 #include <sys/types.h>
 #include <unistd.h>
 #include <errno.h>
@@ -28,6 +31,10 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
+extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, 
+                                      unsigned long *untrusted_al, 
+                                      unsigned long *untrusted_ts,
+                                      unsigned long *untrusted_async_write_params_per_thread);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -54,6 +61,10 @@ static io_ops laio_ops = {
    .cleanup       = laio_cleanup,
    .cleanup_all   = laio_cleanup_all,
 };
+
+static clockcache   *untrusted_cc;
+static rc_allocator *untrusted_al;
+static task_system  *untrusted_ts;
 
 platform_status
 io_handle_init(laio_handle          *io,
@@ -94,6 +105,19 @@ io_handle_init(laio_handle          *io,
    platform_assert(status == 0);
    platform_assert(io->fd >= 0);
 #endif
+
+   status = authbekv_fs_pread_buffer_setup();
+   platform_assert(status == 0);
+
+   unsigned long untrusted_async_write_params_per_thread;
+   authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
+                              (unsigned long *)&untrusted_al,
+                              (unsigned long *)&untrusted_ts,
+                              (unsigned long *)&untrusted_async_write_params_per_thread);
+   platform_assert(untrusted_cc != NULL && untrusted_al != NULL && untrusted_ts != NULL);
+
+   authbekv_set_async_write_param_pointer(untrusted_async_write_params_per_thread);
+
    return STATUS_OK;
 }
 
@@ -111,6 +135,8 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
+   status = authbekv_fs_pread_buffer_destroy();
+   platform_assert(status == 0);
    platform_free(io->heap_id, io->req);
 }
 
@@ -122,9 +148,20 @@ laio_read(io_handle *ioh,
 {
    laio_handle *io;
    int ret;
-
    io = (laio_handle *)ioh;
-   ret = authbekv_fs_pread(buf, bytes, addr);
+   threadid tid = platform_get_tid_untrusted();
+
+
+   if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
+      // Almost all laio_read only reads one page.
+      // For convenience, this function expects to copy only one page.
+      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
+   }
+   if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
+      ret = authbekv_fs_pread(buf, bytes, addr);
+   }
+
+   
    if (ret == bytes) {
       return STATUS_OK;
    }
@@ -265,8 +302,8 @@ laio_cleanup(io_handle *ioh,
    uint64          i;
 #endif
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
-   status = authbekv_laio_cleanup(count);
-   platform_assert(status == 0);
+   // status = authbekv_laio_cleanup(count);
+   // platform_assert(status == 0);
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 
 #if 0
@@ -290,20 +327,20 @@ void
 laio_cleanup_all(io_handle *ioh)
 {
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
-   int status;
-   laio_handle  *io;
-   uint64        i;
-   io_async_req *req;
+   // int status;
+   // laio_handle  *io;
+   // uint64        i;
+   // io_async_req *req;
 
-   status = authbekv_laio_cleanup_all();
-   platform_assert(status == 0);
+   // status = authbekv_laio_cleanup_all();
+   // platform_assert(status == 0);
 
-   io = (laio_handle *)ioh;
-   for (i = 0; i < io->cfg->async_queue_size; i++) {
-      req = laio_get_kth_req(io, i);
-      while (req->busy)
-         io_cleanup(ioh, 0);
-   }
+   // io = (laio_handle *)ioh;
+   // for (i = 0; i < io->cfg->async_queue_size; i++) {
+   //    req = laio_get_kth_req(io, i);
+   //    while (req->busy)
+   //       io_cleanup(ioh, 0);
+   // }
 
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 }
