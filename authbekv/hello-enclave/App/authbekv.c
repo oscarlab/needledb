@@ -552,8 +552,8 @@ void prefetch_thread(void *arg1, void *arg2) {
    
    for(int i = 0; i < count; i += 2) {
       uint64 addr = arr[i];
-      uint64 size = arr[i + 1];
-      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, size, type);
+      uint64 page_num = arr[i + 1];
+      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, page_num, type);
       total_req += num_req;
    }
    

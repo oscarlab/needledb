@@ -3984,7 +3984,7 @@ clockcache_prefetch_callback_with_semaphore(void           *metadata,
  *-----------------------------------------------------------------------------
  */
 int
-clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 size, page_type type)
+clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 num_page, page_type type)
 {
    int ret = 0;
    io_async_req *req;
@@ -3993,7 +3993,7 @@ clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, ui
    uint64        req_start_addr   = CC_UNMAPPED_ADDR;
    threadid      tid              = platform_get_tid();
 
-   for (uint64 page_off = 0; page_off < size; page_off++) {
+   for (uint64 page_off = 0; page_off < num_page; page_off++) {
       uint64 addr = base_addr + clockcache_multiply_by_page_size(cc, page_off);
       uint64 entry_no = clockcache_lookup(cc, addr);
       get_rc get_read_rc;

@@ -187,6 +187,6 @@ page_handle *
 clockcache_alloc_maybe_fail(clockcache *cc, uint64 addr, page_type type);
 
 int
-clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 size, page_type type);
+clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 num_page, page_type type);
 
 #endif // __CLOCKCACHE_H

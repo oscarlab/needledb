@@ -3230,7 +3230,7 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
       // and reset request length to zero
       // and set next request base to the next entry
       if(entry_no == CC_UNMAPPED_ENTRY) {
-         curr_size += page_size;
+         curr_size++;
       } else {
          if(curr_size > 0) {
             req_arr[curr_index] = curr_base;
