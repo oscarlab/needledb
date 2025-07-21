@@ -3241,6 +3241,12 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
          curr_base = base_addr + (i + 1) * page_size;
       }
    }
+
+   if(curr_size > 0) {
+      req_arr[curr_index] = curr_base;
+      req_arr[curr_index + 1] = curr_size;
+   } 
+
    if(curr_index > 0) {
       ocall_prefetch(req_arr, curr_index, (int)type);  // prefetch into untrusted cache only.
    }
