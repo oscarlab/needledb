@@ -83,8 +83,9 @@ typedef struct {
 } async_param;
 
 typedef struct {
-   uint64 addr;
-   int    type;
+   uint64* arr;
+   uint64  size;
+   int     type;
 } prefetch_param;
 
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
@@ -542,6 +543,33 @@ void async_reader_thread(void *arg1, void *arg2)
    cache_assert_me_no_refs(cc);
 }
 
+void prefetch_thread(void *arg1, void *arg2) {
+   prefetch_param *param = (prefetch_param*) arg1;
+   uint64* arr = param->arr;
+   uint64 size = param->size;
+   int type = param->type;
+   int total_req = 0;
+   
+   for(int i = 0; i < size; i += 2) {
+      uint64 addr = arr[i];
+      uint64 size = arr[i + 1];
+      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, size, type);
+      total_req += num_req;
+   }
+   
+   for (int j = 0; j < total_req; i++) {
+      platform_status rc;
+      do {
+         rc = platform_semaphore_try_wait(&g_cc->sem);
+         cache_cleanup((cache*) g_cc);
+      } while (STATUS_IS_EQ(rc, STATUS_BUSY));
+         
+      platform_assert(SUCCESS(rc));
+   }
+
+   platform_free(g_hid, param);
+}
+
 unsigned long ocall_get_async_req(void)
 {
     return 0;
@@ -586,30 +614,9 @@ void sync_reader_thread(void *arg1, void *arg2)
 int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
 {
    //platform_default_log("%s called at %d, addr=%lx\n", __func__, __LINE__, addr);
-   platform_assert(0); // This function should not be called in the current implementation
    
-   // int i;
-   // platform_status rc;
-   // async_param *param;
-   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
-   // param = TYPED_ZALLOC(g_hid, param);
-   // param->cc = (cache *)g_cc;
-   // param->req_ptr = req_ptr;
-   // param->num_pages = count;
-   // param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
-   // param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
-   // param->was_async_arr= TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
-   // param->ctxt =  TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
-
-   // for (i = 0; i < param->num_pages; i++) {
-   //    param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
-   // }
-
-   // rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
-   // platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
-
-   // return 0;
+   return 0;
 }
 
 void sync_writer_thread(void *arg1, void *arg2)
@@ -758,38 +765,20 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
   *timestamp = platform_get_real_time();
 }
 
-void prefetch_thread(void *arg1, void *arg2) {
-   prefetch_param *param = (prefetch_param*) arg1;
-   uint64 addr = param->addr;
-   int type = param->type;
-   int num_req = clockcache_prefetch_with_semaphore(g_cc, addr, type);
 
-   for (int i = 0; i < num_req; i++) {
-      platform_status rc;
 
-      do {
-         rc = platform_semaphore_try_wait(&g_cc->sem);
-         cache_cleanup((cache*) g_cc);
-      } while (STATUS_IS_EQ(rc, STATUS_BUSY));
-      
-      platform_assert(SUCCESS(rc));
-   }
-
-   platform_free(g_hid, param);
-}
-
-void ocall_prefetch(unsigned long addr, int type)
+void ocall_prefetch(unsigned long* arr, unsigned long size, int type)
 {
    prefetch_param *param;
    platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
    param = TYPED_ZALLOC(g_hid, param);
    param->type = type;
-   param->addr = addr;
+   param->size = size;
+   param->arr = arr;
 
    platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
-
 }
 
 ///////////////////////////////////////////

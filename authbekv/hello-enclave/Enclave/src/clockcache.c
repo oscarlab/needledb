@@ -3213,7 +3213,29 @@ clockcache_prefetch_callback(void           *metadata,
 void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
-   ocall_prefetch(base_addr, (int)type);  // prefetch into untrusted cache only.
+   uint64 pages_per_extent = cc->cfg->pages_per_extent;
+   uint64* arr = TYPED_ARRAY_ZALLOC(cc->heap_id, arr, cc->cfg->pages_per_extent);
+   uint64 page_size = clockcache_page_size(cc);
+   uint64 curr_base = base_addr;
+   uint64 curr_size = 0;
+   int curr_index = 0;
+   for(int i = 0; i < pages_per_extent ; i++) {
+      // check if any pages are already inside enclave
+      uint64 entry_no = clockcache_lookup(cc, base_addr + i * page_size);
+      if(entry_no != CC_UNMAPPED_ENTRY) {
+         arr[curr_index] = curr_base;
+         curr_index++;
+         arr[curr_index] = curr_size;
+         curr_index++;
+         curr_base = curr_base + (i + 1) * page_size;
+         curr_size = 0;
+      } else {
+         curr_size += page_size;
+      }
+   }
+   ocall_prefetch(arr, curr_index, (int)type);  // prefetch into untrusted cache only.
+
+   platform_free(arr);
 }
 
 /*
