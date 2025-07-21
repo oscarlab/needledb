@@ -3214,7 +3214,7 @@ void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
    uint64 pages_per_extent = cc->cfg->pages_per_extent;
-   uint64* arr = TYPED_ARRAY_ZALLOC(cc->heap_id, arr, cc->cfg->pages_per_extent * 2);
+   uint64 arr[128];
    uint64 page_size = clockcache_page_size(cc);
    platform_assert(base_addr % page_size == 0);
    uint64 curr_base = base_addr;
@@ -3236,7 +3236,7 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
    }
    ocall_prefetch(arr, curr_index, (int)type);  // prefetch into untrusted cache only.
 
-   platform_free(cc->heap_id, arr);
+   // platform_free(cc->heap_id, arr);
 }
 
 /*
