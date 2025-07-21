@@ -776,8 +776,6 @@ void ocall_prefetch(unsigned long* arr, unsigned long size, int type)
    param->size = size;
    param->arr = arr;
 
-   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
-
    platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 }
