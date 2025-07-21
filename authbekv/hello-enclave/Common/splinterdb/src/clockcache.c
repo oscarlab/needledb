@@ -1739,22 +1739,6 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 #endif
 }
 
-void gdb_stack_trace_basic() {
-    char pid_buf[30];
-    char gdb_command[1024];
-    
-    // Get current process ID
-    sprintf(pid_buf, "%d", getpid());
-    
-    // Build GDB command to attach and get backtrace
-   sprintf(gdb_command, 
-            "gdb -batch -ex 'set confirm off' -ex 'attach %s' "
-            "-ex 'thread apply all bt' "
-            "-ex 'detach' -ex 'quit' 2>/dev/null",
-            pid_buf);
-    
-    int result = system(gdb_command);
-}
 /*
  *----------------------------------------------------------------------
  * clockcache_get_free_page --
@@ -1808,9 +1792,7 @@ clockcache_get_free_page(clockcache *cc,
                clockcache_inc_ref(cc, entry_no, tid);
             }
             entry->status = status;
-            if(entry->page.disk_addr != CC_UNMAPPED_ADDR) {
-               gdb_stack_trace_basic();
-            }
+
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
 #ifdef SGX_TEST
             //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
