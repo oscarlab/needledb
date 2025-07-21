@@ -3236,7 +3236,7 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
    }
    ocall_prefetch(arr, curr_index, (int)type);  // prefetch into untrusted cache only.
 
-   platform_free(arr);
+   platform_free(platform_get_heap_id(), arr);
 }
 
 /*
