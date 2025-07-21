@@ -557,7 +557,7 @@ void prefetch_thread(void *arg1, void *arg2) {
       total_req += num_req;
    }
    
-   for (int j = 0; j < total_req; i++) {
+   for (int i = 0; i < total_req; i++) {
       platform_status rc;
       do {
          rc = platform_semaphore_try_wait(&g_cc->sem);
@@ -770,12 +770,13 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
 void ocall_prefetch(unsigned long* arr, unsigned long size, int type)
 {
    prefetch_param *param;
-   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
    param = TYPED_ZALLOC(g_hid, param);
    param->type = type;
    param->size = size;
    param->arr = arr;
+
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
    platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
