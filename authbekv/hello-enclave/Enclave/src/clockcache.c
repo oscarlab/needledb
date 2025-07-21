@@ -3214,7 +3214,8 @@ void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
    uint64 pages_per_extent = cc->cfg->pages_per_extent;
-   uint64 arr[128];
+   uint64 req_arr[128];
+   // uint64* req_arr = TYPED_ARRAY_ZALLOC(cc->heap_id, req_arr, pages_per_extent);
    uint64 page_size = clockcache_page_size(cc);
    platform_assert(base_addr % page_size == 0);
    uint64 curr_base = base_addr;
@@ -3223,21 +3224,27 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
    for(int i = 0; i < pages_per_extent ; i++) {
       // check if any pages are already inside enclave
       uint64 entry_no = clockcache_lookup(cc, base_addr + i * page_size);
-      if(entry_no != CC_UNMAPPED_ENTRY) {
-         arr[curr_index] = curr_base;
-         curr_index++;
-         arr[curr_index] = curr_size;
-         curr_index++;
-         curr_base = curr_base + (i + 1) * page_size;
-         curr_size = 0;
-      } else {
+
+      // if page is not in cache, increase length of next req
+      // if page is in cache, save request to array
+      // and reset request length to zero
+      // and set next request base to the next entry
+      if(entry_no == CC_UNMAPPED_ENTRY) {
          curr_size += page_size;
+      } else {
+         if(curr_size > 0) {
+            req_arr[curr_index] = curr_base;
+            req_arr[curr_index + 1] = curr_size;
+            curr_index += 2;
+            curr_size = 0;
+         } 
+         curr_base = base_addr + (i + 1) * page_size;
       }
    }
-
    if(curr_index > 0) {
-      ocall_prefetch(arr, curr_index, (int)type);  // prefetch into untrusted cache only.
+      ocall_prefetch(req_arr, curr_index, (int)type);  // prefetch into untrusted cache only.
    }
+
    // platform_free(cc->heap_id, arr);
 }
 
