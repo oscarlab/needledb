@@ -3245,6 +3245,7 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
    if(curr_size > 0) {
       req_arr[curr_index] = curr_base;
       req_arr[curr_index + 1] = curr_size;
+      curr_index += 2;
    } 
 
    if(curr_index > 0) {
