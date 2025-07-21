@@ -84,7 +84,7 @@ typedef struct {
 
 typedef struct {
    uint64* arr;
-   uint64  size;
+   uint64  count;
    int     type;
 } prefetch_param;
 
@@ -546,14 +546,14 @@ void async_reader_thread(void *arg1, void *arg2)
 void prefetch_thread(void *arg1, void *arg2) {
    prefetch_param *param = (prefetch_param*) arg1;
    uint64* arr = param->arr;
-   uint64 size = param->size;
+   uint64 count = param->count;
    int type = param->type;
    int total_req = 0;
    
-   for(int i = 0; i < size; i += 2) {
+   for(int i = 0; i < count; i += 2) {
       uint64 addr = arr[i];
-      uint64 size = arr[i + 1];
-      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, size, type);
+      uint64 count = arr[i + 1];
+      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, count, type);
       total_req += num_req;
    }
    
@@ -767,14 +767,16 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
 
 
 
-void ocall_prefetch(unsigned long* arr, unsigned long size, int type)
+void ocall_prefetch(unsigned long* arr, unsigned long count, int type)
 {
    prefetch_param *param;
+   uint64* addr_arr = TYPED_ARRAY_ZALLOC(platform_get_heap_id, addr_arr, count);
+   memcpy(addr_arr, arr, count * sizeof(uint64));
 
    param = TYPED_ZALLOC(g_hid, param);
    param->type = type;
-   param->size = size;
-   param->arr = arr;
+   param->count = count;
+   param->arr = addr_arr;
 
    platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
    platform_assert(STATUS_IS_EQ(rc, STATUS_OK));

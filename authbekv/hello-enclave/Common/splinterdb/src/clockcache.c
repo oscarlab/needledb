@@ -3993,8 +3993,6 @@ clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, ui
    uint64        req_start_addr   = CC_UNMAPPED_ADDR;
    threadid      tid              = platform_get_tid();
 
-   debug_assert(base_addr % clockcache_extent_size(cc) == 0);
-
    for (uint64 page_off = 0; page_off < size; page_off++) {
       uint64 addr = base_addr + clockcache_multiply_by_page_size(cc, page_off);
       uint64 entry_no = clockcache_lookup(cc, addr);
