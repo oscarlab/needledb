@@ -769,6 +769,7 @@ void ocall_platform_get_real_time(unsigned long *timestamp)
 
 void ocall_prefetch(unsigned long* arr, unsigned long count, int type)
 {
+   platform_assert(type != PAGE_TYPE_MEMTABLE);
    prefetch_param *param;
    uint64* addr_arr = TYPED_ARRAY_ZALLOC(platform_get_heap_id, addr_arr, count);
    memcpy(addr_arr, arr, count * sizeof(uint64));
