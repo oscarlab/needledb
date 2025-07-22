@@ -25,6 +25,7 @@ void print_hash_counters();
 int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type type);
 void print_sig(char *data, int data_len, char *info);
 void hash_bench();
+void encryption_bench();
 void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig);
 
 int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,

@@ -335,6 +335,7 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
      rc = sgx_test_main(1, argv_new);
   } else if (!strncmp(argv[1], "--hash_bench", sizeof("--hash_bench"))) {
      hash_bench();
+     encryption_bench();
      rc = 0;
    } else if (!strncmp(argv[1], "--scan_test", sizeof("--scan_test"))) {
       rc = ycsb_scan_test(argc - 2, &argv[2], argv[2]);

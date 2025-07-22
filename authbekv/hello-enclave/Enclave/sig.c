@@ -285,6 +285,60 @@ void hash_bench() {
    platform_default_log("hash_bench: %lu ns for 100000 hashes\n", end - start);
 }
 
+void encryption_bench() {
+   const int page_size = 4096;
+   const int iterations = 10000;  // Fewer iterations since encryption is more expensive
+   
+   uint8_t plaintext[page_size];
+   uint8_t encrypted[page_size + HASH_SIZE];
+   uint8_t decrypted[page_size];
+   
+   // Initialize test data
+   memset(plaintext, 0xAB, page_size);
+   uint64_t test_addr = 0x12345000;  // Test page address
+   
+   platform_default_log("Starting encryption benchmark with %d iterations...\n", iterations);
+   
+   // Benchmark encryption
+   uint64_t encrypt_start = platform_get_timestamp();
+   for (int i = 0; i < iterations; i++) {
+      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, encrypted);
+      if (ret != 0) {
+         platform_default_log("Encryption failed at iteration %d\n", i);
+         return;
+      }
+   }
+   uint64_t encrypt_end = platform_get_timestamp();
+   
+   // Benchmark decryption  
+   uint64_t decrypt_start = platform_get_timestamp();
+   for (int i = 0; i < iterations; i++) {
+      int ret = decrypt_page_data(encrypted, page_size, test_addr, decrypted);
+      if (ret != 0) {
+         platform_default_log("Decryption failed at iteration %d\n", i);
+         return;
+      }
+   }
+   uint64_t decrypt_end = platform_get_timestamp();
+   
+   // Verify correctness
+   if (memcmp(plaintext, decrypted, page_size) != 0) {
+      platform_default_log("ERROR: Decrypted data doesn't match original!\n");
+      return;
+   }
+   
+   uint64_t encrypt_time = encrypt_end - encrypt_start;
+   uint64_t decrypt_time = decrypt_end - decrypt_start;
+   
+   platform_default_log("encryption_bench results:\n");
+   platform_default_log("  Encryption: %lu ns total, %lu ns per 4KB page\n", 
+                         encrypt_time, encrypt_time / iterations);
+   platform_default_log("  Decryption: %lu ns total, %lu ns per 4KB page\n", 
+                         decrypt_time, decrypt_time / iterations);
+   platform_default_log("  Total crypto: %lu ns per page (encrypt+decrypt)\n", 
+                         (encrypt_time + decrypt_time) / iterations);
+}
+
 // Page-level encryption/decryption implementations
 
 static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
