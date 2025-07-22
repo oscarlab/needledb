@@ -38,6 +38,8 @@ extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc,
 #define LAIO_HAND_BATCH_SIZE 32
 
 platform_status laio_read          (io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
+// platform_status laio_load_untrusted_entry(uint64 addr, uint64 *entry_number);
+platform_status laio_load_untrusted_entry(char *data, uint64 addr);
 platform_status laio_write         (io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
 io_async_req *  laio_get_async_req (io_handle *ioh, bool blocking);
 struct iovec *  laio_get_iovec     (io_handle *ioh, io_async_req *req);
@@ -51,6 +53,7 @@ io_async_req * laio_get_kth_req   (laio_handle *io, uint64 k);
 
 static io_ops laio_ops = {
    .read          = laio_read,
+   .load_untrusted_entry = laio_load_untrusted_entry,
    .write         = laio_write,
    .get_iovec     = laio_get_iovec,
    .get_async_req = laio_get_async_req,
@@ -61,7 +64,7 @@ static io_ops laio_ops = {
    .cleanup_all   = laio_cleanup_all,
 };
 
-static clockcache   *untrusted_cc;
+clockcache   *untrusted_cc;
 static rc_allocator *untrusted_al;
 static task_system  *untrusted_ts;
 
@@ -143,17 +146,36 @@ laio_read(io_handle *ioh,
    threadid tid = platform_get_tid_untrusted();
 
 
-   if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
-      // Almost all laio_read only reads one page.
-      // For convenience, this function expects to copy only one page.
-      ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
-   }
-   if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
-      ret = authbekv_fs_pread(buf, bytes, addr);
-   }
-
+   platform_default_log("laio_read started with bytes=%lu, addr=%p\n", bytes, (void *)addr);
+   ret = authbekv_fs_pread(buf, bytes, addr);
    
    if (ret == bytes) {
+      return STATUS_OK;
+   }
+   return STATUS_IO_ERROR;
+}
+
+// platform_status
+// laio_load_untrusted_entry(uint64 addr, uint64 *entry_number)
+// {
+//    int ret;
+
+//    ret = authbekv_cc_load_untrusted_entry(addr, entry_number);
+   
+//    if (ret == 0) {   // SGX_SUCCESS
+//       return STATUS_OK;
+//    }
+//    return STATUS_IO_ERROR;
+// }
+
+platform_status
+laio_load_untrusted_entry(char *data, uint64 addr)
+{
+   int ret;
+
+   ret = authbekv_cc_load_untrusted_entry(data, addr);
+   
+   if (ret == 0) {   // SGX_SUCCESS
       return STATUS_OK;
    }
    return STATUS_IO_ERROR;

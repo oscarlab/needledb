@@ -42,6 +42,8 @@ enclave {
         int ocall_open([in, count=len] char *name, int len, int flags, unsigned int perms);
         int ocall_close(int fd);
         unsigned long ocall_pread([out, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
+        // void ocall_load_untrusted_entry(unsigned long addr, [out] unsigned long *entry);
+        void ocall_load_untrusted_entry([user_check] char *data, unsigned long addr);
         unsigned long ocall_pwrite([in, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
         unsigned long ocall_malloc(int bytes);
         void ocall_free(unsigned long addr);
