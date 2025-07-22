@@ -272,10 +272,125 @@ void print_sig(char *data, int data_len, char *info)
 }
 
 void hash_bench() {
-   int i;
-   char buf[4096];
-   for (i = 0; i < 3000000; i++) {
-      char sig[16];
-      int ret = trunk_hmac(buf, 4096, sig, 16, PAGE_TYPE_LOG);
+   char data[4096];
+   char sig[16];
+   memset(data, 1, 4096);
+   
+   uint64_t start = platform_get_timestamp();
+   for (int i = 0; i < 100000; i++) {
+      opaque_ghash_4kib(data, 4096, sig);
    }
+   uint64_t end = platform_get_timestamp();
+   
+   platform_default_log("hash_bench: %lu ns for 100000 hashes\n", end - start);
+}
+
+// Page-level encryption/decryption implementations
+
+static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
+    '0', '1', '2', '3',
+    '4', '5', '6', '7', 
+    '8', '9', 'a', 'b',
+    'c', 'd', 'e', 'f'
+};
+
+void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
+{
+    // Generate deterministic IV from page address
+    // Use page address as base and pad with constants
+    memset(iv, 0, IV_SIZE);
+    
+    // Use page address bytes for IV (8 bytes) + 4 bytes constant padding
+    memcpy(iv, &page_addr, sizeof(page_addr));
+    
+    // Add some constant bytes to fill IV
+    iv[8] = 0xAB;
+    iv[9] = 0xCD; 
+    iv[10] = 0xEF;
+    iv[11] = 0x01;
+}
+
+int encrypt_page_data(const uint8_t *plaintext_page, 
+                      int page_size,
+                      uint64_t page_addr,
+                      uint8_t *encrypted_page)
+{
+    uint8_t iv[IV_SIZE];
+    uint8_t tag[HASH_SIZE];
+    int ciphertext_len;
+    int ret;
+    
+    // Generate IV from page address
+    generate_page_iv(page_addr, iv);
+    
+    // Encrypt the page data
+    // encrypted_page layout: [encrypted_data][tag][iv]
+    ret = symmetric_encrypt_aes_gcm128(
+        plaintext_page,
+        page_size,
+        iv,
+        IV_SIZE,
+        encrypted_page,  // ciphertext goes here
+        &ciphertext_len,
+        tag,
+        HASH_SIZE
+    );
+    
+    if (ret != 0) {
+        platform_default_log("Page encryption failed: %d\n", ret);
+        return ret;
+    }
+    
+    // Append tag and IV to the end of encrypted data
+    memcpy(encrypted_page + page_size, tag, HASH_SIZE);
+    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
+    
+    return 0;
+}
+
+int decrypt_page_data(const uint8_t *encrypted_page,
+                      int page_size,
+                      uint64_t page_addr, 
+                      uint8_t *plaintext_page)
+{
+    uint8_t iv[IV_SIZE];
+    uint8_t tag[HASH_SIZE];
+    uint8_t expected_iv[IV_SIZE];
+    int plaintext_len;
+    int ret;
+    
+    // Extract tag and IV from end of encrypted data
+    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
+    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
+    
+    // Verify IV matches expected IV for this page address
+    generate_page_iv(page_addr, expected_iv);
+    if (memcmp(iv, expected_iv, IV_SIZE) != 0) {
+        platform_default_log("Page decryption failed: IV mismatch for addr %lu\n", page_addr);
+        return -1;
+    }
+    
+    // Decrypt the page data
+    ret = symmetric_decrypt_aes_gcm128(
+        encrypted_page,  // ciphertext
+        page_size,
+        iv,
+        IV_SIZE,
+        tag,
+        HASH_SIZE,
+        plaintext_page,
+        &plaintext_len
+    );
+    
+    if (ret != 0) {
+        platform_default_log("Page decryption failed: %d for addr %lu\n", ret, page_addr);
+        return ret;
+    }
+    
+    if (plaintext_len != page_size) {
+        platform_default_log("Page decryption failed: size mismatch %d != %d\n", plaintext_len, page_size);
+        return -1;
+    }
+    
+    return 0;
 }

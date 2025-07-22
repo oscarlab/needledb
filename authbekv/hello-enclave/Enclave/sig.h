@@ -2,6 +2,7 @@
 #define _SIG_H_
 
 #include "allocator.h"
+#include "ref.h"
 
 extern const char secret_key[10];
 
@@ -43,5 +44,18 @@ int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
                                    uint8_t *plaintext,
                                    int *plaintext_len);
 
+// Page-level encryption/decryption helpers
+int encrypt_page_data(const uint8_t *plaintext_page, 
+                      int page_size,
+                      uint64_t page_addr,  // Used for IV generation
+                      uint8_t *encrypted_page);
+
+int decrypt_page_data(const uint8_t *encrypted_page,
+                      int page_size, 
+                      uint64_t page_addr,  // Used for IV generation
+                      uint8_t *plaintext_page);
+
+// Generate deterministic IV from page address
+void generate_page_iv(uint64_t page_addr, uint8_t *iv);
 
 #endif //_SIG_H_

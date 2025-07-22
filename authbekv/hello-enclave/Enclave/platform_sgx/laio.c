@@ -14,6 +14,7 @@
 #include "clockcache.h"
 #include "rc_allocator.h"
 #include "task.h"
+#include "sig.h"
 #include <sys/types.h>
 #include <unistd.h>
 #include <errno.h>
@@ -151,17 +152,16 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
-
    if (bytes == untrusted_cc->cfg->io_cfg->page_size) {
       // Almost all laio_read only reads one page.
       // For convenience, this function expects to copy only one page.
       ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
    }
    if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
+      // Simple disk read without encryption
       ret = authbekv_fs_pread(buf, bytes, addr);
    }
 
-   
    if (ret == bytes) {
       return STATUS_OK;
    }
@@ -179,7 +179,10 @@ laio_write(io_handle *ioh,
 
    //platform_default_log("%s called at %d, addr=%p\n", __func__, __LINE__, addr);
    io = (laio_handle *)ioh;
+   
+   // Simple disk write without encryption
    ret = authbekv_fs_pwrite(buf, bytes, addr);
+   
    if (ret == bytes) {
       //platform_default_log("%s called at %d\n", __func__, __LINE__);
       return STATUS_OK;

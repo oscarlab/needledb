@@ -271,6 +271,10 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
    while (copied_len < bytes) {
       page_reference ref = {.addr = addr + copied_len};
       page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+      
+      // Note: In this untrusted cache context, the data in ph->data should already be 
+      // encrypted when it was written from the enclave. So we just copy it as-is.
+      // The actual decryption happens in the enclave when this data is read.
       memcpy(buf + copied_len, ph->data, g_al.cfg->io_cfg->page_size);
       cache_unget(cc, ph);
       copied_len += g_al.cfg->io_cfg->page_size;
@@ -309,6 +313,10 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
       } else {
          ph = cache_alloc(cc, addr + copied_len, PAGE_TYPE_MISC);
       }
+      
+      // Note: In this untrusted cache context, the data in buf should already be 
+      // encrypted when it came from the enclave. So we just copy it as-is.
+      // The encryption should have happened when the data was written from enclave to untrusted cache.
       memcpy(ph->data, buf + copied_len, page_size);
       cache_mark_dirty(cc, ph);
       cache_unlock(cc, ph);

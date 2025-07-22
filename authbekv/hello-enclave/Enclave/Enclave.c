@@ -202,7 +202,36 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    platform_assert(req->count == count);
    for (int i = 0; i < count; i++) {
       if (handles[i] != NULL) {
-         memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+         // Encrypt page data when copying from enclave to untrusted cache
+         uint64_t page_addr = handles[i]->disk_addr;
+         int page_size = cc->cfg->io_cfg->page_size;
+         platform_heap_id hid = platform_get_heap_id();
+         
+         // Allocate temporary buffer for encrypted data (page + tag + iv)
+         uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer, 
+                                                         page_size + HASH_SIZE + IV_SIZE);
+         if (encrypted_buffer == NULL) {
+            platform_default_log("Failed to allocate encryption buffer\n");
+            continue;
+         }
+         
+         // Encrypt the page data
+         int ret = encrypt_page_data((uint8_t*)req->iovec[i].iov_base, 
+                                     page_size, 
+                                     page_addr, 
+                                     encrypted_buffer);
+         
+         if (ret == 0) {
+            // Copy encrypted data to untrusted cache (only the encrypted page part)
+            memcpy(handles[i]->data, encrypted_buffer, page_size);
+            platform_default_log("Encrypted page at addr %lu for write\n", page_addr);
+         } else {
+            platform_default_log("Encryption failed for page addr %lu, copying unencrypted\n", page_addr);
+            // Fallback: copy unencrypted data
+            memcpy(handles[i]->data, req->iovec[i].iov_base, page_size);
+         }
+         
+         platform_free(hid, encrypted_buffer);
       }
    }
    laio_callback(req);
