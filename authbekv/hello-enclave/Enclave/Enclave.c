@@ -207,9 +207,9 @@ int authbekv_fs_write_async(unsigned long req_ptr,
          int page_size = cc->cfg->io_cfg->page_size;
          platform_heap_id hid = platform_get_heap_id();
          
-         // Allocate temporary buffer for encrypted data (page + tag + iv)
+         // Allocate temporary buffer for encrypted data + tag
          uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer, 
-                                                         page_size + HASH_SIZE + IV_SIZE);
+                                                         page_size + HASH_SIZE);
          if (encrypted_buffer == NULL) {
             platform_default_log("Failed to allocate encryption buffer\n");
             continue;
@@ -222,7 +222,14 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                                      encrypted_buffer);
          
          if (ret == 0) {
-            // Copy encrypted data to untrusted cache (only the encrypted page part)
+            // Extract the authentication tag for storage in metadata
+            uint8_t tag[HASH_SIZE];
+            extract_page_tag(encrypted_buffer, page_size, tag);
+            
+            // Store tag in the sig field using helper function
+            clockcache_store_encryption_tag(cc, handles[i], tag);
+            
+            // Copy only the encrypted data (no tag) to untrusted cache
             memcpy(handles[i]->data, encrypted_buffer, page_size);
             platform_default_log("Encrypted page at addr %lu for write\n", page_addr);
          } else {

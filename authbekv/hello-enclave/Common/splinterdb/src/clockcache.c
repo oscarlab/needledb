@@ -3771,9 +3771,9 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
          int page_size = clockcache_page_size(untrusted_cc);
          platform_heap_id hid = platform_get_heap_id();
          
-         // Allocate temporary buffer for encrypted data (page + tag + iv)
+         // Allocate temporary buffer for encrypted data + tag (to match decrypt function format)
          uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer,
-                                                         page_size + HASH_SIZE + IV_SIZE);
+                                                         page_size + HASH_SIZE);
          if (encrypted_buffer == NULL) {
             platform_default_log("Failed to allocate decryption buffer\n");
             clockcache_dec_ref(untrusted_cc, entry_number, tid);
@@ -3781,16 +3781,15 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
          }
          
          // Copy encrypted data from untrusted cache to temp buffer
-         // (need to reconstruct the format expected by decrypt function)
          memcpy(encrypted_buffer, entry->page.data, page_size);
-         // Note: In real implementation, tag and IV should be stored somewhere with the encrypted data
-         // For now, we'll reconstruct them from the page address 
-         uint8_t temp_iv[IV_SIZE];
-         generate_page_iv(addr, temp_iv);
-         memcpy(encrypted_buffer + page_size + HASH_SIZE, temp_iv, IV_SIZE);
+         
+         // Copy the authentication tag from the sig field to temp buffer
+         memcpy(encrypted_buffer + page_size, entry->sig, HASH_SIZE);
          
          // Try to decrypt the page data
          int ret = decrypt_page_data(encrypted_buffer, page_size, addr, (uint8_t*)buffer);
+         
+         platform_free(hid, encrypted_buffer);
          
          if (ret == 0) {
             platform_default_log("Decrypted page at addr %lu for read\n", addr);
@@ -3800,8 +3799,6 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             memcpy(buffer, entry->page.data, page_size);
          }
          
-         platform_free(hid, encrypted_buffer);
-
          if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
             clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
          }
@@ -3883,4 +3880,13 @@ clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threa
    }
 
    clockcache_dec_ref(untrusted_cc, entry_number, tid);
+}
+
+// Store encryption tag in clockcache entry
+void
+clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *tag)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(cc, page);
+   clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+   memcpy(entry->sig, tag, HASH_SIZE);
 }

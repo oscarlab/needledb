@@ -218,9 +218,9 @@ int encrypt_page_data(const uint8_t *plaintext_page,
         return -1;
     }
     
-    // Append tag and IV to the end of encrypted data
+    // Copy tag to the end for caller to extract
+    // Layout: [encrypted_data][tag] (no IV since it's deterministic)
     memcpy(encrypted_page + page_size, tag, HASH_SIZE);
-    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     EVP_CIPHER_CTX_free(ctx);
     return 0;
@@ -235,19 +235,13 @@ int decrypt_page_data(const uint8_t *encrypted_page,
     EVP_CIPHER_CTX *ctx;
     uint8_t iv[IV_SIZE];
     uint8_t tag[HASH_SIZE];
-    uint8_t expected_iv[IV_SIZE];
     int len, plaintext_len;
     
-    // Extract tag and IV from end of encrypted data
-    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
-    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
+    // Generate IV from page address (deterministic)
+    generate_page_iv(page_addr, iv);
     
-    // Verify IV matches expected IV for this page address
-    generate_page_iv(page_addr, expected_iv);
-    if (memcmp(iv, expected_iv, IV_SIZE) != 0) {
-        platform_default_log("Page decryption failed: IV mismatch for addr %lu\n", page_addr);
-        return -1;
-    }
+    // Extract tag from the end of encrypted data
+    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
     
     // Create and initialize the context
     if (!(ctx = EVP_CIPHER_CTX_new())) {
@@ -298,4 +292,13 @@ int decrypt_page_data(const uint8_t *encrypted_page,
         platform_default_log("Page decryption failed: tag verification failed for addr %lu\n", page_addr);
         return -1;
     }
+}
+
+// Extract authentication tag from encrypted page data
+int extract_page_tag(const uint8_t *encrypted_page_with_tag,
+                     int page_size,
+                     uint8_t *tag)
+{
+    memcpy(tag, encrypted_page_with_tag + page_size, HASH_SIZE);
+    return 0;
 }

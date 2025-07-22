@@ -324,13 +324,12 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     generate_page_iv(page_addr, iv);
     
     // Encrypt the page data
-    // encrypted_page layout: [encrypted_data][tag][iv]
     ret = symmetric_encrypt_aes_gcm128(
         plaintext_page,
         page_size,
         iv,
         IV_SIZE,
-        encrypted_page,  // ciphertext goes here
+        encrypted_page,  // ciphertext goes here (just the encrypted data)
         &ciphertext_len,
         tag,
         HASH_SIZE
@@ -341,9 +340,9 @@ int encrypt_page_data(const uint8_t *plaintext_page,
         return ret;
     }
     
-    // Append tag and IV to the end of encrypted data
+    // Copy tag to the end for caller to extract
+    // Layout: [encrypted_data][tag] (no IV since it's deterministic)
     memcpy(encrypted_page + page_size, tag, HASH_SIZE);
-    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     return 0;
 }
@@ -355,24 +354,18 @@ int decrypt_page_data(const uint8_t *encrypted_page,
 {
     uint8_t iv[IV_SIZE];
     uint8_t tag[HASH_SIZE];
-    uint8_t expected_iv[IV_SIZE];
     int plaintext_len;
     int ret;
     
-    // Extract tag and IV from end of encrypted data
-    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
-    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
+    // Generate IV from page address (deterministic)
+    generate_page_iv(page_addr, iv);
     
-    // Verify IV matches expected IV for this page address
-    generate_page_iv(page_addr, expected_iv);
-    if (memcmp(iv, expected_iv, IV_SIZE) != 0) {
-        platform_default_log("Page decryption failed: IV mismatch for addr %lu\n", page_addr);
-        return -1;
-    }
+    // Extract tag from the end of encrypted data
+    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
     
     // Decrypt the page data
     ret = symmetric_decrypt_aes_gcm128(
-        encrypted_page,  // ciphertext
+        encrypted_page,  // ciphertext (just the encrypted data)
         page_size,
         iv,
         IV_SIZE,
@@ -392,5 +385,14 @@ int decrypt_page_data(const uint8_t *encrypted_page,
         return -1;
     }
     
+    return 0;
+}
+
+// Add a new function to extract just the tag for storing in sig field
+int extract_page_tag(const uint8_t *encrypted_page_with_tag,
+                     int page_size,
+                     uint8_t *tag)
+{
+    memcpy(tag, encrypted_page_with_tag + page_size, HASH_SIZE);
     return 0;
 }
