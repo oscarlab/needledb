@@ -239,6 +239,8 @@ unsigned long ocall_pread(char *buf, unsigned long bytes, unsigned long addr)
 //    *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr);
 // }
 void ocall_load_untrusted_entry(char *data, uint64 addr) {
+   platform_default_log("ocall tid %lu data addr %p, addr %lu\n",
+                        platform_get_tid(), data, addr);
    platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
    platform_assert_status_ok(status);
 

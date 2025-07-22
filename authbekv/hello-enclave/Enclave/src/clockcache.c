@@ -3675,6 +3675,150 @@ void reset_enable_print()
  *======================================================================
  */
 
+//  void
+// clockcache_batch_start_writeback_from_enclave(clockcache *cc, uint64 batch, bool is_urgent)
+// {
+//    uint64          entry_no, next_entry_no;
+//    uint64          addr, first_addr, end_addr, i;
+//    const threadid  tid            = platform_get_tid_untrusted();
+//    uint64          start_entry_no = batch * CC_ENTRIES_PER_BATCH;
+//    uint64          end_entry_no   = start_entry_no + CC_ENTRIES_PER_BATCH;
+//    platform_status status;
+
+//    clockcache_entry *entry, *next_entry;
+
+// #ifndef SGX_TEST
+//    //platform_default_log("batch=%lu, tid=%d\n", batch, platform_get_tid());
+// #endif
+
+//    debug_assert(tid < MAX_THREADS - 1);
+//    debug_assert(cc != NULL);
+//    debug_assert(batch < cc->cfg->page_capacity / CC_ENTRIES_PER_BATCH);
+
+//    clockcache_open_log_stream();
+//    clockcache_log_stream(0,
+//                          0,
+//                          "batch_start_writeback: %lu, entries %lu-%lu\n",
+//                          batch,
+//                          start_entry_no,
+//                          end_entry_no - 1);
+
+//    // Iterate through the entries in the batch and try to write out the extents.
+//    for (entry_no = start_entry_no; entry_no < end_entry_no; entry_no++) {
+//       entry = &cc->entry[entry_no];
+//       addr  = entry->page.disk_addr;
+//       // test and test and set in the if condition
+//       if (clockcache_ok_to_writeback(cc, entry_no, is_urgent)
+//           && clockcache_try_set_writeback(cc, entry_no, is_urgent))
+//       {
+//          debug_assert(clockcache_lookup(cc, addr) == entry_no);
+//          first_addr = entry->page.disk_addr;
+//          // walk backwards through extent to find first cleanable entry
+//          do {
+//             first_addr -= clockcache_page_size(cc);
+//             if (clockcache_pages_share_extent(cc, first_addr, addr))
+//                next_entry_no = clockcache_lookup(cc, first_addr);
+//             else
+//                next_entry_no = CC_UNMAPPED_ENTRY;
+//          } while (
+//             next_entry_no != CC_UNMAPPED_ENTRY
+//             && clockcache_try_set_writeback(cc, next_entry_no, is_urgent));
+//          first_addr += clockcache_page_size(cc);
+//          end_addr = entry->page.disk_addr;
+//          // walk forwards through extent to find last cleanable entry
+//          do {
+//             end_addr += clockcache_page_size(cc);
+//             if (clockcache_pages_share_extent(cc, end_addr, addr))
+//                next_entry_no = clockcache_lookup(cc, end_addr);
+//             else
+//                next_entry_no = CC_UNMAPPED_ENTRY;
+//          } while (
+//             next_entry_no != CC_UNMAPPED_ENTRY
+//             && clockcache_try_set_writeback(cc, next_entry_no, is_urgent));
+
+//          io_async_req *req            = io_get_async_req(cc->io, TRUE);
+//          void         *req_metadata   = io_get_metadata(cc->io, req);
+//          *(clockcache **)req_metadata = cc;
+//          struct iovec *iovec          = io_get_iovec(cc->io, req);
+//          uint64        req_count =
+//             clockcache_divide_by_page_size(cc, end_addr - first_addr);
+//          req->bytes = clockcache_multiply_by_page_size(cc, req_count);
+
+//          if (cc->cfg->use_stats) {
+//             cc->stats[tid].page_writes[entry->type] += req_count;
+//             cc->stats[tid].writes_issued++;
+//          }
+
+//          for (i = 0; i < req_count; i++) {
+//             addr       = first_addr + clockcache_multiply_by_page_size(cc, i);
+//             next_entry = clockcache_lookup_entry(cc, addr);
+//             next_entry_no = clockcache_lookup(cc, addr);
+//             clockcache_log_stream(addr,
+//                                   next_entry_no,
+//                                   "flush: entry %lu addr %lu\n",
+//                                   next_entry_no,
+//                                   addr);
+//             iovec[i].iov_base = next_entry->page.data;
+//          }
+
+//          status = io_write_async(
+//             cc->io, req, clockcache_write_callback, req_count, first_addr);
+//          platform_assert_status_ok(status);
+//       }
+//    }
+// #ifndef SGX_TEST
+//    //platform_default_log("%s is done\n", __func__);
+// #endif
+//    clockcache_close_log_stream();
+// }
+
+//  static get_rc
+// clockcache_try_get_write_from_enclave(clockcache *cc, uint64 entry_number)
+// {
+//    threadid thr_i;
+//    threadid tid = platform_get_tid_untrusted();
+//    get_rc   rc;
+
+//    clockcache_record_backtrace(cc, entry_number);
+
+//    debug_assert(clockcache_test_flag(cc, entry_number, CC_CLAIMED));
+//    debug_only uint32 was_writing =
+//       clockcache_set_flag(cc, entry_number, CC_WRITELOCKED);
+//    debug_assert(!was_writing);
+//    debug_assert(!clockcache_test_flag(cc, entry_number, CC_LOADING));
+
+//    // if flushing, then bail
+//    if (clockcache_test_flag(cc, entry_number, CC_WRITEBACK)) {
+//       rc = GET_RC_FLUSHING;
+//       goto failed;
+//    }
+
+//    // check for readers
+//    for (thr_i = 0; thr_i < CC_RC_WIDTH; thr_i++) {
+//       if (tid % CC_RC_WIDTH != thr_i) {
+//          if (clockcache_get_ref(cc, entry_number, thr_i)) {
+//             // there is a reader, so bail
+//             rc = GET_RC_CONFLICT;
+//             goto failed;
+//          }
+//       } else {
+//          // we have a single ref, so if > 1 bail
+//          if (clockcache_get_ref(cc, entry_number, thr_i) > 1) {
+//             // there is a reader, so bail
+//             rc = GET_RC_CONFLICT;
+//             goto failed;
+//          }
+//       }
+//    }
+
+//    return GET_RC_SUCCESS;
+
+// failed:
+//    was_writing = clockcache_clear_flag(cc, entry_number, CC_WRITELOCKED);
+//    debug_assert(was_writing);
+//    return rc;
+// }
+
 //  static void
 // clockcache_try_evict_from_enclave(clockcache *cc, uint64 entry_number)
 // {
@@ -3727,7 +3871,7 @@ void reset_enable_print()
 //     *      -- first check if loading
 //     */
 //    if (clockcache_test_flag(cc, entry_number, CC_LOADING)
-//        || clockcache_try_get_write(cc, entry_number) != GET_RC_SUCCESS)
+//        || clockcache_try_get_write_from_enclave(cc, entry_number) != GET_RC_SUCCESS)
 //    {
 //       goto release_claim;
 //    }
@@ -3958,75 +4102,75 @@ void reset_enable_print()
 //    return CC_UNMAPPED_ENTRY;
 // }
 
-/*
- *----------------------------------------------------------------------
- * clockcache_try_get_read_from_enclave
- *      This function is a copy of non-blocking read lock function.
- *      
- *      Have to have a special enclave version of this 
- *      because we cannot obtain tid through platform_get_tid()
- *      
- *      returns:
- *      - GET_RC_SUCCESS if a read lock was obtained
- *      - GET_RC_EVICTED if the entry was evicted
- *      - GET_RC_CONFLICT if another thread holds a write lock
- *
- *      does not block
- *----------------------------------------------------------------------
- */
-static get_rc
-clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access)
-{
-   const threadid tid = platform_get_tid_untrusted();
+// /*
+//  *----------------------------------------------------------------------
+//  * clockcache_try_get_read_from_enclave
+//  *      This function is a copy of non-blocking read lock function.
+//  *      
+//  *      Have to have a special enclave version of this 
+//  *      because we cannot obtain tid through platform_get_tid()
+//  *      
+//  *      returns:
+//  *      - GET_RC_SUCCESS if a read lock was obtained
+//  *      - GET_RC_EVICTED if the entry was evicted
+//  *      - GET_RC_CONFLICT if another thread holds a write lock
+//  *
+//  *      does not block
+//  *----------------------------------------------------------------------
+//  */
+// static get_rc
+// clockcache_try_get_read_from_enclave(clockcache *cc, uint64 entry_number, bool set_access)
+// {
+//    const threadid tid = platform_get_tid_untrusted();
 
-   // first check if write lock is held
-   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
-   if (UNLIKELY(cc_writing)) {
-      return GET_RC_CONFLICT;
-   }
+//    // first check if write lock is held
+//    uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+//    if (UNLIKELY(cc_writing)) {
+//       return GET_RC_CONFLICT;
+//    }
 
-   // then obtain the read lock
-   clockcache_inc_ref(cc, entry_number, tid);
+//    // then obtain the read lock
+//    clockcache_inc_ref(cc, entry_number, tid);
 
-   // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
-   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
-   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
-   if (LIKELY(!cc_free && !cc_writing)) {
-      // test and test and set to reduce contention
-      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
-         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
-      }
-      return GET_RC_SUCCESS;
-   }
+//    // clockcache_test_flag returns 32 bits, not 1 (cannot use bool)
+//    uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
+//    cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+//    if (LIKELY(!cc_free && !cc_writing)) {
+//       // test and test and set to reduce contention
+//       if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+//          clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+//       }
+//       return GET_RC_SUCCESS;
+//    }
 
-   // cannot hold the read lock (either write lock is held or entry has been
-   // evicted), dec ref and return
-   clockcache_dec_ref(cc, entry_number, tid);
+//    // cannot hold the read lock (either write lock is held or entry has been
+//    // evicted), dec ref and return
+//    clockcache_dec_ref(cc, entry_number, tid);
 
-   if (cc_free) {
-      return GET_RC_EVICTED;
-   }
+//    if (cc_free) {
+//       return GET_RC_EVICTED;
+//    }
 
-   // must be cc_writing
-   debug_assert(cc_writing);
-   return GET_RC_CONFLICT;
-}
+//    // must be cc_writing
+//    debug_assert(cc_writing);
+//    return GET_RC_CONFLICT;
+// }
 
-static get_rc
-clockcache_get_read_from_enclave(clockcache *cc, uint64 entry_number)
-{
-   clockcache_record_backtrace(cc, entry_number);
-   get_rc rc = clockcache_try_get_read_from_enclave(cc, entry_number, TRUE);
+// static get_rc
+// clockcache_get_read_from_enclave(clockcache *cc, uint64 entry_number)
+// {
+//    clockcache_record_backtrace(cc, entry_number);
+//    get_rc rc = clockcache_try_get_read_from_enclave(cc, entry_number, TRUE);
 
-   uint64 wait = 1;
-   while (rc == GET_RC_CONFLICT) {
-      platform_sleep(wait);
-      wait = wait > 1024 ? wait : 2 * wait;
-      rc   = clockcache_try_get_read_from_enclave(cc, entry_number, TRUE);
-   }
+//    uint64 wait = 1;
+//    while (rc == GET_RC_CONFLICT) {
+//       platform_sleep(wait);
+//       wait = wait > 1024 ? wait : 2 * wait;
+//       rc   = clockcache_try_get_read_from_enclave(cc, entry_number, TRUE);
+//    }
 
-   return rc;
-}
+//    return rc;
+// }
 
 /*
  *----------------------------------------------------------------------
@@ -4048,6 +4192,8 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
                                           page_type     type,     // IN
                                           void         *buffer)      // OUT
 {
+   const threadid trusted_tid = platform_get_tid();
+   platform_set_tid(platform_get_tid_untrusted());
    debug_assert(addr % clockcache_page_size(untrusted_cc) == 0);
    uint64 entry_number = CC_UNMAPPED_ENTRY;
    uint64            lookup_no    = clockcache_divide_by_page_size(untrusted_cc, addr);
@@ -4064,18 +4210,21 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
    entry_number = clockcache_lookup(untrusted_cc, addr);
 
    if (entry_number != CC_UNMAPPED_ENTRY) {
-      if (clockcache_get_read_from_enclave(untrusted_cc, entry_number) != GET_RC_SUCCESS) {
+      // if (clockcache_get_read_from_enclave(untrusted_cc, entry_number) != GET_RC_SUCCESS) {
+      if (clockcache_get_read(untrusted_cc, entry_number) != GET_RC_SUCCESS) {
          // this means we raced with eviction, start over
          clockcache_log(addr,
                         entry_number,
                         "get (eviction race): entry %u addr %lu\n",
                         entry_number,
                         addr);
+         platform_set_tid(trusted_tid);
          return TRUE;
       }
       if (clockcache_get_entry(untrusted_cc, entry_number)->page.disk_addr != addr) {
          // this also means we raced with eviction and really lost
          clockcache_dec_ref(untrusted_cc, entry_number, tid);
+         platform_set_tid(trusted_tid);
          return TRUE;
       }
 
@@ -4094,6 +4243,7 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
          clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
       }
       clockcache_dec_ref(untrusted_cc, entry_number, tid);
+      platform_set_tid(trusted_tid);
       return FALSE;
    }
 
@@ -4121,6 +4271,7 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
                      "get abort: entry: %lu addr: %lu\n",
                      entry_number,
                      addr);
+      platform_set_tid(trusted_tid);
       return TRUE;
    }
 
@@ -4130,6 +4281,11 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
       start = platform_get_timestamp();
    }
 
+   platform_default_log("Enclave tid %d: "
+                        "Loading page %lu into entry %u\n",
+                        tid,
+                        addr,
+                        entry_number);
    status = io_load_untrusted_entry(enclave_io, entry->page.data, addr);
    platform_assert_status_ok(status);
 
@@ -4156,5 +4312,6 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
    clockcache_clear_flag(untrusted_cc, entry_number, CC_LOADING);
    memcpy(buffer, entry->page.data, clockcache_page_size(untrusted_cc));
    clockcache_dec_ref(untrusted_cc, entry_number, tid);
+   platform_set_tid(trusted_tid);
    return FALSE;
 }

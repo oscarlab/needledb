@@ -80,7 +80,9 @@ int authbekv_init() {
     when the thread ocalls out into untrusted space.
   */
   platform_set_tid_untrusted(untrusted_tid);
-  platform_set_tid(untrusted_tid);
+  // platform_default_log("Changing enclave thread tid from %lu to %lu\n",
+  //                      platform_get_tid(), untrusted_tid);
+  // platform_set_tid(untrusted_tid);
   return 0;
 }
 
