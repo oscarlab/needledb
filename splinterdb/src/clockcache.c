@@ -788,7 +788,6 @@ clockcache_lookup(clockcache *cc, uint64 addr)
                 " or should be < %lu.",
                 entry_number,
                 cc->cfg->page_capacity);
-   (void) get_result;
    return entry_number;
 }
 
