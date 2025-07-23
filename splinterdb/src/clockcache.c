@@ -779,11 +779,10 @@ static inline uint64
 clockcache_lookup(clockcache *cc, uint64 addr)
 {
    uint64 lookup_no    = clockcache_divide_by_page_size(cc, addr);
-   uint64 entry_number = CC_UNMAPPED_ENTRY;
-   bool get_result = iceberg_get_value(&cc->lookup, lookup_no, &entry_number);
+   uint64 entry_number = cc->lookup[lookup_no];
 
-   debug_assert(((get_result && entry_number < cc->cfg->page_capacity)
-                 || (!get_result && entry_number == CC_UNMAPPED_ENTRY)),
+   debug_assert(((entry_number < cc->cfg->page_capacity)
+                 || (entry_number == CC_UNMAPPED_ENTRY)),
                 "entry_number=%lu is out-of-bounds. "
                 " Should be either CC_UNMAPPED_ENTRY,"
                 " or should be < %lu.",
@@ -1574,7 +1573,7 @@ clockcache_try_evict(clockcache *cc, uint64 entry_number)
    uint64 addr = entry->page.disk_addr;
    if (addr != CC_UNMAPPED_ADDR) {
       uint64 lookup_no      = clockcache_divide_by_page_size(cc, addr);
-      iceberg_remove(&cc->lookup, lookup_no);
+      cc->lookup[lookup_no] = CC_UNMAPPED_ENTRY;
       entry->page.disk_addr = CC_UNMAPPED_ADDR;
    }
    debug_only uint32 debug_status =
@@ -1903,6 +1902,8 @@ clockcache_init(clockcache          *cc,   // OUT
    cc->cfg       = cfg;
    cc->super.ops = &clockcache_ops;
 
+   uint64 allocator_page_capacity =
+      clockcache_divide_by_page_size(cc, allocator_get_capacity(al));
    uint64 debug_capacity =
       clockcache_multiply_by_page_size(cc, cc->cfg->page_capacity);
    cc->cfg->batch_capacity = cc->cfg->page_capacity / CC_ENTRIES_PER_BATCH;
@@ -1930,9 +1931,14 @@ clockcache_init(clockcache          *cc,   // OUT
    cc->heap_handle = hh;
    cc->heap_id     = hid;
 
-   int failed = iceberg_init(&cc->lookup, log2_ceil(cc->cfg->page_capacity));
-   if (failed) {
-      goto iceberg_error;
+   /* lookup maps addrs to entries, entry contains the entries themselves */
+   cc->lookup =
+      TYPED_ARRAY_MALLOC(cc->heap_id, cc->lookup, allocator_page_capacity);
+   if (!cc->lookup) {
+      goto alloc_error;
+   }
+   for (i = 0; i < allocator_page_capacity; i++) {
+      cc->lookup[i] = CC_UNMAPPED_ENTRY;
    }
 
    cc->entry =
@@ -1988,9 +1994,6 @@ clockcache_init(clockcache          *cc,   // OUT
 alloc_error:
    clockcache_deinit(cc);
    return STATUS_NO_MEMORY;
-iceberg_error:
-   iceberg_deinit(&cc->lookup);
-   return STATUS_NO_MEMORY;
 }
 
 void
@@ -2014,7 +2017,7 @@ clockcache_deinit(clockcache *cc) // IN/OUT
    }
 
    platform_free(cc->heap_id, cc->entry);
-   iceberg_deinit(&cc->lookup);
+   platform_free(cc->heap_id, cc->lookup);
    if (cc->bh) {
       platform_buffer_destroy(cc->bh);
    }
@@ -2044,9 +2047,7 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
    entry->page.disk_addr      = addr;
    entry->type                = type;
    uint64 lookup_no = clockcache_divide_by_page_size(cc, entry->page.disk_addr);
-   bool ret = iceberg_insert(&cc->lookup, lookup_no, entry_no);
-   debug_assert(ret);
-   (void) ret;
+   cc->lookup[lookup_no] = entry_no;
    clockcache_log(entry->page.disk_addr,
                   entry_no,
                   "alloc: entry %lu addr %lu\n",
@@ -2129,7 +2130,7 @@ clockcache_try_hard_evict(clockcache *cc, uint64 addr)
 
       /* 5. clear lookup and disk addr; set status to CC_FREE_STATUS */
       uint64 lookup_no      = clockcache_divide_by_page_size(cc, addr);
-      iceberg_remove(&cc->lookup, lookup_no);
+      cc->lookup[lookup_no] = CC_UNMAPPED_ENTRY;
       debug_assert(entry->page.disk_addr == addr);
       entry->page.disk_addr = CC_UNMAPPED_ADDR;
 
@@ -2387,7 +2388,8 @@ clockcache_get_internal(clockcache   *cc,        // IN
     * If someone else is loading the page and has reserved the lookup, let them
     * do it.
     */
-   if (!iceberg_insert(&cc->lookup, lookup_no, entry_number))
+if (!__sync_bool_compare_and_swap(
+          &cc->lookup[lookup_no], CC_UNMAPPED_ENTRY, entry_number))
    {
       clockcache_dec_ref(cc, entry_number, tid);
       entry->status = CC_FREE_STATUS;
@@ -2681,7 +2683,8 @@ clockcache_get_async(clockcache       *cc,   // IN
     * If someone else is loading the page and has reserved the lookup, let them
     * do it.
     */
-   if (!iceberg_insert(&cc->lookup, lookup_no, entry_number))
+if (!__sync_bool_compare_and_swap(
+          &cc->lookup[lookup_no], CC_UNMAPPED_ENTRY, entry_number))
    {
       /*
        * This is rare but when it happens, we could burn CPU retrying
@@ -2707,7 +2710,7 @@ clockcache_get_async(clockcache       *cc,   // IN
 
    io_async_req *req = io_get_async_req(cc->io, FALSE);
    if (req == NULL) {
-      iceberg_remove(&cc->lookup, lookup_no);
+      cc->lookup[lookup_no] = CC_UNMAPPED_ENTRY;
       entry->page.disk_addr = CC_UNMAPPED_ADDR;
       entry->status         = CC_FREE_STATUS;
       memset(entry->sig, 0, HASH_SIZE);
@@ -3193,7 +3196,8 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
             entry->page.disk_addr   = addr;
             entry->type             = type;
             uint64 lookup_no        = clockcache_divide_by_page_size(cc, addr);
-            if (iceberg_insert(&cc->lookup, lookup_no, free_entry_no))
+            if (__sync_bool_compare_and_swap(
+                    &cc->lookup[lookup_no], CC_UNMAPPED_ENTRY, free_entry_no))
             {
                if (pages_in_req == 0) {
                   debug_assert(req_start_addr == CC_UNMAPPED_ADDR);
