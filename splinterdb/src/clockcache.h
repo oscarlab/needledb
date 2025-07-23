@@ -119,7 +119,7 @@ struct clockcache {
    allocator         *al;
    io_handle         *io;
 
-   iceberg_table lookup;
+   uint64            *lookup;
    clockcache_entry    *entry;
    buffer_handle       *bh;   // actual memory for pages
    char                *data; // convenience pointer for bh
