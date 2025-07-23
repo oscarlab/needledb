@@ -274,6 +274,12 @@ clockcache_get_page_hash(cache *cc, page_handle *page);
 void
 clockcache_print_page_hash(cache *cc, page_handle *page, int line);
 
+bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
+   io_handle   *enclave_io,       // IN
+   uint64        addr,     // IN
+   page_type     type,     // IN
+   void         *buffer);      // OUT
+
 /*
  *-----------------------------------------------------------------------------
  *

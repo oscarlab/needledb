@@ -119,11 +119,22 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return bytes;
 }
 
+uint64 submit_and_wait_for_read(unsigned long addr) {
+   per_thread_request *request = platform_get_request();
+   request->addr = addr;
+   __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
+
+   while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
+      platform_default_log("trusted inqueinrg request %p\n", request);
+      platform_pause();
+   }
+
+   return request->entry_number;
+}
+
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   sgx_status_t ret;
-   ret = ocall_load_untrusted_entry(addr, entry_number);
-   platform_assert(ret == SGX_SUCCESS);
-   return ret;
+   *entry_number = submit_and_wait_for_read(addr);
+   return 0;
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {

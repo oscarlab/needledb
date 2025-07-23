@@ -87,6 +87,29 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
 
+//////////////////////////////////////
+#define PER_THREAD_REGION 5
+
+platform_thread per_thread_workers[PER_THREAD_REGION];
+
+void worker_thread(void* arg) {
+   worker_thread_arg *wta = (worker_thread_arg *)arg;
+   platform_set_tid(wta->tid);
+   per_thread_request *request = wta->request;
+   clockcache *untrusted_cc = g_cc;
+
+   while (1) {
+      // platform_default_log("untrusted inqueinrg request %p\n", request);
+      if (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
+         clockcache_load_untrusted_entry(untrusted_cc, request->addr);
+         __atomic_store_n(&request->finished_flag, 1, __ATOMIC_RELEASE);
+      } else {
+         usleep(1000); // Sleep for 1ms to avoid busy waiting
+      }
+   }
+}
+//////////////////////////////////////
+
 /////////////////////////////////////////////
 //////////////////// Time Device ////////////
 /////////////////////////////////////////////
@@ -745,10 +768,18 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-uint64 ocall_register_thread() {
+void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
-   return platform_get_tid();
+   // setup the daemon thread
+   per_thread_request *request = TYPED_ZALLOC(g_hid, request);
+   worker_thread_arg *wta = TYPED_ZALLOC(g_hid, wta);
+   wta->tid = platform_get_tid();
+   wta->request = request;
+   __atomic_store_n(&wta->request->finished_flag, 1, __ATOMIC_RELEASE);
+   platform_thread_create(&per_thread_workers[platform_get_tid()], TRUE, worker_thread, wta, g_hid);
+   platform_default_log("ocall_register_thread is called, tid=%lu, wta->requst=%p\n", wta->tid, wta->request);
+   return wta;
 }
 
 void ocall_deregister_thread() {
