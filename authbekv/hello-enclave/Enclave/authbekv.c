@@ -49,20 +49,20 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_id = &hid;
 
   // unsigned long untrusted_tid;
-  worker_thread_arg *wta;
+  per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&wta);
+  sgx_status_t status = ocall_register_thread((void**)&ptr);
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
-  platform_assert(status == SGX_SUCCESS && wta->tid != 0);
+  platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
-  platform_default_log("authbekv_init is called, tid=%lu, wta->request=%p\n", wta->tid, wta->request);
-  platform_set_tid_untrusted(wta->tid);
-  platform_set_request(wta->request);
+  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
+  platform_set_tid_untrusted(ptr->tid);
+  platform_set_request(ptr);
   int r;
   if (preloaded) {
     r = splinterdb_open(&splinterdb_cfg, &spl);
@@ -76,9 +76,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
-  ocall_deregister_thread();
-  per_thread_request *request = platform_get_request();
-  __atomic_store_n(&request->exit_flag, 1, __ATOMIC_RELEASE);
+  ocall_deregister_thread(platform_get_request());
   return 0;
 }
 
@@ -86,29 +84,27 @@ int authbekv_init() {
   splinterdb_register_thread(spl); 
   
   // unsigned long untrusted_tid;
-  worker_thread_arg *wta;
+  per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&wta);
+  sgx_status_t status = ocall_register_thread((void**)&ptr);
 
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
-  platform_assert(status == SGX_SUCCESS && wta->tid != 0);
+  platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
-  platform_default_log("authbekv_init is called, tid=%lu, wta=%p\n", wta->tid, wta);
-  platform_set_tid_untrusted(wta->tid);
-  platform_set_request(wta->request);
+  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
+  platform_set_tid_untrusted(ptr->tid);
+  platform_set_request(ptr);
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
-  ocall_deregister_thread();
-  per_thread_request *request = platform_get_request();
-  __atomic_store_n(&request->exit_flag, 1, __ATOMIC_RELEASE);
+  ocall_deregister_thread(platform_get_request());
   return 0;
 }
 

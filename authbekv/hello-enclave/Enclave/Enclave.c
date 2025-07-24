@@ -137,6 +137,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
 uint64 submit_and_wait_for_read(unsigned long addr) {
    per_thread_request *request = platform_get_request();
    request->addr = addr;
+   __atomic_store_n(&request->claimed_flag, 0, __ATOMIC_RELAXED);
    __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
 
    while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
