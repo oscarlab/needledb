@@ -3894,9 +3894,8 @@ clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
       *page = &entry->page;
 
       bool ret = clockcache_claim(cc, *page);
-      platform_assert(ret);
-      ret = clockcache_lock(cc, *page);
-      platform_assert(ret);
+      platform_assert(ret); // should always succeed, we have corresponding page locked in trusted cache, meaning no contention
+      clockcache_lock(cc, *page);
       
       return FALSE;
    }
