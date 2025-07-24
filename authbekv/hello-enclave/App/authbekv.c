@@ -611,9 +611,7 @@ void sync_writer_thread(void *arg1, void *arg2)
 
    for (i = 0; i < num_pages; i++) {
       page_reference ref = {.addr = param->addr_arr[i]};
-      param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
-      cache_claim(param->cc, param->handle_arr[i]);
-      cache_lock(param->cc, param->handle_arr[i]);
+      param->handle_arr[i] = clockcache_get_claim_lock_for_overwrite(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
    }
 
    int ptr;
