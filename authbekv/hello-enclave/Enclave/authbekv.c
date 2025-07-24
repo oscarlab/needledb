@@ -76,6 +76,9 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
+  ocall_deregister_thread();
+  per_thread_request *request = platform_get_request();
+  __atomic_store_n(&request->exit_flag, 1, __ATOMIC_RELEASE);
   return 0;
 }
 
@@ -104,6 +107,8 @@ int authbekv_init() {
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
   ocall_deregister_thread();
+  per_thread_request *request = platform_get_request();
+  __atomic_store_n(&request->exit_flag, 1, __ATOMIC_RELEASE);
   return 0;
 }
 

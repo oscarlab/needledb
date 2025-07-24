@@ -111,12 +111,27 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
    void *untrusted_buf = NULL;
-   ret = ocall_pread(&read_bytes, &untrusted_buf, bytes, addr);
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(read_bytes == bytes);
-   platform_assert(untrusted_buf != NULL);
-   memcpy(buf, untrusted_buf, bytes);
-   return bytes;
+   unsigned long total_read = 0;
+   unsigned long current_addr = addr;
+   char *dest_buf = (char *)buf;
+   const unsigned long CHUNK_SIZE = 4096;
+   
+   while (total_read < bytes) {
+       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
+                                     CHUNK_SIZE : (bytes - total_read);
+       
+       ret = ocall_pread(&read_bytes, &untrusted_buf, bytes_to_read, current_addr);
+       platform_assert(ret == SGX_SUCCESS);
+       platform_assert(read_bytes == bytes_to_read);
+       platform_assert(untrusted_buf != NULL);
+       
+       memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
+       
+       total_read += read_bytes;
+       current_addr += read_bytes;
+   }
+   
+   return total_read;
 }
 
 uint64 submit_and_wait_for_read(unsigned long addr) {
@@ -125,8 +140,7 @@ uint64 submit_and_wait_for_read(unsigned long addr) {
    __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
 
    while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
-      platform_default_log("trusted inqueinrg request %p\n", request);
-      platform_pause();
+      platform_sleep(1);
    }
 
    return request->entry_number;

@@ -88,7 +88,7 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define ASYNC_OP_WRITE (0)
 
 //////////////////////////////////////
-#define PER_THREAD_REGION 5
+#define PER_THREAD_REGION 10
 
 platform_thread per_thread_workers[PER_THREAD_REGION];
 
@@ -98,15 +98,17 @@ void worker_thread(void* arg) {
    per_thread_request *request = wta->request;
    clockcache *untrusted_cc = g_cc;
 
-   while (1) {
+   while (!__atomic_load_n(&request->exit_flag, __ATOMIC_ACQUIRE)) {
       // platform_default_log("untrusted inqueinrg request %p\n", request);
       if (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
-         clockcache_load_untrusted_entry(untrusted_cc, request->addr);
+         request->entry_number = clockcache_load_untrusted_entry(untrusted_cc, request->addr);
          __atomic_store_n(&request->finished_flag, 1, __ATOMIC_RELEASE);
       } else {
-         usleep(1000); // Sleep for 1ms to avoid busy waiting
+         platform_sleep(1);
       }
    }
+   platform_free(g_hid, arg);
+   platform_free(g_hid, request);
 }
 //////////////////////////////////////
 
@@ -385,7 +387,7 @@ int ocall_io_destroy(void)
 void ocall_pread_buffer_setup(void) {
    platform_default_log("Setting up ocall buffers for pread\n");
    for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 256);
+       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size);
        platform_assert(ocall_pread_buffers[i] != NULL);
    }
 }
@@ -776,9 +778,9 @@ void* ocall_register_thread() {
    worker_thread_arg *wta = TYPED_ZALLOC(g_hid, wta);
    wta->tid = platform_get_tid();
    wta->request = request;
+   request->exit_flag = 0;
    __atomic_store_n(&wta->request->finished_flag, 1, __ATOMIC_RELEASE);
    platform_thread_create(&per_thread_workers[platform_get_tid()], TRUE, worker_thread, wta, g_hid);
-   platform_default_log("ocall_register_thread is called, tid=%lu, wta->requst=%p\n", wta->tid, wta->request);
    return wta;
 }
 

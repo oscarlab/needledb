@@ -11,6 +11,7 @@ typedef struct {
 } async_write_param;
 
 typedef struct {
+   volatile uint32 exit_flag;
    // clockcache *untrusted_cc;
    uint64 addr;
    uint64 entry_number;

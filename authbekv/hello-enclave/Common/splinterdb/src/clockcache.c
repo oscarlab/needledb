@@ -3704,6 +3704,6 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
                   "get (load): entry %u addr %lu\n",
                   entry_number,
                   addr);
-   
+                  
    return entry_number;
 }
