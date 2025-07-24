@@ -3804,7 +3804,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
  *----------------------------------------------------------------------
  */
 static bool
-clockcache_get_claim_lock_for_overwrite(clockcache   *cc,        // IN
+clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
                         page_reference *ref,     // IN
                         bool          blocking,  // IN
                         page_type     type,      // IN
@@ -3974,7 +3974,7 @@ clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, boo
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
-      retry = clockcache_get_claim_lock_for_overwrite(cc, ref, blocking, type, &handle);
+      retry = clockcache_get_claim_lock_for_overwrite_internal(cc, ref, blocking, type, &handle);
       if (!retry) {
          if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
