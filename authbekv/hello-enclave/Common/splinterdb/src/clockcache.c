@@ -3893,9 +3893,9 @@ clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
                      clockcache_get_ref(cc, entry_number, tid));
       *page = &entry->page;
 
-      bool ret = clockcache_claim(cc, page);
+      bool ret = clockcache_claim(cc, *page);
       platform_assert(ret);
-      ret = clockcache_lock(cc, page);
+      ret = clockcache_lock(cc, *page);
       platform_assert(ret);
       
       return FALSE;
