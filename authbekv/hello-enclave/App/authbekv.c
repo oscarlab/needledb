@@ -283,10 +283,16 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
 }
 
 void ocall_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
-   // platform_assert_status_ok(status);
+   bool retry = TRUE;
+   uint64 entry_number_local = 0;
+   while (1) {
+      retry = clockcache_load_untrusted_entry((clockcache*)g_cc, addr, &entry_number_local);
+      if (!retry) {
+         break;
+      }
+   }
 
-   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr);
+   *entry_number = entry_number_local;
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)

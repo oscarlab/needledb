@@ -3649,10 +3649,7 @@ void reset_enable_print()
    enable_print = FALSE;
 }
 
-uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
-   // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
-   // platform_assert_status_ok(status);
-
+bool clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr, uint64 *entry_number_local) {
    uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
    const threadid    tid          = platform_get_tid();
    platform_status   status;
@@ -3680,7 +3677,7 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
                      "get abort: entry: %lu addr: %lu\n",
                      entry_number,
                      addr);
-      // return TRUE;
+      return TRUE;
    }
 
    /* Set up the page */
@@ -3692,18 +3689,12 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
    status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
    platform_assert_status_ok(status);
 
-   if (cc->cfg->use_stats) {
-      elapsed = platform_timestamp_elapsed(start);
-      // cc->stats[tid].cache_misses[type]++;
-      // cc->stats[tid].page_reads[type]++;
-      // cc->stats[tid].cache_miss_time_ns[type] += elapsed;
-   }
-
    clockcache_log(addr,
                   entry_number,
                   "get (load): entry %u addr %lu\n",
                   entry_number,
                   addr);
    
-   return entry_number;
+   *entry_number_local = entry_number;
+   return FALSE;
 }
