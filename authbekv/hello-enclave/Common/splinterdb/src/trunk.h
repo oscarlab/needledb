@@ -216,7 +216,7 @@ struct trunk_handle {
    platform_heap_id heap_id;
 
    // Trunk update lock
-   platform_mutex   update_lock;
+   platform_spinlock   update_lock;
 
    // space reclamation
    uint64 est_tuples_in_compaction;
@@ -544,13 +544,13 @@ trunk_async_ctxt_init(trunk_async_ctxt *ctxt, trunk_async_cb cb)
 static inline void
 trunk_update_lock(trunk_handle *spl)
 {
-   platform_mutex_lock(&spl->update_lock);
+   platform_spin_lock(&spl->update_lock);
 }
 
 static inline void
 trunk_update_unlock(trunk_handle *spl)
 {
-   platform_mutex_unlock(&spl->update_lock);
+   platform_spin_unlock(&spl->update_lock);
 }
 
 uint64

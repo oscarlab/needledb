@@ -7861,7 +7861,7 @@ trunk_create(trunk_config     *cfg,
    trunk_node_unget(spl, &root);
 
    // initialize trunk update lock
-   platform_mutex_init(
+   platform_spinlock_init(
       &spl->update_lock, platform_get_module_id(), spl->heap_id);
 
 
@@ -7958,7 +7958,7 @@ trunk_mount(trunk_config     *cfg,
    trunk_set_super_block(spl, FALSE, FALSE, FALSE);
 
    // initialize trunk update lock
-   platform_mutex_init(
+   platform_spinlock_init(
       &spl->update_lock, platform_get_module_id(), spl->heap_id);
 
    if (spl->cfg.use_stats) {
@@ -8087,7 +8087,7 @@ trunk_destroy(trunk_handle *spl)
    allocator_remove_super_addr(spl->al, spl->id);
 
    // destroy trunk update lock
-   platform_mutex_destroy(&spl->update_lock);
+   platform_spinlock_destroy(&spl->update_lock);
 
    if (spl->cfg.use_stats) {
       for (uint64 i = 0; i < MAX_THREADS; i++) {
@@ -8120,7 +8120,7 @@ trunk_dismount(trunk_handle *spl)
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
    // destroy trunk update lock
-   platform_mutex_destroy(&spl->update_lock);
+   platform_spinlock_destroy(&spl->update_lock);
 
    if (spl->cfg.use_stats) {
       for (uint64 i = 0; i < MAX_THREADS; i++) {
