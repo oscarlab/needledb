@@ -610,24 +610,10 @@ void sync_writer_thread(void *arg1, void *arg2)
    const uint64 num_pages = param->num_pages;
 
    for (i = 0; i < num_pages; i++) {
-      page_handle tmp = { .disk_addr = param->addr_arr[i] };
-      if (cache_present(param->cc, &tmp)) {
-         page_reference ref = {.addr = param->addr_arr[i]};
-         param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
-         cache_claim(param->cc, param->handle_arr[i]);
-         cache_lock(param->cc, param->handle_arr[i]);
-      } else {
-         // clockcache_alloc should only be used when we are also allocating a diskaddr with mini_allocator
-         // Therefore, we define a new version that can handle failure
-         param->handle_arr[i] = clockcache_alloc_maybe_fail(g_cc, param->addr_arr[i], PAGE_TYPE_MISC);
-
-         if(param->handle_arr[i] == NULL) {
-            page_reference ref = {.addr = param->addr_arr[i]};
-            param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
-            cache_claim(param->cc, param->handle_arr[i]);
-            cache_lock(param->cc, param->handle_arr[i]);
-         }
-      }
+      page_reference ref = {.addr = param->addr_arr[i]};
+      param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
+      cache_claim(param->cc, param->handle_arr[i]);
+      cache_lock(param->cc, param->handle_arr[i]);
    }
 
    int ptr;
