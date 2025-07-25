@@ -4054,7 +4054,6 @@ clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, ui
 static bool
 clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
                         page_reference *ref,     // IN
-                        bool          blocking,  // IN
                         page_type     type,      // IN
                         page_handle **page)      // OUT
 {
@@ -4076,52 +4075,19 @@ clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
    entry_number = clockcache_lookup(cc, addr);
 
    if (entry_number != CC_UNMAPPED_ENTRY) {
-      if (blocking) {
-         if (clockcache_get_read(cc, entry_number) != GET_RC_SUCCESS) {
-            // this means we raced with eviction, start over
-            clockcache_log(addr,
-                           entry_number,
-                           "get (eviction race): entry %lu addr %lu\n",
-                           entry_number,
-                           addr);
-            return TRUE;
-         }
-         if (clockcache_get_entry(cc, entry_number)->page.disk_addr != addr) {
-            // this also means we raced with eviction and really lost
-            clockcache_dec_ref(cc, entry_number, tid);
-            return TRUE;
-         }
-      } else {
-         platform_assert(0); // This function should only be used when blocking.
-         clockcache_record_backtrace(cc, entry_number);
-         switch (clockcache_try_get_read(cc, entry_number, TRUE)) {
-            case GET_RC_CONFLICT:
-               clockcache_log(
-                  addr,
-                  entry_number,
-                  "get (locked -- non-blocking): entry %lu addr %lu\n",
-                  entry_number,
-                  addr);
-               *page = NULL;
-               return FALSE;
-            case GET_RC_EVICTED:
-               clockcache_log(addr,
-                              entry_number,
-                              "get (eviction race): entry %lu addr %lu\n",
-                              entry_number,
-                              addr);
-               return TRUE;
-            case GET_RC_SUCCESS:
-               if (clockcache_get_entry(cc, entry_number)->page.disk_addr
-                   != addr) {
-                  // this also means we raced with eviction and really lost
-                  clockcache_dec_ref(cc, entry_number, tid);
-                  return TRUE;
-               }
-               break;
-            default:
-               platform_assert(0);
-         }
+      if (clockcache_get_read(cc, entry_number) != GET_RC_SUCCESS) {
+         // this means we raced with eviction, start over
+         clockcache_log(addr,
+                        entry_number,
+                        "get (eviction race): entry %lu addr %lu\n",
+                        entry_number,
+                        addr);
+         return TRUE;
+      }
+      if (clockcache_get_entry(cc, entry_number)->page.disk_addr != addr) {
+         // this also means we raced with eviction and really lost
+         clockcache_dec_ref(cc, entry_number, tid);
+         return TRUE;
       }
 
       while (clockcache_test_flag(cc, entry_number, CC_LOADING)) {
@@ -4209,7 +4175,7 @@ clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
  *----------------------------------------------------------------------
  */
 page_handle *
-clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, bool blocking, page_type type)
+clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, page_type type)
 {
    bool         retry;
    page_handle *handle;
@@ -4218,7 +4184,7 @@ clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, boo
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
-      retry = clockcache_get_claim_lock_for_overwrite_internal(cc, ref, blocking, type, &handle);
+      retry = clockcache_get_claim_lock_for_overwrite_internal(cc, ref, type, &handle);
       if (!retry) {
          if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
