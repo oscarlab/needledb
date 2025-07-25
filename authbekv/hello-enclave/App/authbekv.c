@@ -717,7 +717,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
 
    for (i = 0; i < count; i++) {
       page_reference ref = {.addr = param->addr_arr[i]};
-      param->handle_arr[i] = clockcache_get_claim_lock_for_overwrite(g_cc, &ref, TRUE, PAGE_TYPE_MISC);
+      param->handle_arr[i] = clockcache_get_claim_lock_for_overwrite(g_cc, &ref, PAGE_TYPE_MISC);
    }
 }
 
