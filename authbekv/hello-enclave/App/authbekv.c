@@ -133,6 +133,23 @@ void destroy_timer_task() {
    timer_dev_mem = NULL;
 }
 
+void pread_buffer_setup(void) {
+   platform_default_log("Setting up ocall buffers for pread\n");
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 256);
+       platform_assert(ocall_pread_buffers[i] != NULL);
+   }
+}
+
+void pread_buffer_destroy(void) {
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+      if (ocall_pread_buffers[i]) {
+          platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
+          ocall_pread_buffers[i] = NULL;
+      }
+  }
+}
+
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    int                   config_argc = argc - 1;
    char                **config_argv = argv + 1;
@@ -195,6 +212,8 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    rc = clockcache_init(g_cc, &g_cache_cfg, (io_handle *)g_io, (allocator *)&g_al,
                         "test", g_ts, g_hh, g_hid, platform_get_module_id());
    platform_assert_status_ok(rc);
+
+   pread_buffer_setup();
 }
 
 void authbekv_deinit_untrusted_cache() {
@@ -219,6 +238,8 @@ void authbekv_deinit_untrusted_cache() {
          g_async_write_param_per_thread[i] = NULL;
       }
    }
+
+   pread_buffer_destroy();
 }
 
 // OCall implementations
@@ -350,23 +371,6 @@ int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 int ocall_io_destroy(void)
 {
    return 0;
-}
-
-void ocall_pread_buffer_setup(void) {
-   platform_default_log("Setting up ocall buffers for pread\n");
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 256);
-       platform_assert(ocall_pread_buffers[i] != NULL);
-   }
-}
-
-void ocall_pread_buffer_destroy(void) {
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-      if (ocall_pread_buffers[i]) {
-          platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
-          ocall_pread_buffers[i] = NULL;
-      }
-  }
 }
 
 void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {

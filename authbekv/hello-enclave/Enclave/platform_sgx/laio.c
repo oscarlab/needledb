@@ -106,9 +106,6 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
-   status = authbekv_fs_pread_buffer_setup();
-   platform_assert(status == 0);
-
    unsigned long untrusted_async_write_params_per_thread;
    authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
                               (unsigned long *)&untrusted_al,
@@ -135,7 +132,6 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
-   status = authbekv_fs_pread_buffer_destroy();
    platform_assert(status == 0);
    platform_free(io->heap_id, io->req);
 }
