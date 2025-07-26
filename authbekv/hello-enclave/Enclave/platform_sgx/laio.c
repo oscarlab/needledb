@@ -132,7 +132,6 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
-   platform_assert(status == 0);
    platform_free(io->heap_id, io->req);
 }
 
