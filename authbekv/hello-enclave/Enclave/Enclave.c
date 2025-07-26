@@ -146,16 +146,6 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-int authbekv_fs_pread_buffer_setup() {
-   ocall_pread_buffer_setup();
-   return 0;
-}
-
-int authbekv_fs_pread_buffer_destroy(void) {
-   ocall_pread_buffer_destroy();
-   return 0;
-}
-
 int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
                                unsigned long *untrusted_al, // allocator pointer
                                unsigned long *untrusted_ts, // task system pointer
