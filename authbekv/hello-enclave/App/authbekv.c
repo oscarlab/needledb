@@ -464,11 +464,12 @@ void ocall_pread_buffer_destroy(void) {
   }
 }
 
-void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {
+void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread, unsigned long *untrusted_slots) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
    *untrusted_async_write_params_per_thread = (uint64) g_async_write_param_per_thread;
+   *untrusted_slots = (uint64) g_slots;
 }
 
 void
