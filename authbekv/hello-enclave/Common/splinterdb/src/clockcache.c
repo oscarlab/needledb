@@ -3649,6 +3649,98 @@ void reset_enable_print()
    enable_print = FALSE;
 }
 
+//////////////////////////////////////////////////////////////////////////////
+////////////// Special Untrusted Functions to Support Flexible Design ////////
+//////////////////////////////////////////////////////////////////////////////
+
+uint64
+clockcache_get_free_page_with_tid(clockcache *cc,
+                         uint32      status,
+                         bool        refcount,
+                         bool        blocking
+                         threadid    tid)
+{
+   uint64            entry_no;
+   uint64            num_passes = 0;
+   uint64            max_hand   = cc->per_thread[tid].free_hand;
+   clockcache_entry *entry;
+   timestamp         wait_start;
+
+   debug_assert(tid < MAX_THREADS - 1);
+   if (cc->per_thread[tid].free_hand == CC_UNMAPPED_ENTRY) {
+      clockcache_move_hand(cc, FALSE);
+   }
+
+   /*
+    * Debug builds can run on very high latency storage eg. Nimbus. Do
+    * not give up after 3 passes on the cache. At least wait for the
+    * max latency of an IO and keep making passes.
+    */
+#ifdef SGX_TEST
+   while (num_passes < 10000 || blocking)
+#else
+   while (num_passes < 3
+          || (blocking && !io_max_latency_elapsed(cc->io, wait_start)))
+#endif
+   {
+#ifndef SGX_TEST
+      //platform_default_log("%s is at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
+#endif
+
+      uint64 start_entry = cc->per_thread[tid].free_hand * CC_ENTRIES_PER_BATCH;
+      uint64 end_entry   = start_entry + CC_ENTRIES_PER_BATCH;
+      for (entry_no = start_entry; entry_no < end_entry; entry_no++) {
+         entry = &cc->entry[entry_no];
+         if (entry->status == CC_FREE_STATUS
+             && __sync_bool_compare_and_swap(
+                &entry->status, CC_FREE_STATUS, CC_ALLOC_STATUS))
+         {
+            if (refcount) {
+               clockcache_inc_ref(cc, entry_no, tid);
+            }
+            entry->status = status;
+            debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
+#ifdef SGX_TEST
+            //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
+#endif
+            return entry_no;
+         }
+      }
+      clockcache_move_hand(cc, num_passes != 0);
+      if (cc->per_thread[tid].free_hand < max_hand) {
+         num_passes++;
+         /*
+          * The first pass doesn't really have a fair chance at having
+          * looked at the entire cache, still it's ok to start
+          * reckoning start time for max latency. Since it runs into
+          * seconds, we'll make another complete pass in a tiny
+          * fraction of the max latency.
+          */
+         if (num_passes == 1) {
+            wait_start = platform_get_timestamp();
+         } else {
+            platform_yield();
+         }
+         clockcache_wait(cc);
+      }
+      max_hand = cc->per_thread[tid].free_hand;
+
+      //platform_default_log("%s is at %d, tid=%d, num_passes=%d\n", __func__, __LINE__, platform_get_tid(), num_passes);
+#ifndef SGX_TEST
+      //platform_default_log("%s is at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
+#endif
+   }
+   if (blocking) {
+      platform_error_log("cache locked (num_passes=%lu time=%lu nsecs)\n",
+                           num_passes,
+                           platform_timestamp_elapsed(wait_start));
+      //clockcache_print(Platform_default_log_handle, cc);
+      platform_assert(0);
+   }
+   platform_default_log("%s is done\n", __func__);
+   return CC_UNMAPPED_ENTRY;
+}
+
 uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr, threadid tid) {
    // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
    // platform_assert_status_ok(status);
@@ -3660,10 +3752,11 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr, threa
     * If a matching entry was not found, evict a page and load the requested
     * page from disk.
     */
-   uint64 entry_number = clockcache_get_free_page(cc,
+   uint64 entry_number = clockcache_get_free_page_with_tid(cc,
                                            CC_READ_LOADING_STATUS,
                                            TRUE,  // refcount
-                                           TRUE); // blocking
+                                           TRUE,  // blocking
+                                           tid); 
    clockcache_entry *entry        = clockcache_get_entry(cc, entry_number);
    /*
     * If someone else is loading the page and has reserved the lookup, let them
