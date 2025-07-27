@@ -765,6 +765,7 @@ void sync_writer_thread(void *arg1, void *arg2)
 
 void ocall_fs_write_async(unsigned long count, unsigned long addr)
 {
+   platform_default_log("%s called at %d, addr=%lx\n", __func__, __LINE__, addr);
    platform_assert(addr % g_al.cfg->io_cfg->page_size == 0); 
 
    int i;
