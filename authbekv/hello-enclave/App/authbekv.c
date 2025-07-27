@@ -88,47 +88,55 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define ASYNC_OP_WRITE (0)
 
 //////////////////////////////////////
+//////////// Worker Threads //////////
+//////////////////////////////////////
 #define MAX_WORKER_THREADS 64
 #define DEFAULT_WORKER_THREADS 4
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
-static per_thread_request *g_slots[NUM_ENCLAVE_THREADS];
 static volatile uint32 g_shutdown_flag;
 static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
-static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
-static uint32 g_slot_count;
+static worker_thread_flags g_untrusted_worker_flags[MAX_WORKER_THREADS];
+static per_thread_request g_slots[MAX_WORKER_THREADS];
+static uint32 assignment_counter = 0;
 
 static void pool_worker_thread(void *arg) {
-   worker_thread_arg *wta = (worker_thread_arg *)arg;
-   uint32 start_idx = wta->start_index;
+   worker_thread_flags *flags = (worker_thread_flags *)arg;
 
-   unsigned idle_spins = 0;
+   uint64 tid;
    while (!g_shutdown_flag) {
-      int found_work = 0;
-      int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
-
-      for (int n = 0; n < count; ++n) {
-         int idx = (start_idx + n) % count;
-         per_thread_request *req = g_slots[idx];
-         if (!req) continue;
-
-         if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
-            int expected = 0;
-            if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-            {
-               // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
-               platform_set_tid(req->tid);
-               req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
-
-               __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
-               found_work = 1;
-            }
-         }
+      while((tid = atomic_load_n(&flags->claimed_flag, __ATOMIC_ACQUIRE)) == 0) {
+         platform_sleep(1);
       }
 
-      if (!found_work)
-         platform_sleep(1);
+      g_slots[tid]->entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid]->addr, tid);
+      __atomic_store_n(&flags->finished_flag, 1, __ATOMIC_RELEASE);
+      __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_RELEASE);
    }
 }
+      // int found_work = 0;
+      // int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+
+      // for (int n = 0; n < count; ++n) {
+      //    int idx = (start_idx + n) % count;
+      //    per_thread_request *req = g_slots[idx];
+      //    if (!req) continue;
+
+      //    if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+      //       int expected = 0;
+      //       if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+      //       {
+      //          // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
+      //          platform_set_tid(req->tid);
+      //          req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
+
+      //          __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
+      //          found_work = 1;
+      //       }
+      //    }
+      // }
+
+      // if (!found_work)
+      //    platform_sleep(1);
 //////////////////////////////////////
 
 /////////////////////////////////////////////
@@ -265,9 +273,8 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    g_shutdown_flag = 0;
 
    for (uint32 i = 0; i < g_num_worker_threads; i++) {
-      g_untrusted_worker_args[i].start_index = i;
       platform_default_log("Creating thread\n");
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_params[i], g_hid);
    }
 }
 
@@ -834,34 +841,34 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-void* ocall_register_thread() {
+void* ocall_register_thread(void** ptr, unsigned long* tid) {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
 
-   per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
-   platform_assert(slot);
+   // __atomic_store_n(&slot->finished_flag, 1, __ATOMIC_RELAXED);
+   // __atomic_store_n(&slot->claimed_flag, 0, __ATOMIC_RELAXED);
+   // slot->tid = platform_get_tid();
 
-   __atomic_store_n(&slot->finished_flag, 1, __ATOMIC_RELAXED);
-   __atomic_store_n(&slot->claimed_flag, 0, __ATOMIC_RELAXED);
-   slot->tid = platform_get_tid();
+   // int slot_found_idx = -1; 
 
-   int slot_found_idx = -1;
+   // int current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+   // for (uint32 i = 0; i < current_count; i++) {
+   //    per_thread_request *expected_null = NULL;
+   //    if (__atomic_compare_exchange_n(&g_slots[i], &expected_null, slot, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+   //       slot_found_idx = i;
+   //       break;
+   //    }
+   // }
+   int curr = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
+   void *slot = &g_slots[curr % DEFAULT_WORKER_THREADS];
+   *tid = platform_get_tid();
 
-   int current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
-   for (uint32 i = 0; i < current_count; i++) {
-      per_thread_request *expected_null = NULL;
-      if (__atomic_compare_exchange_n(&g_slots[i], &expected_null, slot, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-         slot_found_idx = i;
-         break;
-      }
-   }
-
-   if (slot_found_idx == -1) {
-      int new_idx = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
-      platform_assert(new_idx < NUM_ENCLAVE_THREADS);
-      slot_found_idx = new_idx;
-      g_slots[new_idx] = slot;
-   }
+   // if (slot_found_idx == -1) {
+   //    int new_idx = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
+   //    platform_assert(new_idx < NUM_ENCLAVE_THREADS);
+   //    slot_found_idx = new_idx;
+   //    g_slots[new_idx] = slot;
+   // }
 
    return slot;
 }
@@ -869,20 +876,20 @@ void* ocall_register_thread() {
 void ocall_deregister_thread(void *slot_ptr) {
    task_deregister_this_thread(g_ts);
 
-   per_thread_request *slot = (per_thread_request *)slot_ptr;
-   if (slot) {
+   // per_thread_request *slot = (per_thread_request *)slot_ptr;
+   // if (slot) {
 
-      uint32 current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
-      for (uint32 i = 0; i < current_count; i++) {
-         if (g_slots[i] == slot) {
-            per_thread_request *expected = slot;
+   //    uint32 current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+   //    for (uint32 i = 0; i < current_count; i++) {
+   //       if (g_slots[i] == slot) {
+   //          per_thread_request *expected = slot;
 
-            if (__atomic_compare_exchange_n(&g_slots[i], &expected, NULL, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-               break;
-            }
-         }
-      }
-   }
+   //          if (__atomic_compare_exchange_n(&g_slots[i], &expected, NULL, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+   //             break;
+   //          }
+   //       }
+   //    }
+   // }
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)

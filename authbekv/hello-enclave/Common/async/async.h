@@ -11,13 +11,11 @@ typedef struct {
 } async_write_param;
 
 typedef struct {
-   uint64 tid;
-   uint64 addr;
-   uint64 entry_number;
-   volatile uint32 finished_flag;
    volatile uint32 claimed_flag;
-} PLATFORM_CACHELINE_ALIGNED per_thread_request;
+   volatile uint32 finished_flag;
+} PLATFORM_CACHELINE_ALIGNED worker_thread_flags;
 
 typedef struct {
-   uint32 start_index;
-} worker_thread_arg;
+   uint64 entry_number;
+   uint64 addr;
+} PLATFORM_CACHELINE_ALIGNED per_thread_request;

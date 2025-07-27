@@ -3649,12 +3649,11 @@ void reset_enable_print()
    enable_print = FALSE;
 }
 
-uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
+uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr, threadid tid) {
    // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
    // platform_assert_status_ok(status);
 
    uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
-   const threadid    tid          = platform_get_tid();
    platform_status   status;
    uint64            start, elapsed;
    /*

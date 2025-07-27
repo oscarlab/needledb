@@ -141,17 +141,17 @@ platform_get_tid()
 }
 
 static inline void
-platform_set_request(void *request_ptr)
+platform_set_untrusted_worker_flags(void *untrusted_flags_ptr)
 {
-   extern __thread void *request;
-   request = request_ptr;
+   extern __thread void *untrusted_worker_flags;
+   untrusted_worker_flags = untrusted_flags_ptr;
 }
 
 static inline void*
-platform_get_request()
+platform_get_untrusted_worker_flags()
 {
-   extern __thread void *request;
-   return request;
+   extern __thread void *untrusted_worker_flags;
+   return untrusted_worker_flags;
 }
 
 static inline void

@@ -48,6 +48,7 @@ static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
+static per_thread_request untrusted_slots[MAX_THREADS];
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -134,21 +135,22 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return total_read;
 }
 
-uint64 submit_and_wait_for_read(unsigned long addr) {
-   per_thread_request *request = platform_get_request();
-   request->addr = addr;
-   __atomic_store_n(&request->claimed_flag, 0, __ATOMIC_RELAXED);
-   __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
+int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
+   (worker_thread_flags*) flags = platform_get_untrusted_worker_flags();
+   per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
 
-   while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
-      platform_sleep(1);
+   slot->addr = addr;
+   flags->finished_flag = 0;
+   if(__atomic_compare_exchange_n(&flags->claimed_flag, 0, platform_get_tid_untrusted(), __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+      while (!__atomic_load_n(&flags->finished_flag, __ATOMIC_ACQUIRE)) {
+         platform_sleep(1);
+      }
+
+      *entry_number = slot->entry_number;
+   } else {
+      ocall_load_untrusted_entry(addr, entry_number);
    }
 
-   return request->entry_number;
-}
-
-int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   *entry_number = submit_and_wait_for_read(addr);
    return 0;
 }
 
@@ -194,9 +196,10 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) untrusted_slots);
    platform_assert(ret == SGX_SUCCESS &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
+   platform_assert(untrusted_slots != NULL);
    return 0;
 }
 
