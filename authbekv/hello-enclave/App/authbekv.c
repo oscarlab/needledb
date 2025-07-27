@@ -376,7 +376,7 @@ void ocall_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
    // platform_assert_status_ok(status);
 
-   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr, platform_get_tid());
+   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr);
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
