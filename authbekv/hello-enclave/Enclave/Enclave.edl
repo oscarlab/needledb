@@ -54,7 +54,7 @@ enclave {
 
         int ocall_io_destroy();
 
-        void ocall_get_untrusted_ptr([out] unsigned long *untrusted_cc, [out] unsigned long *untrusted_al, [out] unsigned long *untrusted_ts, [out] unsigned long *untrusted_async_write_params_per_thread);
+        void ocall_get_untrusted_ptr([out] unsigned long *untrusted_cc, [out] unsigned long *untrusted_al, [out] unsigned long *untrusted_ts, [out] unsigned long *untrusted_async_write_params_per_thread, [out] unsigned long *untrusted_slots);
 
         void ocall_pread_buffer_setup();
         void ocall_pread_buffer_destroy();

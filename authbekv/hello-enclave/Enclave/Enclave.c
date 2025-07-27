@@ -136,7 +136,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
 }
 
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   (worker_thread_flags*) flags = platform_get_untrusted_worker_flags();
+   worker_thread_flags* flags = platform_get_untrusted_worker_flags();
    per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
 
    slot->addr = addr;
