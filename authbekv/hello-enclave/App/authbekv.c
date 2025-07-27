@@ -109,6 +109,7 @@ static void pool_worker_thread(void *arg) {
       }
       platform_assert(g_slots[tid].addr != 0);
       platform_assert(g_slots[tid].finished == 0);
+      platform_default_log("Worker thread for %lu processingaddr %lx\n", tid, g_slots[tid].addr);
       g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr, tid);
       __atomic_store_n(&g_slots[tid].finished, 1, __ATOMIC_RELEASE);
       platform_default_log("Worker thread for %lu processed addr %lx\n", tid, g_slots[tid].addr);
