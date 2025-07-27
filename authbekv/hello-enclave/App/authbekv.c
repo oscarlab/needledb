@@ -104,11 +104,11 @@ static void pool_worker_thread(void *arg) {
 
    threadid tid;
    while (!g_shutdown_flag) {
-      while((tid = atomic_load_n(&flags->claimed_flag, __ATOMIC_ACQUIRE)) == 0) {
+      while((tid = __atomic_load_n(&flags->claimed_flag, __ATOMIC_ACQUIRE)) == 0) {
          platform_sleep(1);
       }
 
-      g_slots[tid]->entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid]->addr, tid);
+      g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr, tid);
       __atomic_store_n(&flags->finished_flag, 1, __ATOMIC_RELEASE);
       __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_RELEASE);
    }
@@ -274,7 +274,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
    for (uint32 i = 0; i < g_num_worker_threads; i++) {
       platform_default_log("Creating thread\n");
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_params[i], g_hid);
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_flags[i], g_hid);
    }
 }
 
@@ -307,14 +307,6 @@ void authbekv_deinit_untrusted_cache() {
          platform_thread_join(g_untrusted_workers[i]);
       }
    }
-
-   for (uint32 i = 0; i < g_slot_count; i++) {
-      if (g_slots[i]) {
-         platform_free(g_hid, g_slots[i]);
-         g_slots[i] = NULL;
-      }
-   }
-   g_slot_count = 0;
 }
 
 // OCall implementations
@@ -382,7 +374,7 @@ void ocall_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
    // platform_assert_status_ok(status);
 
-   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr);
+   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr, platform_get_tid());
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
