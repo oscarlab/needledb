@@ -102,13 +102,13 @@ int authbekv_init() {
   */
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", untrusted_tid, flags);
   platform_set_tid_untrusted(untrusted_tid);
-  platform_set_untrusted_flags(flags);
+  platform_set_untrusted_worker_flags(flags);
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
-  ocall_deregister_thread(platform_get_request());
+  ocall_deregister_thread();
   return 0;
 }
 
