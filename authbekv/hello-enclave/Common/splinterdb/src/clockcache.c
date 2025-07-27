@@ -3781,6 +3781,7 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr, threa
       start = platform_get_timestamp();
    }
 
+   platform_default_log("loading from disk\n");
    status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
    platform_assert_status_ok(status);
 
