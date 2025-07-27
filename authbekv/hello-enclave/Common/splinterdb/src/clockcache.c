@@ -3661,20 +3661,17 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
     * If a matching entry was not found, evict a page and load the requested
     * page from disk.
     */
-   platform_default_log("getting free page\n");
    uint64 entry_number = clockcache_get_free_page(cc,
                                            CC_READ_LOADING_STATUS,
                                            TRUE,  // refcount
                                            TRUE);  // blocking 
    clockcache_entry *entry        = clockcache_get_entry(cc, entry_number);
-   platform_default_log("got entry\n");
    /*
     * If someone else is loading the page and has reserved the lookup, let them
     * do it.
     */
    if (!iceberg_insert(&cc->lookup, lookup_no, entry_number))
    {
-         platform_default_log("failed iceberg\n");
       clockcache_dec_ref(cc, entry_number, tid);
       entry->status = CC_FREE_STATUS;
       memset(entry->sig, 0, HASH_SIZE);
@@ -3692,7 +3689,6 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
       start = platform_get_timestamp();
    }
 
-   platform_default_log("loading from disk\n");
    status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
    platform_assert_status_ok(status);
 
