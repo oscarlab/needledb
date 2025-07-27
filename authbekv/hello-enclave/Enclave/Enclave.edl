@@ -66,7 +66,7 @@ enclave {
         void ocall_laio_cleanup(unsigned long count);
         void ocall_laio_cleanup_all();
         void* ocall_register_thread([out] unsigned long *untrusted_tid);
-        void ocall_deregister_thread([user_check] void *slot_ptr);
+        void ocall_deregister_thread();
         void ocall_sleep(int sec);
 
         /*

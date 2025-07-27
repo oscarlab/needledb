@@ -866,7 +866,7 @@ void* ocall_register_thread(unsigned long* tid) {
    return flags;
 }
 
-void ocall_deregister_thread(void *slot_ptr) {
+void ocall_deregister_thread() {
    task_deregister_this_thread(g_ts);
 
    // per_thread_request *slot = (per_thread_request *)slot_ptr;
