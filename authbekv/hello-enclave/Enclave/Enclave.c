@@ -197,7 +197,7 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) untrusted_slots);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &untrusted_slots);
    platform_assert(ret == SGX_SUCCESS &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
    platform_assert(untrusted_slots != NULL);
