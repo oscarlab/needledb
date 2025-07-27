@@ -18,5 +18,7 @@ typedef struct {
 } PLATFORM_CACHELINE_ALIGNED worker_thread_flags;
 typedef struct {
    uint64 entry_number;
+   char padding1[PLATFORM_CACHELINE_SIZE - 4]; 
    uint64 addr;
+   char padding2[PLATFORM_CACHELINE_SIZE - 4]; 
 } PLATFORM_CACHELINE_ALIGNED per_thread_request;
