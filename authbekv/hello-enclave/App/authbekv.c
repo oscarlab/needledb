@@ -109,7 +109,7 @@ static void pool_worker_thread(void *arg) {
       }
 
       g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr, tid);
-      __atomic_store_n(&flags->finished_flag, 1, __ATOMIC_RELEASE);
+      __atomic_store_n(&g_slots[tid].finished, 1, __ATOMIC_RELEASE);
       __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_RELEASE);
    }
 }
