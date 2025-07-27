@@ -841,7 +841,7 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-void* ocall_register_thread(void** ptr, unsigned long* tid) {
+void* ocall_register_thread(unsigned long* tid) {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
 
@@ -859,8 +859,8 @@ void* ocall_register_thread(void** ptr, unsigned long* tid) {
    //       break;
    //    }
    // }
-   int curr = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
-   void *slot = &g_slots[curr % DEFAULT_WORKER_THREADS];
+   int curr = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELEASE);
+   void *flags = &g_untrusted_worker_flags[curr % DEFAULT_WORKER_THREADS];
    *tid = platform_get_tid();
 
    // if (slot_found_idx == -1) {
@@ -870,7 +870,7 @@ void* ocall_register_thread(void** ptr, unsigned long* tid) {
    //    g_slots[new_idx] = slot;
    // }
 
-   return slot;
+   return flags;
 }
 
 void ocall_deregister_thread(void *slot_ptr) {

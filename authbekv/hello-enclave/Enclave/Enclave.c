@@ -48,7 +48,7 @@ static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
-static per_thread_request untrusted_slots[MAX_THREADS];
+static per_thread_request* untrusted_slots = NULL;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {

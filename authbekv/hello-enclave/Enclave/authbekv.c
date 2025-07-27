@@ -48,14 +48,14 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_handle = &hh;
   splinterdb_cfg.heap_id = &hid;
 
-  // unsigned long untrusted_tid;
-  per_thread_request *ptr = NULL;
-  _threadid untrusted_tid = 0;
+  unsigned long untrusted_tid;
+  worker_thread_flags *flags = NULL;
+  
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&ptr, (unsigned long*) &untrusted_tid);
+  sgx_status_t status = ocall_register_thread((void**)&flags, (unsigned long*) &untrusted_tid);
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
-  platform_assert(ptr != NULL);
+  platform_assert(flags != NULL);
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     
@@ -63,9 +63,9 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
     when the thread ocalls out into untrusted space.
   */
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
-  
-  platform_set_tid_untrusted(ptr->tid);
-  platform_set_untrusted_worker_flags(ptr);
+
+  platform_set_tid_untrusted(untrusted_tid);
+  platform_set_untrusted_worker_flags(flags);
 
   int r;
   if (preloaded) {
@@ -87,10 +87,10 @@ int authbekv_teardown() {
 int authbekv_init() {
   splinterdb_register_thread(spl); 
   
-  // unsigned long untrusted_tid;
+  unsigned long untrusted_tid;
   per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&ptr);
+  sgx_status_t status = ocall_register_thread((void**)&ptr, &untrusted_tid);
 
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
@@ -101,7 +101,7 @@ int authbekv_init() {
     when the thread ocalls out into untrusted space.
   */
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
-  platform_set_tid_untrusted(ptr->tid);
+  platform_set_tid_untrusted(untrusted_tid);
   platform_set_request(ptr);
   return 0;
 }
