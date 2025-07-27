@@ -102,7 +102,7 @@ static uint32 assignment_counter = 0;
 static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
 
-   uint64 tid;
+   threadid tid;
    while (!g_shutdown_flag) {
       while((tid = atomic_load_n(&flags->claimed_flag, __ATOMIC_ACQUIRE)) == 0) {
          platform_sleep(1);
