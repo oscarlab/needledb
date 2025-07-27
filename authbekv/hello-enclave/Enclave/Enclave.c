@@ -147,7 +147,6 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
          platform_sleep(1);
       }
       platform_default_log("%lu is entry number\n", slot->entry_number);
-      platform_assert(0);
       *entry_number = slot->entry_number;
    } else {
       ocall_load_untrusted_entry(addr, entry_number);
