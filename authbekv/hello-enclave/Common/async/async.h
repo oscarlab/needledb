@@ -12,9 +12,10 @@ typedef struct {
 
 typedef struct {
    volatile uint32 claimed_flag;
+   char padding1[PLATFORM_CACHELINE_SIZE - 4]; 
    volatile uint32 finished_flag;
+   char padding2[PLATFORM_CACHELINE_SIZE - 4]; 
 } PLATFORM_CACHELINE_ALIGNED worker_thread_flags;
-
 typedef struct {
    uint64 entry_number;
    uint64 addr;
