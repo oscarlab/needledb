@@ -3657,7 +3657,7 @@ uint64
 clockcache_get_free_page_with_tid(clockcache *cc,
                          uint32      status,
                          bool        refcount,
-                         bool        blocking
+                         bool        blocking,
                          threadid    tid)
 {
    uint64            entry_no;
