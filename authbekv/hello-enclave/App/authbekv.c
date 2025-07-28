@@ -101,6 +101,8 @@ static uint32 assignment_counter = 0;
 
 static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
+    struct sched_param param = {.sched_priority = 80};
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
 
    threadid tid;
    while (!g_shutdown_flag) {
