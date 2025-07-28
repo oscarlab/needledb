@@ -24,6 +24,7 @@
 #include "util.h"
 #include "poison.h"
 #include "async.h"
+#include <x86intrin.h>
 
 //////////////////////////////////
 ///////////////// Time //////////

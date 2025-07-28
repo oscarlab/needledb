@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "cache.h": "c",
+        "x86intrin.h": "c"
+    }
+}
