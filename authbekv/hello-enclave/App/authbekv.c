@@ -107,13 +107,8 @@ static void pool_worker_thread(void *arg) {
    while (!g_shutdown_flag) {
       bool waited = FALSE;
       while(flags->claimed_flag == 0) {
-         uint64 start = __rdtsc();
          waited = TRUE;
          platform_pause();
-      }
-      if(waited){
-         uint64 diff = __rdtsc() -  start;
-         platform_default_log("tid = %lu; wait between notify and work start - %ld \n", tid, diff);
       }
       tid = flags->claimed_flag;
       platform_assert(g_slots[tid].addr != 0);
