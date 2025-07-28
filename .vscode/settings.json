@@ -2,6 +2,7 @@
     "files.associations": {
         "cache.h": "c",
         "x86intrin.h": "c",
-        "timer_dev.h": "c"
+        "timer_dev.h": "c",
+        "cstdio": "c"
     }
 }
