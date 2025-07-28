@@ -16,6 +16,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <x86intrin.h>
 
 #define LAIO_HAND_BATCH_SIZE 32
 
