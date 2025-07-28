@@ -102,18 +102,15 @@ static uint32 assignment_counter = 0;
 
 static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
-   //  struct sched_param param = {.sched_priority = 80};
-   //  pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
+    struct sched_param param = {.sched_priority = 80};
+    pthread_setschedparam(pthread_self(), SCHED_FIFO, &param);
 
    threadid tid;
    while (!g_shutdown_flag) {
       int wait = 1;
       while(flags->claimed_flag == 0) {
          for(int i = 0; i < wait; i++) {
-            uint64_t start = __rdtsc();
             platform_sleep(1);
-            uint64_t end = __rdtsc() - start;
-            platform_default_log("wait is %lu\n", end);
          }
          if(wait < 1 << 3)
             wait *= 2;

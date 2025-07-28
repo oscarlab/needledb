@@ -143,13 +143,13 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    slot->addr = addr;
    slot->finished = 0;
    int expected = 0;
-   int wait = 64;
+   int wait = 128;
    if(__atomic_compare_exchange_n(&flags->claimed_flag, &expected, platform_get_tid_untrusted(), FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
       while (slot->finished == 0) {
          for(int i = 0; i < wait; i++) {
             platform_sleep(1);
          }
-         if(wait > 1) {
+         if(wait > 8) {
             wait = wait >> 1;
          }
       }
