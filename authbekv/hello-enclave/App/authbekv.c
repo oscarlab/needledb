@@ -108,6 +108,7 @@ static void pool_worker_thread(void *arg) {
       while(flags->claimed_flag == 0) {
          platform_pause();
       }
+      uint64 start = __rdtsc();
       tid = flags->claimed_flag;
       platform_assert(g_slots[tid].addr != 0);
       platform_assert(g_slots[tid].finished == 0);
@@ -116,6 +117,8 @@ static void pool_worker_thread(void *arg) {
       __asm__ __volatile__("" ::: "memory");  
       g_slots[tid].finished = 1;
       flags->claimed_flag = 0;
+      uint64 diff = __rdtsc() -  start;
+      platform_default_log("tid = %lu; untrusted work lasted - %ld \n", tid, diff);
    }
 }
       // int found_work = 0;
