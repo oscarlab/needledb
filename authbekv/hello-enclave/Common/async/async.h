@@ -12,13 +12,9 @@ typedef struct {
 
 typedef struct {
    uint32 claimed_flag;
-   char padding1[PLATFORM_CACHELINE_SIZE - 4]; 
 } PLATFORM_CACHELINE_ALIGNED worker_thread_flags;
 typedef struct {
    uint64 entry_number;
-   char padding1[PLATFORM_CACHELINE_SIZE - 8]; 
    uint64 addr;
-   char padding2[PLATFORM_CACHELINE_SIZE - 8]; 
    uint64 finished;
-   char padding3[PLATFORM_CACHELINE_SIZE - 8];
 } PLATFORM_CACHELINE_ALIGNED per_thread_request;
