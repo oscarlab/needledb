@@ -24,7 +24,6 @@
 #include "util.h"
 #include "poison.h"
 #include "async.h"
-#include <x86intrin.h>
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -146,13 +145,10 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    int expected = 0;
    if(flags->claimed_flag == 0) {
       if(__atomic_compare_exchange_n(&flags->claimed_flag, &expected, platform_get_tid_untrusted(), FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-         uint64 start = __rdtsc();
          while (slot->finished == 0) {
             platform_pause();
          }
          *entry_number = slot->entry_number;
-         uint64 diff = __rdtsc() -  start;
-         platform_default_log("tid = %lu; trusted wait lasted - %ld \n", tid, diff);
       } else {
          ocall_load_untrusted_entry(addr, entry_number);
       }
