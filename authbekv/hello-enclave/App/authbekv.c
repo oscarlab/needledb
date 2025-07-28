@@ -107,7 +107,7 @@ static void pool_worker_thread(void *arg) {
    threadid tid;
    while (!g_shutdown_flag) {
       while(flags->claimed_flag == 0) {
-         continue;
+         platform_sleep(1);
       }
       tid = flags->claimed_flag;
       platform_assert(g_slots[tid].addr != 0);
