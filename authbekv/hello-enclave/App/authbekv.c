@@ -104,15 +104,17 @@ static void pool_worker_thread(void *arg) {
 
    threadid tid;
    while (!g_shutdown_flag) {
-      while((tid = __atomic_load_n(&flags->claimed_flag, __ATOMIC_ACQUIRE)) == 0) {
+      while(flags->claimed_flag == 0) {
          continue;
       }
+      tid = flags->claimed_flag;
       platform_assert(g_slots[tid].addr != 0);
       platform_assert(g_slots[tid].finished == 0);
       platform_set_tid(tid);
       g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr);
-      __atomic_store_n(&g_slots[tid].finished, 1, __ATOMIC_RELEASE);
-      __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_RELEASE);
+      __asm__ __volatile__("" ::: "memory");  
+      g_slots[tid].finished = 1;
+      flags->claimed_flag = 0;
    }
 }
       // int found_work = 0;
