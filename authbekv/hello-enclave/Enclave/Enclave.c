@@ -152,7 +152,7 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
          }
          *entry_number = slot->entry_number;
          diff = platform_timestamp_elapsed(start);
-         sgx_print("used time %lu;\n", diff);
+         sgx_print("used time %lu; tid = %lu\n", diff, platform_get_tid_untrusted());
       } else {
          ocall_load_untrusted_entry(addr, entry_number);
          diff = platform_timestamp_elapsed(start);
