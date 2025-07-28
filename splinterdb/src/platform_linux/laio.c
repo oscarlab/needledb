@@ -143,10 +143,10 @@ laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
-   uint64_t start = __rdtsc();
+   timestamp start = platform_get_timestamp();
    ret = pread(io->fd, buf, bytes, addr);
-   uint64_t pread_cycles = __rdtsc() - start;
-   platform_default_log("cycles = %lu\n", pread_cycles);
+   timestamp diff = platform_timestamp_elapsed(start);
+   platform_default_log("cycles = %lu\n", diff);
    if (ret == bytes) {
       return STATUS_OK;
    }
