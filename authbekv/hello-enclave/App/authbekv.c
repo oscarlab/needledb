@@ -25,6 +25,7 @@
 #include "util.h"
 #include "timer_dev.h"
 #include "async.h"
+#include <x86intrin.h>
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -117,8 +118,10 @@ static void pool_worker_thread(void *arg) {
             {
                // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
                platform_set_tid(req->tid);
+               uint64 start = _rdtsc();
                req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
-
+               uint64 end = _rdtsc() - start;
+               platform_default_log("tid: %lu; pread time: %lu\n",req->tid,end);
                __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
                found_work = 1;
             }
