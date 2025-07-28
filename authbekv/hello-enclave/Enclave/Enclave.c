@@ -134,11 +134,6 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return total_read;
 }
 
-static inline uint64_t rdtsc(void) {
-    uint32_t hi, lo;
-    __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi) :: "memory");
-    return ((uint64_t)hi << 32) | lo;
-}
 
 uint64 submit_and_wait_for_read(unsigned long addr) {
    per_thread_request *request = platform_get_request();
@@ -154,10 +149,7 @@ uint64 submit_and_wait_for_read(unsigned long addr) {
 }
 
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   uint64 start = rdtsc();
    *entry_number = submit_and_wait_for_read(addr);
-   uint64 end = rdtsc() - start;
-   platform_default_log("tid: %lu; trusted wait: %lu\n", platform_get_tid_untrusted(), end);
    return 0;
 }
 
