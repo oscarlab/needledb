@@ -135,6 +135,12 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return total_read;
 }
 
+static inline uint64_t rdtsc(void) {
+    uint32_t hi, lo;
+    __asm__ volatile ("rdtsc" : "=a"(lo), "=d"(hi) :: "memory");
+    return ((uint64_t)hi << 32) | lo;
+}
+
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    worker_thread_flags* flags = platform_get_untrusted_worker_flags();
    int tid = platform_get_tid();  
@@ -143,25 +149,25 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    slot->addr = addr;
    slot->finished = 0;
    int expected = 0;
-   uint64 start = platform_get_timestamp();
-   uint64 diff;
+   uint64 start_rdtsc = rdtsc();
+   uint64 diff_rdtsc;
    if(flags->claimed_flag == 0) {
       if(__atomic_compare_exchange_n(&flags->claimed_flag, &expected, platform_get_tid_untrusted(), FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
          while (slot->finished == 0) {
             platform_pause();
          }
          *entry_number = slot->entry_number;
-         diff = platform_timestamp_elapsed(start);
-         sgx_print("used time %lu; tid = %lu\n", diff, platform_get_tid_untrusted());
+         diff_rdtsc = rdtsc() - start_rdtsc;
+         sgx_print("used time %lu; tid = %lu\n", diff_rdtsc, platform_get_tid_untrusted());
       } else {
          ocall_load_untrusted_entry(addr, entry_number);
-         diff = platform_timestamp_elapsed(start);
-         sgx_print("ocall used time %lu;\n", diff);
+         diff_rdtsc = rdtsc() - start_rdtsc;
+         sgx_print("ocall used time %lu;\n", diff_rdtsc);
       }
    } else {
       ocall_load_untrusted_entry(addr, entry_number);
-      diff = platform_timestamp_elapsed(start);
-      sgx_print("ocall used time %lu;\n", diff);
+      diff_rdtsc = rdtsc() - start_rdtsc;
+      sgx_print("ocall used time %lu;\n", diff_rdtsc);
    }
 
    return 0;
