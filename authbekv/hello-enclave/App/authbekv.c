@@ -25,6 +25,7 @@
 #include "util.h"
 #include "timer_dev.h"
 #include "async.h"
+#include <x86intrin.h>
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -109,7 +110,10 @@ static void pool_worker_thread(void *arg) {
       int wait = 1;
       while(flags->claimed_flag == 0) {
          for(int i = 0; i < wait; i++) {
+            uint64_t start = __rdtsc();
             platform_sleep(1);
+            uint64_t end = __rdtsc() - start;
+            platform_default_log("wait is %lu\n", end);
          }
          if(wait < 1 << 3)
             wait *= 2;
