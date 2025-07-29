@@ -16,8 +16,13 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <x86intrin.h>
+
 
 #define LAIO_HAND_BATCH_SIZE 32
+
+static uint64 pread_count = 0;
+static uint64 pread_total_time = 0;
 
 platform_status
 laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
@@ -143,7 +148,16 @@ laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
+   uint64 start = _rdtsc();
    ret = pread(io->fd, buf, bytes, addr);
+   uint64 diff = _rdtsc() - start;
+      pread_count++;
+      pread_total_time += diff;
+               if(pread_count % 10000 == 0) {
+                  platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
+                  pread_total_time = 0;
+                  pread_count = 0;
+               }
    if (ret == bytes) {
       return STATUS_OK;
    }

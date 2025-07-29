@@ -3,6 +3,10 @@
         "cache.h": "c",
         "x86intrin.h": "c",
         "timer_dev.h": "c",
-        "cstdio": "c"
+        "cstdio": "c",
+        "stat.h": "c",
+        "platform.h": "c",
+        "random.h": "c",
+        "data.h": "c"
     }
 }
