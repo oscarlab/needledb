@@ -98,6 +98,9 @@ static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
 static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
 static uint32 g_slot_count;
 
+static uint64 pread_count;
+static uint64 pread_total_time;
+
 static void pool_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
@@ -121,7 +124,10 @@ static void pool_worker_thread(void *arg) {
                uint64 start = _rdtsc();
                req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
                uint64 end = _rdtsc() - start;
-               platform_default_log("tid: %lu; pread time: %lu\n",req->tid,end);
+               pread_total_time += end;
+               pread_count++;
+               if(pread_count % 10000 == 0)
+                  platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
                __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
                found_work = 1;
             }
