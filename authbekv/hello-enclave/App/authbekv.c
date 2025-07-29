@@ -138,7 +138,7 @@ static void pool_worker_thread(void *arg) {
       uint64 diff = _rdtsc() - start;
       pread_count++;
       pread_total_time += diff;
-               if(pread_count % 10000 == 0) {
+               if(pread_count % 100000 == 0) {
                   platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
                   pread_total_time = 0;
                   pread_count = 0;
@@ -890,7 +890,7 @@ void* ocall_register_thread(unsigned long* tid) {
    *tid = platform_get_tid();
    cpu_set_t cpuset;
    CPU_ZERO(&cpuset);
-   CPU_SET(curr + 2, &cpuset);  // Pin to core 0
+   CPU_SET(curr % DEFAULT_WORKER_THREADS + 2, &cpuset);  // Pin to core 0
    pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset);
 
    // if (slot_found_idx == -1) {
