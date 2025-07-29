@@ -20,6 +20,9 @@
 
 #define LAIO_HAND_BATCH_SIZE 32
 
+static uint64 pread_count = 0;
+static uint64 pread_total_time = 0;
+
 platform_status
 laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
 platform_status
