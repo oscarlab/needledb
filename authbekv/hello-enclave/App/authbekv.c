@@ -139,7 +139,7 @@ static void pool_worker_thread(void *arg) {
       pread_count++;
       pread_total_time += diff;
                if(pread_count % 100000 == 0) {
-                  platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
+                  platform_default_log("average load entry time: %lu\n", pread_total_time / pread_count);
                   pread_total_time = 0;
                   pread_count = 0;
                }
