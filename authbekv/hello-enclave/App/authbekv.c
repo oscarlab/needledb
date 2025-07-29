@@ -103,8 +103,27 @@ static uint32 assignment_counter = 0;
 static uint64 pread_count = 0;
 static uint64 pread_total_time = 0;
 
+void pin_thread_to_cpu(int cpu_id) {
+    cpu_set_t cpuset;
+    pthread_t thread = pthread_self();
+    
+    CPU_ZERO(&cpuset);
+    CPU_SET(cpu_id, &cpuset);
+    
+    int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+    if (result != 0) {
+        perror("pthread_setaffinity_np");
+    } else {
+        printf("Thread pinned to CPU %d\n", cpu_id);
+    }
+}
+
 static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
+   uint64 diff = (uint64) flags - (uint64) g_untrusted_worker_flags;
+   int cpuid = diff / (uint64) sizeof(worker_thread_flags);
+   pin_thread_to_cpu(cpuid);
+   platform_default_log("pinned to CPU - %d\n", cpuid);
 
    threadid tid;
    while (!g_shutdown_flag) {
