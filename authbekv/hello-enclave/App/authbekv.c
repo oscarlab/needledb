@@ -124,10 +124,7 @@ static void pool_worker_thread(void *arg) {
    threadid tid;
    while (!g_shutdown_flag) {
       while(flags->claimed_flag == 0) {
-         int j;
-         for(int i = 0; i < 200; i++) {
-            j = 1;
-         }
+         platform_pause();
       }
       uint64 start = _rdtsc();
       tid = flags->claimed_flag;
