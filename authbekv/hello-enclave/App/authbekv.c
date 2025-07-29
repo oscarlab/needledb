@@ -125,9 +125,11 @@ static void pool_worker_thread(void *arg) {
       uint64 diff = _rdtsc() - start;
       pread_count++;
       pread_total_time += diff;
-      if(pread_count % 10000 == 0) {
-         platform_default_log("pread average used time  = %lu\n", pread_total_time / pread_count);
-      }
+               if(pread_count % 10000 == 0) {
+                  platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
+                  pread_total_time = 0;
+                  pread_count = 0;
+               }
       
    }
 }
