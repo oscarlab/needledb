@@ -893,7 +893,7 @@ void* ocall_register_thread(unsigned long* tid) {
    cpu_set_t cpuset;
    CPU_ZERO(&cpuset);
    CPU_SET(curr + 2, &cpuset);  // Pin to core 0
-   pthread_setaffinity_np(thread, sizeof(cpuset), &cpuset);
+   pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset);
 
    // if (slot_found_idx == -1) {
    //    int new_idx = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
