@@ -126,7 +126,7 @@ static void pool_worker_thread(void *arg) {
       pread_count++;
       pread_total_time += diff;
       if(pread_count % 10000 == 0) {
-         platform_default_log("pread average used time  = %lu\n", pread_total_time / 10000);
+         platform_default_log("pread average used time  = %lu\n", pread_total_time / pread_count);
       }
       
    }
