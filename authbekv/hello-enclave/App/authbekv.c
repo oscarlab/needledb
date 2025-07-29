@@ -126,8 +126,11 @@ static void pool_worker_thread(void *arg) {
                uint64 end = _rdtsc() - start;
                pread_total_time += end;
                pread_count++;
-               if(pread_count % 10000 == 0)
+               if(pread_count % 10000 == 0) {
                   platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
+                  pread_total_time = 0;
+                  pread_count = 0;
+               }
                __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
                found_work = 1;
             }
