@@ -146,7 +146,10 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    if(flags->claimed_flag == 0) {
       if(__atomic_compare_exchange_n(&flags->claimed_flag, &expected, platform_get_tid_untrusted(), FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
          while (slot->finished == 0) {
-            platform_pause();
+            int j;
+            for(int i = 0; i < 200; i++) {
+               j = 1;
+            }
          }
          *entry_number = slot->entry_number;
       } else {

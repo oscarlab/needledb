@@ -123,10 +123,11 @@ static void pool_worker_thread(void *arg) {
 
    threadid tid;
    while (!g_shutdown_flag) {
-      bool waited = FALSE;
       while(flags->claimed_flag == 0) {
-         waited = TRUE;
-         platform_pause();
+         int j;
+         for(int i = 0; i < 200; i++) {
+            j = 1;
+         }
       }
       uint64 start = _rdtsc();
       tid = flags->claimed_flag;
