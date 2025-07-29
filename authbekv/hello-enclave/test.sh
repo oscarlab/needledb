@@ -6,7 +6,7 @@ SGX_BEFORE=`cat /proc/sgx_stats`
 BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
 
 ./app --ycsb-test -db authbekv \
-        -no-filter \
+        # -no-filter \
         -threads 4 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
@@ -24,8 +24,8 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
         -W workloads/workloadf.spec \
         -w operationcount 1000000 \
         -p splinterdb.cache_size_mb 1024 \
-        -p authbekv.enclave_cache_size_mb 80 \
-        -p splinterdb.disk_size_gb 20
+        -p authbekv.enclave_cache_size_mb 1024 \
+        -p splinterdb.disk_size_gb 200
 
 iostat /dev/nvme0n1 | grep Device
 
