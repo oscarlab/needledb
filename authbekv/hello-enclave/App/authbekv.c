@@ -111,11 +111,6 @@ void pin_thread_to_cpu(int cpu_id) {
     CPU_SET(cpu_id, &cpuset);
     
     int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
-    if (result != 0) {
-        perror("pthread_setaffinity_np");
-    } else {
-        printf("Thread pinned to CPU %d\n", cpu_id);
-    }
 }
 
 static void pool_worker_thread(void *arg) {
