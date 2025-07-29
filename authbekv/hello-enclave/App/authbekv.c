@@ -101,9 +101,20 @@ static uint32 g_slot_count;
 static uint64 pread_count;
 static uint64 pread_total_time;
 
+void pin_thread_to_cpu(int cpu_id) {
+    cpu_set_t cpuset;
+    pthread_t thread = pthread_self();
+    
+    CPU_ZERO(&cpuset);
+    CPU_SET(cpu_id, &cpuset);
+    
+    int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+}
+
 static void pool_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
+   pin_thread_to_cpu(start_idx);
 
    unsigned idle_spins = 0;
    while (!g_shutdown_flag) {
