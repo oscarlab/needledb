@@ -93,6 +93,7 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 //////////////////////////////////////
 #define MAX_WORKER_THREADS 64
 #define DEFAULT_WORKER_THREADS 4
+#define ISOLATED_CPU_START 20
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
 static volatile uint32 g_shutdown_flag;
 static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
@@ -117,8 +118,8 @@ static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
    uint64 diff = (uint64) flags - (uint64) g_untrusted_worker_flags;
    int cpuid = diff / (uint64) sizeof(worker_thread_flags);
-   pin_thread_to_cpu(cpuid + 16); // Don't touch CPU 0
-   platform_default_log("pinned to CPU - %d\n", cpuid + 16);
+   pin_thread_to_cpu(cpuid + ISOLATED_CPU_START); // Marking CPU core 20-23 to be isolated on Bunsen 20;
+   platform_default_log("pinned to CPU - %d\n", cpuid + ISOLATED_CPU_START);
 
    threadid tid;
    while (!g_shutdown_flag) {
