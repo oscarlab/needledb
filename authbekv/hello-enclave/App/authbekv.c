@@ -100,6 +100,9 @@ static worker_thread_flags g_untrusted_worker_flags[MAX_WORKER_THREADS];
 static per_thread_request g_slots[MAX_WORKER_THREADS];
 static uint32 assignment_counter = 0;
 
+static uint64 pread_count = 0;
+static uint64 pread_total_time = 0;
+
 static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
 
@@ -120,7 +123,12 @@ static void pool_worker_thread(void *arg) {
       g_slots[tid].finished = 1;
       flags->claimed_flag = 0;
       uint64 diff = _rdtsc() - start;
-      platform_default_log("tid = %lu; pread used time = %lu\n", tid, diff);
+      pread_count++;
+      pread_total_time += diff;
+      if(pread_count % 10000 == 0) {
+         platform_default_log("pread average used time  = %lu\n", pread_total_time / 10000);
+      }
+      
    }
 }
       // int found_work = 0;
