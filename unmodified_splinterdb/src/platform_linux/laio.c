@@ -140,7 +140,16 @@ laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
+   uint64 start = _rdtsc();
    ret = pread(io->fd, buf, bytes, addr);
+   uint64 diff = _rdtsc() - start;
+      pread_count++;
+      pread_total_time += diff;
+               if(pread_count % 10000 == 0) {
+                  platform_default_log("average pread time: %lu\n", pread_total_time / pread_count);
+                  pread_total_time = 0;
+                  pread_count = 0;
+               }
    if (ret == bytes) {
       return STATUS_OK;
    }
