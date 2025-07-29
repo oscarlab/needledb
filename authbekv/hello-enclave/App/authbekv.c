@@ -117,8 +117,8 @@ static void pool_worker_thread(void *arg) {
    worker_thread_flags *flags = (worker_thread_flags *)arg;
    uint64 diff = (uint64) flags - (uint64) g_untrusted_worker_flags;
    int cpuid = diff / (uint64) sizeof(worker_thread_flags);
-   pin_thread_to_cpu(cpuid + 2); // Don't touch CPU 0
-   platform_default_log("pinned to CPU - %d\n", cpuid + 2);
+   pin_thread_to_cpu(cpuid + 16); // Don't touch CPU 0
+   platform_default_log("pinned to CPU - %d\n", cpuid + 16);
 
    threadid tid;
    while (!g_shutdown_flag) {
