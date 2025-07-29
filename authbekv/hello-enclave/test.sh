@@ -1,4 +1,5 @@
 #!/bin/bash
+#   -no-filter \ Add this after ./app --ycsb-test -db authbekv \ to disable filter
 
 start=$(date +%s%N)
 
@@ -6,7 +7,6 @@ SGX_BEFORE=`cat /proc/sgx_stats`
 BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
 
 ./app --ycsb-test -db authbekv \
-        # -no-filter \
         -threads 4 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
