@@ -890,6 +890,10 @@ void* ocall_register_thread(unsigned long* tid) {
    int curr = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELEASE);
    void *flags = &g_untrusted_worker_flags[curr % DEFAULT_WORKER_THREADS];
    *tid = platform_get_tid();
+   cpu_set_t cpuset;
+   CPU_ZERO(&cpuset);
+   CPU_SET(curr + 2, &cpuset);  // Pin to core 0
+   pthread_setaffinity_np(thread, sizeof(cpuset), &cpuset);
 
    // if (slot_found_idx == -1) {
    //    int new_idx = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
