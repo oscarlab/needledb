@@ -161,14 +161,8 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
          }
          *entry_number = slot->entry_number;
          diff = rdtsc() - start;
-         uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
-         uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
-         if(curr_count % 10000 == 0) {
-            platform_assert(curr_count == 10000);
-            platform_default_log("average trusted wait time: %lu\n", curr_total / curr_count);
-            __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
-            __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
-         }
+         __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
+         __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
       } else {
          ocall_load_untrusted_entry(addr, entry_number);
       }
@@ -213,6 +207,7 @@ int authbekv_fs_pread_buffer_setup() {
 
 int authbekv_fs_pread_buffer_destroy(void) {
    ocall_pread_buffer_destroy();
+   platform_default_log("pread_count: %lu; pread_total_time: %lu; average: %lu \n", pread_count, pread_total_time, pread_total_time / pread_count);
    return 0;
 }
 

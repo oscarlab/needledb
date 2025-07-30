@@ -103,6 +103,7 @@ static uint32 assignment_counter = 0;
 
 static uint64 pread_count = 0;
 static uint64 pread_total_time = 0;
+static uint64 pread_total_time_prev_10k = 0;
 
 void pin_thread_to_cpu(int cpu_id) {
     cpu_set_t cpuset;
@@ -142,9 +143,8 @@ static void pool_worker_thread(void *arg) {
       uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_ACQUIRE);
       if(curr_count % 10000 == 0) {
          platform_assert(curr_count == 10000);
-         platform_default_log("average untrusted load time: %lu\n", curr_total / curr_count);
-         __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
-         __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
+         platform_default_log("average untrusted load time: %lu\n", (curr_total - pread_total_time_prev_10k) / 10000);
+         pread_total_time_prev_10k = curr_total
       }
    }
 }
@@ -497,6 +497,8 @@ void ocall_pread_buffer_destroy(void) {
           ocall_pread_buffers[i] = NULL;
       }
   }
+
+  platform_default_log("pread_count: %lu;  pread_total_time: %lu;  average: %lu \n", pread_count, pread_total_time, pread_total_time / pread_count);
 }
 
 void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread, unsigned long *untrusted_slots) {
