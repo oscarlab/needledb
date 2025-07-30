@@ -1,0 +1,6 @@
+{
+    "files.associations": {
+        "platform.h": "c",
+        "data.h": "c"
+    }
+}
