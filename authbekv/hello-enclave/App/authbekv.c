@@ -144,7 +144,7 @@ static void pool_worker_thread(void *arg) {
       if(curr_count % 10000 == 0) {
          platform_assert(curr_count == 10000);
          platform_default_log("average untrusted load time: %lu\n", (curr_total - pread_total_time_prev_10k) / 10000);
-         pread_total_time_prev_10k = curr_total
+         pread_total_time_prev_10k = curr_total;
       }
    }
 }
