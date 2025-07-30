@@ -150,13 +150,13 @@ laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    uint64 start = _rdtsc();
    ret = pread(io->fd, buf, bytes, addr);
                uint64 end = _rdtsc() - start;
-               uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_RELAXED);
-               uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_RELAXED);
+               uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_ACQUIRE);
+               uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
                if(curr_count % 10000 == 0) {
                   platform_assert(curr_count == 10000);
                   platform_default_log("average pread time: %lu\n", curr_total / curr_count);
-                  __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELAXED);
-                  __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELAXED);
+                  __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
+                  __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
                }
    if (ret == bytes) {
       return STATUS_OK;
