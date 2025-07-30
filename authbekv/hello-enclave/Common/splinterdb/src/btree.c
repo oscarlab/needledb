@@ -443,7 +443,7 @@ btree_set_child_hash(cache *cc,
 {
    index_entry *entry = btree_get_index_entry(cfg, node->hdr, k);
    debug_assert(child_addr == entry->pivot_data.child_ref.addr);
-   memcpy(entry->pivot_data.child_ref.hash, hash, HASH_SIZE);
+   memcpy(entry->pivot_data.child_ref.hash, hash, HASH_SIZE+IV_SIZE);
 }
 
 static inline bool
@@ -1206,7 +1206,7 @@ btree_node_unlock(cache              *cc,   // IN
    // platform_default_log("%s: node->page->disk_addr=%ld, tid=%ld\n", __func__, node->page->disk_addr, platform_get_tid());
    cache_hash(cc, node->page, node->ref.addr);
    // 2. copy the hash from clockcache_entry->sig to node->ref.hash
-   memcpy(node->ref.hash, cache_get_page_hash(cc, node->page), HASH_SIZE);
+   memcpy(node->ref.hash, cache_get_page_hash(cc, node->page, node->ref.iv), HASH_SIZE);
 #ifdef AUTH_DEBUG
    btree_verify_child(cc, cfg, node);
 #endif
@@ -1331,7 +1331,7 @@ btree_create(cache              *cc,
 
    // calculate the hash and store it in `root.ref`
    cache_hash(cc, root_page, root_page->disk_addr);
-   memcpy(root.ref.hash, cache_get_page_hash(cc, root_page), HASH_SIZE);
+   memcpy(root.ref.hash, cache_get_page_hash(cc, root_page, root.ref.iv), HASH_SIZE);
    // release root
    cache_unlock(cc, root_page);
    cache_unclaim(cc, root_page);
@@ -3461,7 +3461,7 @@ btree_pack_post_loop(btree_pack_req *req, slice last_key)
 
    btree_node_full_unlock(cc, cfg, &root, NULL, __LINE__);
    platform_assert(root.ref.addr == req->root_ref.addr);
-   memcpy(req->root_ref.hash, root.ref.hash, HASH_SIZE);
+   memcpy(req->root_ref.hash, root.ref.hash, HASH_SIZE+IV_SIZE);
    debug_assert(memcmp(req->root_ref.hash, root.ref.hash, HASH_SIZE) == 0);
    btree_node_full_unlock(cc, cfg, &req->edge[req->height], NULL, __LINE__);
    mini_release(&req->mini, last_key);

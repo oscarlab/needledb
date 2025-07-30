@@ -186,7 +186,8 @@ typedef void (*fill_page_ref_fn)(cache *cc,
                                  page_handle *page);
 
 typedef char* (*get_page_hash_fn)(cache *cc,
-                                  page_handle *page);
+                                  page_handle *page,
+                                  char* iv);
 
 typedef void (*print_page_hash_fn)(cache *cc,
                                    page_handle *page,
@@ -580,9 +581,9 @@ cache_fill_page_reference(cache *cc, char *ref, page_handle *page)
 }
 
 static inline char *
-cache_get_page_hash(cache *cc, page_handle *page)
+cache_get_page_hash(cache *cc, page_handle *page, char* iv)
 {
-   return cc->ops->get_page_hash(cc, page);
+   return cc->ops->get_page_hash(cc, page, iv);
 }
 
 //static inline void

@@ -269,7 +269,7 @@ void
 clockcache_fill_page_reference(cache *cc, char *ref, page_handle *page);
 
 char *
-clockcache_get_page_hash(cache *cc, page_handle *page);
+clockcache_get_page_hash(cache *cc, page_handle *page, char* iv);
 
 void
 clockcache_print_page_hash(cache *cc, page_handle *page, int line);
@@ -699,6 +699,28 @@ static cache_ops clockcache_ops = {
  *      Atomically sets, clears or tests the given flag in the entry.
  *-----------------------------------------------------------------------------
  */
+
+
+char* print_hash(const char* hash) {
+   #include <stdio.h>
+  char buffer[HASH_SIZE * 2 + 1];
+  for (int i = 0; i < HASH_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)hash[i]);
+  }
+  buffer[HASH_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
+
+char* print_iv(const char* iv) {
+   #include <stdio.h>
+  char buffer[IV_SIZE * 2 + 1];
+  for (int i = 0; i < IV_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)iv[i]);
+  }
+  buffer[IV_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
+
 
 /* Validate entry_number, and return addr of clockcache_entry slot */
 static inline clockcache_entry *
@@ -2420,6 +2442,11 @@ clockcache_get_internal(clockcache   *cc,        // IN
          } else if (!clockcache_page_skip_check(type)) {
             platform_assert(type != PAGE_TYPE_MEMTABLE);
             r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
+            if (cc->cfg->authentication_debug_mode) {
+               platform_default_log("Hashing in clockcache_get_internal, filling sig after prefetch: type %d, entry %lu addr %lu, sig %s\n",
+                                    type, entry_number, addr, print_hash(entry->sig));
+
+            }
             platform_assert(r == 0);
          }
       }
@@ -2468,6 +2495,11 @@ clockcache_get_internal(clockcache   *cc,        // IN
       start = platform_get_timestamp();
    }
    status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
+   if(!SUCCESS(status)) {
+      platform_default_log("status code: %d\n", status.r);
+      platform_default_log("clockcache_get: io_read failed for addr %p, entry_number: %lu\n",
+                           (void*)addr, entry_number);
+   }
    platform_assert_status_ok(status);
 
    platform_assert(type != PAGE_TYPE_MEMTABLE);
@@ -2477,6 +2509,10 @@ clockcache_get_internal(clockcache   *cc,        // IN
          r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
       } else {
          r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
+                     if (cc->cfg->authentication_debug_mode) {
+               platform_default_log("Hashing in clockcache_get_internal, filling sig after prefetch: type %d, entry %lu addr %lu, sig %s\n",
+                                    type, entry_number, addr, print_hash(entry->sig));
+            }
       }
       platform_assert(r == 0);
    }
@@ -2512,6 +2548,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
  *      Returns with a read lock held.
  *----------------------------------------------------------------------
  */
+
 page_handle *
 clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed)
 {
@@ -2524,12 +2561,13 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
       if (!retry) {
+         if (cc->cfg->authentication_debug_mode) 
+            platform_default_log("get page type %u at disk_addr %lu, entry %lu, hash: %s\n",
+                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle), print_hash(ref->hash));
+            platform_default_log("IV: %s\n", print_iv(ref->iv));
          if (!clockcache_page_skip_check(type)) {
             clockcache_authenticate_page(cc, handle, ref, type, succeed);
          }
-         if (cc->cfg->authentication_debug_mode) 
-            platform_default_log("get page type %u at disk_addr %lu, entry %lu\n",
-                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
       }
    }
@@ -3605,6 +3643,11 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
    r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
+
+   if (cc->cfg->authentication_debug_mode) {
+      platform_default_log("Hashing page %lu with addr %lu, entry %lu, hash: %s\n",
+            page->disk_addr, addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
+   }
    return r;
 }
 
@@ -3617,12 +3660,19 @@ void clockcache_fill_page_reference(cache *c, char *ref,  page_handle *page)
    memcpy(ref + sizeof(page->disk_addr), entry->sig, HASH_SIZE);
 }
 
-char* clockcache_get_page_hash(cache *c, page_handle *page)
+char* clockcache_get_page_hash(cache *c, page_handle *page, char* iv)
 {
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
+   if (cc->cfg->authentication_debug_mode) {
+      platform_default_log("Copying out page hash for addr %lu, entry %lu, hash: %s\n",
+                           page->disk_addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
+      // set the iv to be the first 12 bytes of the hash
+      memcpy(iv, entry->sig, 12);
+      platform_default_log("Setting iv to: %s\n", print_iv(iv));
+   }
    return &entry->sig[0];
 }
 
@@ -3766,39 +3816,44 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
-         
-         // Decrypt page data when copying from untrusted cache to enclave
          int page_size = clockcache_page_size(untrusted_cc);
-         platform_heap_id hid = platform_get_heap_id();
-         
-         // Allocate temporary buffer for encrypted data + tag (to match decrypt function format)
-         uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer,
-                                                         page_size + HASH_SIZE);
-         if (encrypted_buffer == NULL) {
-            platform_default_log("Failed to allocate decryption buffer\n");
-            clockcache_dec_ref(untrusted_cc, entry_number, tid);
-            return 0;
-         }
-         
-         // Copy encrypted data from untrusted cache to temp buffer
-         memcpy(encrypted_buffer, entry->page.data, page_size);
-         
-         // Copy the authentication tag from the sig field to temp buffer
-         memcpy(encrypted_buffer + page_size, entry->sig, HASH_SIZE);
-         
-         // Try to decrypt the page data
-         int ret = decrypt_page_data(encrypted_buffer, page_size, addr, (uint8_t*)buffer);
-         
-         platform_free(hid, encrypted_buffer);
-         
-         if (ret == 0) {
-            platform_default_log("Decrypted page at addr %lu for read\n", addr);
+         if (addr != 0 && addr != 4096) {
+            // Decrypt page data when copying from untrusted cache to enclave
+            platform_heap_id hid = platform_get_heap_id();
+            
+            // Allocate temporary buffer for encrypted data + tag (to match decrypt function format)
+            uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer,
+                                                            page_size + HASH_SIZE);
+            if (encrypted_buffer == NULL) {
+               platform_default_log("Failed to allocate decryption buffer\n");
+               clockcache_dec_ref(untrusted_cc, entry_number, tid);
+               return 0;
+            }
+            
+            // Copy encrypted data from untrusted cache to temp buffer
+            memcpy(encrypted_buffer, entry->page.data, page_size);
+            
+            // Copy the authentication tag from the sig field to temp buffer
+            memcpy(encrypted_buffer + page_size, entry->sig, HASH_SIZE);
+            
+            // Try to decrypt the page data
+            int ret = decrypt_page_data(encrypted_buffer, page_size, addr, (uint8_t*)buffer);
+            
+            platform_free(hid, encrypted_buffer);
+            
+            if (ret == 0) {
+               platform_default_log("Decrypted page at addr %lu for read\n", addr);
+            } else {
+               platform_default_log("Decryption failed for page addr %lu, copying unencrypted\n", addr);
+               // Fallback: copy unencrypted data directly
+               clockcache_entry* entry_handle = clockcache_get_entry(untrusted_cc, entry_number);
+               platform_default_log("page info: page type: %d, status: %u\n", entry_handle->type, entry_handle->status);
+               memcpy(buffer, entry->page.data, page_size);
+            }
          } else {
-            platform_default_log("Decryption failed for page addr %lu, copying unencrypted\n", addr);
-            // Fallback: copy unencrypted data directly
+            platform_default_log("We don't decrypt page at addr: %lu\n", addr);
             memcpy(buffer, entry->page.data, page_size);
          }
-         
          if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
             clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
          }

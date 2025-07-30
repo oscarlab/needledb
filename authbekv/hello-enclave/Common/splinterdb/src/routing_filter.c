@@ -259,8 +259,9 @@ static inline void
 routing_unlock_and_unget_page(cache *cc, page_handle *page, bool is_filter_page)
 {
    if (is_filter_page) {
+      char iv_dummy[IV_SIZE] = {0};
       // copy the signature from the page to clockcache_entry
-      memcpy(cache_get_page_hash(cc, page), page->data, HASH_SIZE);
+      memcpy(cache_get_page_hash(cc, page, iv_dummy), page->data, HASH_SIZE);
    }
    cache_unlock(cc, page);
    cache_unclaim(cc, page);

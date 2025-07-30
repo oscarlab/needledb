@@ -87,7 +87,7 @@ cache_test_alloc_extents(cache             *cc,
          page_handle *page = cache_alloc(cc, addr, PAGE_TYPE_MISC);
          ref_arr[j * pages_per_extent + i].addr = addr;
          cache_hash(cc, page, addr);
-         memcpy(ref_arr[j * pages_per_extent + i].hash, cache_get_page_hash(cc, page), HASH_SIZE);
+         memcpy(ref_arr[j * pages_per_extent + i].hash, cache_get_page_hash(cc, page, ref_arr[j * pages_per_extent + i].iv), HASH_SIZE);
          cache_unlock(cc, page);
          cache_unclaim(cc, page);
          cache_unget(cc, page);

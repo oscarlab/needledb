@@ -1035,7 +1035,7 @@ trunk_node_unlock(trunk_handle *spl, page_handle *node, page_reference *ref, int
 {
    if (ref != NULL) {
       cache_hash(spl->cc, node, node->disk_addr);
-      memcpy(ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
+      memcpy(ref->hash, cache_get_page_hash(spl->cc, node, ref->iv), HASH_SIZE);
       trunk_default_log_if_enabled(spl, "%s pid=%lu: unlock node addr=%ld\n", __func__, platform_get_tid(), ref->addr);
       print_sig_if_enabled(spl, ref->hash, "unlock node sig");
    }
@@ -3483,7 +3483,8 @@ trunk_node_pre_unlock(trunk_handle *spl, page_handle *node,
 
    // TODO(yizheng.jiao): node is changed, need to update the ancestors
    cache_hash(spl->cc, node, node->disk_addr);
-   print_sig_if_enabled(spl, cache_get_page_hash(spl->cc, node), "trunk_node_pre_unlock hash:");
+   char iv_dummy[IV_SIZE] = {0};
+   print_sig_if_enabled(spl, cache_get_page_hash(spl->cc, node, iv_dummy), "trunk_node_pre_unlock hash:");
 
    // TODO(yizheng.jiao): we may need to unify these two cases
    if (node->disk_addr == new_root_ref->addr) {
@@ -3491,7 +3492,7 @@ trunk_node_pre_unlock(trunk_handle *spl, page_handle *node,
    } else {
       trunk_update_ancestor_hash(spl, node, ref_array, new_root_ref, idx, node_height, root_height);
    }
-   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
+   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node, node_ref->iv), HASH_SIZE);
 }
 
 /*
@@ -7850,7 +7851,7 @@ trunk_create(trunk_config     *cfg,
 
    // compute the hash of the root node
    cache_hash(spl->cc, root, root->disk_addr);
-   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root), HASH_SIZE);
+   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root, spl->root_ref.iv), HASH_SIZE);
 
    trunk_node_unlock(spl, leaf, NULL, __LINE__);
    trunk_node_unclaim(spl, leaf);
@@ -7902,6 +7903,7 @@ trunk_mount(trunk_config     *cfg,
             allocator_root_id id,
             platform_heap_id  hid)
 {
+   platform_default_log("Trunk: Mounting database with id %lu\n", id);
    trunk_handle *spl = TYPED_FLEXIBLE_STRUCT_ZALLOC(
       hid, spl, compacted_memtable, TRUNK_NUM_MEMTABLES);
    memmove(&spl->cfg, cfg, sizeof(*cfg));
