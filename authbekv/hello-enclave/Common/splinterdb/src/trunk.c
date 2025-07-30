@@ -3552,7 +3552,7 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
 
    // TODO(yizheng.jiao): maybe use a function to do this
    new_branch->root_addr = req.root_ref.addr;
-   memcpy(&new_branch->sig, req.root_ref.hash, HASH_SIZE);
+   memcpy(&new_branch->sig, req.root_ref.hash, HASH_SIZE+IV_SIZE);
    trunk_default_log_if_enabled(spl, "%s pid=%lu: generation=%ld\n", __func__, platform_get_tid(), generation);
    print_sig_if_enabled(spl, req.root_ref.hash, "compacted memtable hash:");
 
@@ -5441,7 +5441,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
 
    trunk_branch new_branch;
    new_branch.root_addr = pack_req.root_ref.addr;
-   memcpy(new_branch.sig, pack_req.root_ref.hash, HASH_SIZE);
+   memcpy(new_branch.sig, pack_req.root_ref.hash, HASH_SIZE+IV_SIZE);
    req->fp_arr = pack_req.fingerprint_arr;
 
    trunk_log_stream_if_enabled(
@@ -6028,7 +6028,7 @@ trunk_split_leaf(trunk_handle *spl,
          //branches[branch_offset] = *branch;
          // Copy addr and signature
          page_reference root_ref = { .addr = branch->root_addr };
-         memcpy(root_ref.hash, branch->sig, HASH_SIZE);
+         memcpy(root_ref.hash, branch->sig, HASH_SIZE+IV_SIZE);
          btree_iterator_init(spl->cc,
                              &spl->cfg.btree_cfg,
                              &rough_btree_itor[branch_offset],
@@ -6426,7 +6426,7 @@ trunk_range_iterator_init(trunk_handle         *spl,
          // We need to pass page reference for compacted memtable
          // fill the page reference with previously calculated hash
          //    otherwise will fail at authentication
-         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE);
+         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE+IV_SIZE);
          btree_block_dec_ref(spl->cc, &spl->cfg.btree_cfg, root_addr);
       } else {
          trunk_memtable_inc_ref(spl, mt_gen);
