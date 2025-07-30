@@ -366,14 +366,14 @@ void generate_page_iv(uint64_t page_addr, uint8_t *iv)
             return;
         }
         // Check if any byte is zero and regenerate if needed
-        int has_zero = 0;
+        int all_zero = 1;
         for (int i = 0; i < IV_SIZE; i++) {
-            if (iv[i] == 0) {
-                has_zero = 1;
+            if (iv[i] != 0) {
+                all_zero = 0;
                 break;
             }
         }
-        if (!has_zero) break;
+        if (!all_zero) break;
     } while (1);
 }
 
