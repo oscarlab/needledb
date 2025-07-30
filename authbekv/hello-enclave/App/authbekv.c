@@ -136,15 +136,14 @@ static void pool_worker_thread(void *arg) {
       g_slots[tid].finished = 1;
       flags->claimed_flag = 0;
       uint64 diff = _rdtsc() - start;
-      pread_count++;
-      pread_total_time += diff;
-               if(pread_count % 100000 == 0) {
-                  platform_default_log("average load entry time: %lu\n", pread_total_time / pread_count);
-                  pread_total_time = 0;
-                  pread_count = 0;
-               }
-      
-   }
+      uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
+      uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_ACQUIRE);
+      if(curr_count % 100000 == 0) {
+         platform_assert(curr_count == 100000);
+         platform_default_log("average pread time: %lu\n", curr_total / curr_count);
+         __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
+         __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
+      }
 }
       // int found_work = 0;
       // int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
