@@ -120,7 +120,7 @@ static void pool_worker_thread(void *arg) {
    int cpuid = diff / (uint64) sizeof(worker_thread_flags);
    pin_thread_to_cpu(cpuid + ISOLATED_CPU_START); // Marking CPU core 20-23 to be isolated on Bunsen 20;
    platform_default_log("pinned to CPU - %d\n", cpuid + ISOLATED_CPU_START);
-   uint64 start, diff;
+   uint64 start, end;
    threadid tid;
    while (!g_shutdown_flag) {
       start = _rdtsc();
@@ -137,9 +137,9 @@ static void pool_worker_thread(void *arg) {
       __asm__ __volatile__("" ::: "memory");  
       g_slots[tid].finished = 1;
       flags->claimed_flag = 0;
-      diff = _rdtsc() - start;
+      end = _rdtsc() - start;
       uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
-      uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
+      uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_ACQUIRE);
       if(curr_count % 10000 == 0) {
          platform_assert(curr_count == 10000);
          platform_default_log("average untrusted load time: %lu\n", curr_total / curr_count);
