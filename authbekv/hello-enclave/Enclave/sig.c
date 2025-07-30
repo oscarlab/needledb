@@ -290,7 +290,7 @@ void encryption_bench() {
    const int iterations = 10000;  // Fewer iterations since encryption is more expensive
    
    uint8_t plaintext[page_size];
-   uint8_t encrypted[page_size + HASH_SIZE];
+   uint8_t encrypted[page_size + ENCRYPTION_META_SIZE];
    uint8_t decrypted[page_size];
    
    // Initialize test data

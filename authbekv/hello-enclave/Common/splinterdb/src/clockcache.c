@@ -269,7 +269,7 @@ void
 clockcache_fill_page_reference(cache *cc, char *ref, page_handle *page);
 
 char *
-clockcache_get_page_hash(cache *cc, page_handle *page, char* iv);
+clockcache_get_page_encryption_meta(cache *cc, page_handle *page);
 
 void
 clockcache_print_page_hash(cache *cc, page_handle *page, int line);
@@ -631,7 +631,7 @@ static cache_ops clockcache_ops = {
    .get_config        = clockcache_get_config_virtual,
    .page_hash         = clockcache_page_hash,
    .fill_page_ref     = clockcache_fill_page_reference,
-   .get_page_hash     = clockcache_get_page_hash,
+   .get_page_encryption_meta     = clockcache_get_page_encryption_meta,
    .print_page_hash   = clockcache_print_page_hash,
 };
 
@@ -3660,19 +3660,19 @@ void clockcache_fill_page_reference(cache *c, char *ref,  page_handle *page)
    memcpy(ref + sizeof(page->disk_addr), entry->sig, HASH_SIZE);
 }
 
-char* clockcache_get_page_hash(cache *c, page_handle *page, char* iv)
+char* clockcache_get_page_encryption_meta(cache *c, page_handle *page)
 {
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
-   if (cc->cfg->authentication_debug_mode) {
-      platform_default_log("Copying out page hash for addr %lu, entry %lu, hash: %s\n",
-                           page->disk_addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
-      // set the iv to be the first 12 bytes of the hash
-      memcpy(iv, entry->sig, 12);
-      platform_default_log("Setting iv to: %s\n", print_iv(iv));
-   }
+   // if (cc->cfg->authentication_debug_mode) {
+   //    platform_default_log("Copying out page hash for addr %lu, entry %lu, hash: %s\n",
+   //                         page->disk_addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
+   //    // set the iv to be the first 12 bytes of the hash
+   //    memcpy(iv, entry->sig, 12);
+   //    platform_default_log("Setting iv to: %s\n", print_iv(iv));
+   // }
    return &entry->sig[0];
 }
 

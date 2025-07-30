@@ -161,7 +161,7 @@ laio_read(io_handle *ioh,
       // Simple disk read without encryption
       ret = authbekv_fs_pread(buf, bytes, addr);
    }
-
+   
    if (ret == bytes) {
       return STATUS_OK;
    }

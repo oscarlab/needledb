@@ -185,9 +185,8 @@ typedef void (*fill_page_ref_fn)(cache *cc,
                                  char *ref,
                                  page_handle *page);
 
-typedef char* (*get_page_hash_fn)(cache *cc,
-                                  page_handle *page,
-                                  char* iv);
+typedef char* (*get_page_encryption_meta_fn)(cache *cc,
+                                  page_handle *page);
 
 typedef void (*print_page_hash_fn)(cache *cc,
                                    page_handle *page,
@@ -268,7 +267,7 @@ typedef struct cache_ops {
    cache_config_fn      get_config;
    page_hash_fn         page_hash;
    fill_page_ref_fn     fill_page_ref;
-   get_page_hash_fn     get_page_hash;
+   get_page_encryption_meta_fn     get_page_encryption_meta;
    print_page_hash_fn   print_page_hash;
 } cache_ops;
 
@@ -581,9 +580,9 @@ cache_fill_page_reference(cache *cc, char *ref, page_handle *page)
 }
 
 static inline char *
-cache_get_page_hash(cache *cc, page_handle *page, char* iv)
+cache_get_page_encryption_meta(cache *cc, page_handle *page)
 {
-   return cc->ops->get_page_hash(cc, page, iv);
+   return cc->ops->get_page_encryption_meta(cc, page);
 }
 
 //static inline void

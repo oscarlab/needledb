@@ -1206,7 +1206,7 @@ btree_node_unlock(cache              *cc,   // IN
    // platform_default_log("%s: node->page->disk_addr=%ld, tid=%ld\n", __func__, node->page->disk_addr, platform_get_tid());
    cache_hash(cc, node->page, node->ref.addr);
    // 2. copy the hash from clockcache_entry->sig to node->ref.hash
-   memcpy(node->ref.hash, cache_get_page_hash(cc, node->page, node->ref.iv), HASH_SIZE);
+   memcpy(node->ref.hash, cache_get_page_encryption_meta(cc, node->page), ENCRYPTION_META_SIZE);
 #ifdef AUTH_DEBUG
    btree_verify_child(cc, cfg, node);
 #endif
@@ -1331,7 +1331,7 @@ btree_create(cache              *cc,
 
    // calculate the hash and store it in `root.ref`
    cache_hash(cc, root_page, root_page->disk_addr);
-   memcpy(root.ref.hash, cache_get_page_hash(cc, root_page, root.ref.iv), HASH_SIZE);
+   memcpy(root.ref.hash, cache_get_page_encryption_meta(cc, root_page), ENCRYPTION_META_SIZE);
    // release root
    cache_unlock(cc, root_page);
    cache_unclaim(cc, root_page);
