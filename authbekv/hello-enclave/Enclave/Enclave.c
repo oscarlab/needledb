@@ -148,7 +148,7 @@ uint64 submit_and_wait_for_read(unsigned long addr) {
 }
 
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   *entry_number = submit_and_wait_for_read(addr);
+   ocall_load_untrusted_entry(addr, entry_number);
    return 0;
 }
 

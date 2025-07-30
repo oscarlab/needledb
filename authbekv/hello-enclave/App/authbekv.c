@@ -89,7 +89,7 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 
 //////////////////////////////////////
 #define MAX_WORKER_THREADS 64
-#define DEFAULT_WORKER_THREADS 4
+#define DEFAULT_WORKER_THREADS 0
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
 static per_thread_request *g_slots[NUM_ENCLAVE_THREADS];
 static volatile uint32 g_shutdown_flag;
