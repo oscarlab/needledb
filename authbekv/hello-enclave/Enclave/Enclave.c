@@ -49,6 +49,10 @@ static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
 
+static uint64 pread_count;
+static uint64 pread_total_time;
+
+
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
   char buf[BUFSIZ] = {'\0'};
@@ -148,8 +152,24 @@ uint64 submit_and_wait_for_read(unsigned long addr) {
    return request->entry_number;
 }
 
+static inline uint64_t rdtsc(void) {
+    uint32_t low, high;
+    __asm__ volatile ("rdtsc" : "=a" (low), "=d" (high));
+    return ((uint64_t)high << 32) | low;
+}
+
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
+   uint64 start = rdtsc();
    *entry_number = submit_and_wait_for_read(addr);
+   uint64 end = rdtsc() - start;
+               uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_RELAXED);
+               uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_RELAXED);
+               if(curr_count % 10000 == 0) {
+                  platform_assert(curr_count == 10000);
+                  platform_default_log("average pread time: %lu\n", curr_total / curr_count);
+                  __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELAXED);
+                  __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELAXED);
+               }
    return 0;
 }
 

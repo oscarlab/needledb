@@ -120,8 +120,9 @@ static void pool_worker_thread(void *arg) {
    while (!g_shutdown_flag) {
       int found_work = 0;
       int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
-
+   
       for (int n = 0; n < count; ++n) {
+         
          int idx = (start_idx + n) % count;
          per_thread_request *req = g_slots[idx];
          if (!req) continue;
