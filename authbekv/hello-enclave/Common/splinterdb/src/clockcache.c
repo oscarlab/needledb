@@ -3821,9 +3821,9 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             // Decrypt page data when copying from untrusted cache to enclave
             platform_heap_id hid = platform_get_heap_id();
             
-            // Allocate temporary buffer for encrypted data + tag (to match decrypt function format)
+            // Allocate temporary buffer for encrypted data + full signature (tag + IV)
             uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer,
-                                                            page_size + HASH_SIZE);
+                                                            page_size + HASH_SIZE + IV_SIZE);
             if (encrypted_buffer == NULL) {
                platform_default_log("Failed to allocate decryption buffer\n");
                clockcache_dec_ref(untrusted_cc, entry_number, tid);
@@ -3833,8 +3833,8 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             // Copy encrypted data from untrusted cache to temp buffer
             memcpy(encrypted_buffer, entry->page.data, page_size);
             
-            // Copy the authentication tag from the sig field to temp buffer
-            memcpy(encrypted_buffer + page_size, entry->sig, HASH_SIZE);
+            // Copy the full signature (tag + IV) from the sig field to temp buffer
+            memcpy(encrypted_buffer + page_size, entry->sig, HASH_SIZE + IV_SIZE);
             
             // Try to decrypt the page data
             int ret = decrypt_page_data(encrypted_buffer, page_size, addr, (uint8_t*)buffer);
@@ -3939,9 +3939,12 @@ clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threa
 
 // Store encryption tag in clockcache entry
 void
-clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *tag)
+clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *signature)
 {
+   platform_assert(page != NULL);
    uint64 entry_number = clockcache_page_to_entry_number(cc, page);
    clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-   memcpy(entry->sig, tag, HASH_SIZE);
+   
+   // Store the full signature (tag + IV) in the sig field
+   memcpy(entry->sig, signature, HASH_SIZE + IV_SIZE);
 }

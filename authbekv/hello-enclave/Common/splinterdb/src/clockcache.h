@@ -203,7 +203,7 @@ void
 clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threadid tid);
 
 // Store encryption tag in clockcache entry
-void clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *tag);
+void clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *signature);
 
 void
 clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);

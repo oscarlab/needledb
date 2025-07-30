@@ -207,38 +207,35 @@ int authbekv_fs_write_async(unsigned long req_ptr,
          int page_size = cc->cfg->io_cfg->page_size;
          platform_heap_id hid = platform_get_heap_id();
          
-         // Allocate temporary buffer for encrypted data + tag
-         uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(hid, encrypted_buffer, 
-                                                         page_size + HASH_SIZE);
-         if (encrypted_buffer == NULL) {
-            platform_default_log("Failed to allocate encryption buffer\n");
-            continue;
+         // Allocate temporary buffer for encrypted data + full signature (tag + IV)
+         uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), 
+                                                        encrypted_buffer, 
+                                                        page_size + HASH_SIZE + IV_SIZE);
+         if (!encrypted_buffer) {
+             platform_default_log("Failed to allocate encryption buffer\n");
+             platform_assert(0);
          }
          
          // Encrypt the page data
-         int ret = encrypt_page_data((uint8_t*)req->iovec[i].iov_base, 
-                                     page_size, 
-                                     page_addr, 
-                                     encrypted_buffer);
-         
-         if (ret == 0) {
-            // Extract the authentication tag for storage in metadata
-            uint8_t tag[HASH_SIZE];
-            extract_page_tag(encrypted_buffer, page_size, tag);
-            
-            // Store tag in the sig field using helper function
-            clockcache_store_encryption_tag(cc, handles[i], tag);
-            
-            // Copy only the encrypted data (no tag) to untrusted cache
-            memcpy(handles[i]->data, encrypted_buffer, page_size);
-            platform_default_log("Encrypted page at addr %lu for write\n", page_addr);
-         } else {
-            platform_default_log("Encryption failed for page addr %lu, copying unencrypted\n", page_addr);
-            // Fallback: copy unencrypted data
-            memcpy(handles[i]->data, req->iovec[i].iov_base, page_size);
+         int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base, 
+                                               page_size, 
+                                               addr, 
+                                               encrypted_buffer);
+         if (encrypt_result != 0) {
+             platform_free(platform_get_heap_id(), encrypted_buffer);
+             platform_default_log("Page encryption failed: %d for addr %lu\n", encrypt_result, addr);
+             platform_assert(0);
          }
          
-         platform_free(hid, encrypted_buffer);
+         // Extract the full signature (tag + IV) and store it in clockcache entry
+         uint8_t signature[HASH_SIZE + IV_SIZE];
+         extract_page_signature(encrypted_buffer, page_size, signature);
+         clockcache_store_encryption_tag(cc, handles[i], signature);
+         
+         // Copy only the encrypted page data (not the signature) to the untrusted cache
+         memcpy(handles[i]->data, encrypted_buffer, page_size);
+         
+         platform_free(platform_get_heap_id(), encrypted_buffer);
       }
    }
    laio_callback(req);

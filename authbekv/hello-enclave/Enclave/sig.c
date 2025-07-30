@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <sgx_trts.h>
 
 uint64 hash_compute_count;
 uint64 hash_compute_branch_count;
@@ -350,18 +351,30 @@ static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
 
 void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
 {
-    // Generate deterministic IV from page address
-    // Use page address as base and pad with constants
-    memset(iv, 0, IV_SIZE);
-    
-    // Use page address bytes for IV (8 bytes) + 4 bytes constant padding
-    memcpy(iv, &page_addr, sizeof(page_addr));
-    
-    // Add some constant bytes to fill IV
-    iv[8] = 0xAB;
-    iv[9] = 0xCD; 
-    iv[10] = 0xEF;
-    iv[11] = 0x01;
+    // Generate random non-zero IV using SGX random number generator
+    sgx_status_t status;
+    do {
+        status = sgx_read_rand(iv, IV_SIZE);
+        if (status != SGX_SUCCESS) {
+            // Fallback to deterministic IV if random generation fails
+            memset(iv, 0, IV_SIZE);
+            memcpy(iv, &page_addr, sizeof(page_addr));
+            iv[8] = 0xAB;
+            iv[9] = 0xCD; 
+            iv[10] = 0xEF;
+            iv[11] = 0x01;
+            return;
+        }
+        // Check if any byte is zero and regenerate if needed
+        int has_zero = 0;
+        for (int i = 0; i < IV_SIZE; i++) {
+            if (iv[i] == 0) {
+                has_zero = 1;
+                break;
+            }
+        }
+        if (!has_zero) break;
+    } while (1);
 }
 
 int encrypt_page_data(const uint8_t *plaintext_page, 
@@ -369,34 +382,33 @@ int encrypt_page_data(const uint8_t *plaintext_page,
                       uint64_t page_addr,
                       uint8_t *encrypted_page)
 {
-    uint8_t iv[IV_SIZE];
+    sgx_status_t status;
     uint8_t tag[HASH_SIZE];
+    uint8_t iv[IV_SIZE];
     int ciphertext_len;
-    int ret;
     
-    // Generate IV from page address
+    // Generate random non-zero IV
     generate_page_iv(page_addr, iv);
     
-    // Encrypt the page data
-    ret = symmetric_encrypt_aes_gcm128(
+    // Encrypt the page data using SGX crypto
+    status = symmetric_encrypt_aes_gcm128(
         plaintext_page,
         page_size,
         iv,
         IV_SIZE,
-        encrypted_page,  // ciphertext goes here (just the encrypted data)
+        encrypted_page,
         &ciphertext_len,
         tag,
         HASH_SIZE
     );
     
-    if (ret != 0) {
-        platform_default_log("Page encryption failed: %d\n", ret);
-        return ret;
+    if (status != SGX_SUCCESS) {
+        return -1;
     }
     
-    // Copy tag to the end for caller to extract
-    // Layout: [encrypted_data][tag] (no IV since it's deterministic)
+    // Append tag and IV to the encrypted page
     memcpy(encrypted_page + page_size, tag, HASH_SIZE);
+    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     return 0;
 }
@@ -406,20 +418,18 @@ int decrypt_page_data(const uint8_t *encrypted_page,
                       uint64_t page_addr, 
                       uint8_t *plaintext_page)
 {
-    uint8_t iv[IV_SIZE];
+    sgx_status_t status;
     uint8_t tag[HASH_SIZE];
+    uint8_t iv[IV_SIZE];
     int plaintext_len;
-    int ret;
     
-    // Generate IV from page address (deterministic)
-    generate_page_iv(page_addr, iv);
-    
-    // Extract tag from the end of encrypted data
+    // Extract tag and IV from the encrypted page
     memcpy(tag, encrypted_page + page_size, HASH_SIZE);
+    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
     
-    // Decrypt the page data
-    ret = symmetric_decrypt_aes_gcm128(
-        encrypted_page,  // ciphertext (just the encrypted data)
+    // Decrypt the page data using SGX crypto
+    status = symmetric_decrypt_aes_gcm128(
+        encrypted_page,
         page_size,
         iv,
         IV_SIZE,
@@ -429,24 +439,35 @@ int decrypt_page_data(const uint8_t *encrypted_page,
         &plaintext_len
     );
     
-    if (ret != 0) {
-        platform_default_log("Page decryption failed: %d for addr %lu\n", ret, page_addr);
-        return ret;
-    }
-    
-    if (plaintext_len != page_size) {
-        platform_default_log("Page decryption failed: size mismatch %d != %d\n", plaintext_len, page_size);
+    if (status != SGX_SUCCESS) {
         return -1;
     }
     
     return 0;
 }
 
-// Add a new function to extract just the tag for storing in sig field
 int extract_page_tag(const uint8_t *encrypted_page_with_tag,
                      int page_size,
                      uint8_t *tag)
 {
     memcpy(tag, encrypted_page_with_tag + page_size, HASH_SIZE);
+    return 0;
+}
+
+// New function to extract IV
+int extract_page_iv(const uint8_t *encrypted_page_with_tag,
+                    int page_size,
+                    uint8_t *iv)
+{
+    memcpy(iv, encrypted_page_with_tag + page_size + HASH_SIZE, IV_SIZE);
+    return 0;
+}
+
+// New function to extract both tag and IV (full signature)
+int extract_page_signature(const uint8_t *encrypted_page_with_tag,
+                          int page_size,
+                          uint8_t *signature)
+{
+    memcpy(signature, encrypted_page_with_tag + page_size, HASH_SIZE + IV_SIZE);
     return 0;
 }
