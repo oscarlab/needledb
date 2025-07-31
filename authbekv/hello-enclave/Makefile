@@ -4,6 +4,7 @@ SGX_SDK ?= /opt/intel/sgxsdk
 SGX_MODE ?= HW
 SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
+SGX_VERSION ?= 1
 
 # For debugging in SGX, this must be -O0
 SGX_COMMON_CFLAGS += -O1 -Werror -g
@@ -27,12 +28,17 @@ else
 	SGX_SSL := /opt/intel/sgxssl
 endif
 
+ifeq ($(SGX_VERSION), 1)
+	SGX_EDL_DIR = Enclave/sgx1
+else
+	SGX_EDL_DIR = Enclave/sgx2
+endif
+
 ifeq ($(SGX_DEBUG), 1)
 ifeq ($(SGX_PRERELEASE), 1)
 $(error Cannot set SGX_DEBUG and SGX_PRERELEASE at the same time!!)
 endif
 endif
-
 ######## App Settings ########
 
 ifneq ($(SGX_MODE), HW)
@@ -233,8 +239,8 @@ endif
 #
 ######## App Objects ########
 
-App/Enclave_u.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
+App/Enclave_u.c: $(SGX_EDGER8R) $(SGX_EDL_DIR)/Enclave.edl
+	@cd App && $(SGX_EDGER8R) --untrusted ../$(SGX_EDL_DIR)/Enclave.edl --search-path ../$(SGX_EDL_DIR) --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
 App/Enclave_u.o: App/Enclave_u.c
@@ -269,8 +275,8 @@ $(App_Name): App/Enclave_u.o $(App_Cpp_Objects) $(App_C_Objects)
 
 ######## Enclave Objects ########
 
-Enclave/Enclave_t.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/filefunc
+Enclave/Enclave_t.c: $(SGX_EDGER8R) $(SGX_EDL_DIR)/Enclave.edl
+	@cd Enclave && $(SGX_EDGER8R) --trusted ../$(SGX_EDL_DIR)/Enclave.edl --search-path ../$(SGX_EDL_DIR) --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/filefunc
 	@echo "GEN  =>  $@"
 
 Enclave/Enclave_t.o: Enclave/Enclave_t.c
