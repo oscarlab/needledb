@@ -1,0 +1,77 @@
+enclave {
+    from "Sealing/Sealing.edl" import *;
+    from "sgx_tstdc.edl" import *;
+    from "sgx_pthread.edl" import *;
+    from "/opt/intel/sgxssl/include/sgx_tsgxssl.edl" import *;
+
+    trusted {
+        /* define ECALLs here. */
+        public int ecall_laio_callback(unsigned long handle_arr, unsigned long num_pages, unsigned long req_ptr, int page_size, int is_read);
+
+        /* Run in-sgx test */
+        public int ecall_splinter_test(int argc, [user_check] const char **argv, [user_check] void* timer_);
+        public void dump_print();
+
+        /* ECALL */
+        public int ecall_splinterdb_setup([user_check] void* splinterdb_cfg_, [user_check] void* spl_, int preloaded, [user_check] void* timer_, [user_check] void* untrusted_cc);
+
+        public int ecall_splinterdb_teardown();
+
+        public int ecall_splinterdb_init([out, count=1] unsigned long *tid);
+
+        public int ecall_splinterdb_close(unsigned long tid);
+
+        public int ecall_splinterdb_read([user_check] const char *data, int len, unsigned long tid);
+
+        public int ecall_splinterdb_scan([user_check] const char *key, int size, int len, unsigned long tid);
+
+        public int ecall_splinterdb_update([user_check] const char *key, int keylen,
+                                             [user_check] const char *val, int vallen, unsigned long tid);
+
+        public int ecall_splinterdb_insert([user_check] const char *key, int keylen,
+                                             [user_check] const char *val, int vallen, unsigned long tid);
+
+        public int ecall_splinterdb_delete([user_check] const char *key, int keylen, unsigned long tid);
+    };
+
+    untrusted {
+        /* define OCALLs here. */
+        void ocall_print([in, string]const char* str);
+        void ocall_platform_get_real_time([in, count=1] unsigned long *timestamp);
+        void ocall_print_hex([in, count=len] const char *buf, int len);
+        int ocall_open([in, count=len] char *name, int len, int flags, unsigned int perms);
+        int ocall_close(int fd);
+        unsigned long ocall_pread([out, count=1] void **untrusted_buf, unsigned long bytes, unsigned long addr);
+        unsigned long ocall_pwrite([in, count=bytes] char *buf, unsigned long bytes, unsigned long addr);
+        unsigned long ocall_malloc(int bytes);
+        void ocall_free(unsigned long addr);
+        unsigned long ocall_host_nanos();
+
+        int ocall_io_setup([out, count=1] unsigned long *cc_ptr,
+                           [out, count=1] unsigned long *ioh_ptr,
+                           [out, count=1] int *fd);
+
+        int ocall_io_destroy();
+
+        void ocall_get_untrusted_ptr([out] unsigned long *untrusted_cc, [out] unsigned long *untrusted_al, [out] unsigned long *untrusted_ts, [out] unsigned long *untrusted_async_write_params_per_thread);
+
+        void ocall_pread_buffer_setup();
+        void ocall_pread_buffer_destroy();
+
+        int ocall_fs_read_async(unsigned long req_ptr,
+                                unsigned long count, unsigned long addr);
+
+        void ocall_fs_write_async(unsigned long count, unsigned long addr);
+        void ocall_laio_cleanup(unsigned long count);
+        void ocall_laio_cleanup_all();
+        unsigned long ocall_register_thread();
+        void ocall_deregister_thread();
+        void ocall_sleep(int sec);
+
+        /*
+        unsigned long ocall_laio_get_metadata(void);
+        unsigned long ocall_laio_get_iovec(void);
+        unsigned long ocall_get_async_req();
+        */      
+    };
+};
