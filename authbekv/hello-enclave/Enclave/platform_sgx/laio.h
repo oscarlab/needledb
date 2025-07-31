@@ -45,7 +45,7 @@ int authbekv_fs_pread_buffer_setup();
 int authbekv_fs_pread_buffer_destroy();
 
 int authbekv_fs_read_async(uint64 req_ptr, uint64 count, uint64 addr);
-int authbekv_fs_write_async(uint64 req_ptr, uint64 count, uint64 addr);
+int authbekv_fs_write_async(uint64 req_ptr, uint64 count, uint64 addr, int type);
 int authbekv_laio_cleanup_all();
 int authbekv_laio_cleanup(uint64 count);
 void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread);

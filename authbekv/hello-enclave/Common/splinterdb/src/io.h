@@ -54,7 +54,8 @@ typedef platform_status (*io_write_async_fn)(io_handle     *io,
                                              io_async_req  *req,
                                              io_callback_fn callback,
                                              uint64         count,
-                                             uint64         addr);
+                                             uint64         addr,
+                                             int            type);
 typedef void (*io_cleanup_fn)(io_handle *io, uint64 count);
 typedef void (*io_cleanup_all_fn)(io_handle *io);
 typedef void (*io_thread_register_fn)(io_handle *io);
@@ -136,9 +137,10 @@ io_write_async(io_handle     *io,
                io_async_req  *req,
                io_callback_fn callback,
                uint64         count,
-               uint64         addr)
+               uint64         addr,
+               int            type)
 {
-   return io->ops->write_async(io, req, callback, count, addr);
+   return io->ops->write_async(io, req, callback, count, addr, type);
 }
 
 static inline void

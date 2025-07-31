@@ -45,7 +45,7 @@ io_async_req *  laio_get_async_req (io_handle *ioh, bool blocking);
 struct iovec *  laio_get_iovec     (io_handle *ioh, io_async_req *req);
 void *          laio_get_metadata  (io_handle *ioh, io_async_req *req);
 platform_status laio_read_async    (io_handle *ioh, io_async_req *req, io_callback_fn callback, uint64 count, uint64 addr);
-platform_status laio_write_async   (io_handle *ioh, io_async_req *req, io_callback_fn callback, uint64 count, uint64 addr);
+platform_status laio_write_async   (io_handle *ioh, io_async_req *req, io_callback_fn callback, uint64 count, uint64 addr, int type);
 void            laio_cleanup       (io_handle *ioh, uint64 count);
 void            laio_cleanup_all   (io_handle *ioh);
 
@@ -159,6 +159,7 @@ laio_read(io_handle *ioh,
    }
    if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
       // Simple disk read without encryption
+      platform_default_log("laio sync read called at %d, addr=%p\n", __LINE__, addr);
       ret = authbekv_fs_pread(buf, bytes, addr);
    }
    
@@ -278,7 +279,8 @@ laio_write_async(io_handle      *ioh,
                  io_async_req   *req,
                  io_callback_fn  callback,
                  uint64          count,
-                 uint64          addr)
+                 uint64          addr,
+                 int             type)
 {
    //platform_default_log("!!!!!! %s started at %d, addr=%p, req=%p, count=%d\n", __func__, __LINE__, addr, req, count);
    laio_handle *io;
@@ -288,7 +290,7 @@ laio_write_async(io_handle      *ioh,
    req->count = count;
 
    io = (laio_handle *)ioh;
-   status = authbekv_fs_write_async((uint64)req, count, addr);
+   status = authbekv_fs_write_async((uint64)req, count, addr, type);
    platform_assert(status == 0);
    //platform_default_log("!!!!!! %s done  at %d\n", __func__, __LINE__);
    return STATUS_OK;

@@ -208,4 +208,7 @@ void clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const ui
 void
 clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
 
+clockcache_entry *
+clockcache_lookup_entry(clockcache *cc, uint64 addr);
+
 #endif // __CLOCKCACHE_H

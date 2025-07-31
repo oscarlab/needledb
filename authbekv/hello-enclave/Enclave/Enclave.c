@@ -178,12 +178,34 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    int ptr;
    sgx_status_t status = ocall_fs_read_async(&ptr, req_ptr, count, addr);
    platform_assert(status == SGX_SUCCESS && ptr == 0);
+   platform_default_log("async read addr: %lu, count: %lu\n", addr, count);
    return 0;
+}
+
+char* print_hash2(const char* hash) {
+   #include <stdio.h>
+  char buffer[HASH_SIZE * 2 + 1];
+  for (int i = 0; i < HASH_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)hash[i]);
+  }
+  buffer[HASH_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
+
+char* print_iv2(const char* iv) {
+   #include <stdio.h>
+  char buffer[IV_SIZE * 2 + 1];
+  for (int i = 0; i < IV_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)iv[i]);
+  }
+  buffer[IV_SIZE * 2] = '\0';
+  return strdup(buffer);
 }
 
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
-                            unsigned long addr) {
+                            unsigned long addr,
+                            int type) {
 
    threadid untrusted_tid = platform_get_tid_untrusted();
    sgx_status_t status = ocall_fs_write_async(count, addr);
@@ -204,7 +226,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       if (handles[i] != NULL) {
          // Encrypt page data when copying from enclave to untrusted cache
          uint64_t page_addr = handles[i]->disk_addr;
-         if (page_addr != 0 && page_addr != 4096) {   
+         if (page_addr != 0 && page_addr != 4096 && type != PAGE_TYPE_FILTER) {   
             int page_size = cc->cfg->io_cfg->page_size;
             platform_heap_id hid = platform_get_heap_id();
             
@@ -217,6 +239,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                platform_assert(0);
             }
             
+            platform_default_log("Encrypting page data for addr %lu, size %d\n", 
+                                 page_addr, page_size);
             // Encrypt the page data
             int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base, 
                                                 page_size, 
@@ -233,6 +257,11 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             extract_page_signature(encrypted_buffer, page_size, signature);
             clockcache_store_encryption_tag(cc, handles[i], signature);
             
+            // print the last 12 byte of signature
+            platform_default_log("Page signature for addr %lu:, iv: %s, hash: %s, type: %d\n", 
+                                 page_addr, 
+                                 print_iv2((const char *)signature + HASH_SIZE), print_hash2((const char *)signature), type);
+
             // Copy only the encrypted page data (not the signature) to the untrusted cache
             memcpy(handles[i]->data, encrypted_buffer, page_size);
             

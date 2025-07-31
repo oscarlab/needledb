@@ -40,7 +40,8 @@ laio_write_async(io_handle     *ioh,
                  io_async_req  *req,
                  io_callback_fn callback,
                  uint64         count,
-                 uint64         addr);
+                 uint64         addr,
+                 int            type);
 void
 laio_cleanup(io_handle *ioh, uint64 count);
 void
@@ -260,7 +261,8 @@ laio_write_async(io_handle     *ioh,
                  io_async_req  *req,
                  io_callback_fn callback,
                  uint64         count,
-                 uint64         addr)
+                 uint64         addr,
+                 int            type)
 {
    laio_handle *io;
    int          status;
