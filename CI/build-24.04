@@ -48,10 +48,6 @@ pipeline {
 	  }
 	  dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
-	    source /opt/intel/sgxsdk/environment
-	    /SGX-hardware/test-sgx
-	    ls -l /dev/isgx
-	    ls -l /var/run/aesmd
 	    ./app --unit_test splinterdb_quick
 	    ./app --unit_test writable_buffer
    	    ./app --unit_test btree
