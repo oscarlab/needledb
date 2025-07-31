@@ -70,7 +70,7 @@ App_C_Files := $(wildcard Common/splinterdb/src/*.c) $(wildcard Common/splinterd
 App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE \
                          -march=native \
                         -DSPLINTER_DEBUG  -Werror -g \
-			-DSPLINTERDB_PLATFORM_DIR=platform_linux $(GIT_VERSION_CFLAGS)
+			-DSPLINTERDB_PLATFORM_DIR=platform_linux $(GIT_VERSION_CFLAGS) -DSGX_VERSION=$(SGX_VERSION)
 
 
 # Three configuration modes - Debug, prerelease, release
@@ -196,7 +196,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
 
 
 Enclave_C_Flags := $(SGX_COMMON_CFLAGS) -march=native -nostdinc -fvisibility=hidden -fpie -fstack-protector $(Enclave_Include_Paths) \
-	-DSGX_MEMTABLE -DSGX_MEMTABLE_DEBUG -DSGX_CODE -DSPLINTERDB_PLATFORM_DIR=platform_sgx $(GIT_VERSION_CFLAGS)
+	-DSGX_MEMTABLE -DSGX_MEMTABLE_DEBUG -DSGX_CODE -DSPLINTERDB_PLATFORM_DIR=platform_sgx $(GIT_VERSION_CFLAGS) -DSGX_VERSION=$(SGX_VERSION)
 Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
 Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefaultlibs -nostartfiles -L$(SGX_LIBRARY_PATH) \
 	-Wl,--whole-archive -l$(Trts_Library_Name) -Wl,--no-whole-archive \
