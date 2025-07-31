@@ -140,6 +140,7 @@ platform_get_tid()
    return xxxtid;
 }
 
+#if SGX_VERSION == 2
 static inline void
 platform_set_request(void *request_ptr)
 {
@@ -153,6 +154,7 @@ platform_get_request()
    extern __thread void *request;
    return request;
 }
+#endif
 
 static inline void
 platform_set_tid(threadid t)

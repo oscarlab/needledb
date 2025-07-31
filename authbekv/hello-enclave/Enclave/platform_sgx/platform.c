@@ -5,7 +5,9 @@
 
 __thread threadid xxxtid;
 __thread threadid untrusted_tid;
+#if SGX_VERSION == 2
 __thread void *request = NULL;
+#endif
 
 bool platform_use_hugetlb = FALSE;
 bool platform_use_mlock = FALSE;

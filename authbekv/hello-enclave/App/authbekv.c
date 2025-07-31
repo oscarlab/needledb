@@ -88,6 +88,7 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define ASYNC_OP_WRITE (0)
 
 //////////////////////////////////////
+#if SGX_VERSION == 2
 #define MAX_WORKER_THREADS 64
 #define DEFAULT_WORKER_THREADS 4
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
@@ -129,6 +130,8 @@ static void pool_worker_thread(void *arg) {
          platform_sleep(1);
    }
 }
+#endif
+
 //////////////////////////////////////
 
 /////////////////////////////////////////////
@@ -184,6 +187,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    bool                  benchmark = FALSE, async = FALSE;
    uint64                seed;
 
+#if SGX_VERSION == 2
    for (int i = 1; i < argc; i++) {
       if (strcmp(argv[i], "-p") == 0) {
          if (i + 2 < argc) {
@@ -204,7 +208,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       }
    }
 
-   platform_default_log("Set g_num_worker to %u\n", g_num_worker_threads);
+      platform_default_log("Set g_num_worker to %u\n", g_num_worker_threads);
+#endif
+
    if (argc > 1) {
       if (strncmp(argv[1], "--perf", sizeof("--perf")) == 0) {
          benchmark = TRUE;
@@ -261,6 +267,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
                         "test", g_ts, g_hh, g_hid, platform_get_module_id());
    platform_assert_status_ok(rc);
 
+#if SGX_VERSION == 2
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
@@ -269,6 +276,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_default_log("Creating thread\n");
       platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
+#endif
 }
 
 void authbekv_deinit_untrusted_cache() {
@@ -294,6 +302,7 @@ void authbekv_deinit_untrusted_cache() {
       }
    }
 
+#if SGX_VERSION == 2
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
       for (uint32 i = 0; i < g_num_worker_threads; i++) {
@@ -308,6 +317,8 @@ void authbekv_deinit_untrusted_cache() {
       }
    }
    g_slot_count = 0;
+#endif 
+
 }
 
 // OCall implementations
@@ -834,6 +845,7 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
+#if SGX_VERSION == 2
 void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
@@ -884,6 +896,17 @@ void ocall_deregister_thread(void *slot_ptr) {
       }
    }
 }
+#else
+uint64 ocall_register_thread() {
+   size_t scratch_size = trunk_get_scratch_size();
+   task_register_this_thread(g_ts, scratch_size);
+   return platform_get_tid();
+}
+
+void ocall_deregister_thread() {
+   task_deregister_this_thread(g_ts);
+}
+#endif
 
 void ocall_platform_get_real_time(unsigned long *timestamp)
 {

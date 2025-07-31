@@ -134,6 +134,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return total_read;
 }
 
+#if SGX_VERSION == 2
 uint64 submit_and_wait_for_read(unsigned long addr) {
    per_thread_request *request = platform_get_request();
    request->addr = addr;
@@ -151,6 +152,12 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    *entry_number = submit_and_wait_for_read(addr);
    return 0;
 }
+#else
+int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
+   ocall_load_untrusted_entry(addr, entry_number);
+   return 0;
+}
+#endif
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long untrusted_buf;

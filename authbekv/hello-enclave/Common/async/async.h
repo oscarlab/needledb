@@ -10,6 +10,7 @@ typedef struct {
    uint64              curr_arr_size;
 } async_write_param;
 
+#if SGX_VERSION == 2
 typedef struct {
    uint64 tid;
    uint64 addr;
@@ -21,3 +22,4 @@ typedef struct {
 typedef struct {
    uint32 start_index;
 } worker_thread_arg;
+#endif

@@ -31,6 +31,7 @@ platform_heap_id          hid;
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
+#if SGX_VERSION == 2
 int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   platform_default_log("authbekv_setup start\n");
   memcpy(&splinterdb_cfg, splinterdb_cfg_, sizeof(splinterdb_config));
@@ -107,6 +108,67 @@ int authbekv_close() {
   ocall_deregister_thread(platform_get_request());
   return 0;
 }
+#else
+int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
+  platform_default_log("authbekv_setup start\n");
+  memcpy(&splinterdb_cfg, splinterdb_cfg_, sizeof(splinterdb_config));
+  default_data_config_init(/*max_key_size=*/24, &data_cfg);
+  splinterdb_cfg.data_cfg = &data_cfg;
+
+  uint64 heap_capacity = 90 * MiB;
+
+  // Create a heap for io, allocator, cache and splinter
+  platform_status rc = platform_heap_create(platform_get_module_id(),
+                                            heap_capacity,
+                                            &hh,
+                                            &hid);
+  platform_assert_status_ok(rc);
+  splinterdb_cfg.heap_handle = &hh;
+  splinterdb_cfg.heap_id = &hid;
+
+  int r;
+  if (preloaded) {
+    r = splinterdb_open(&splinterdb_cfg, &spl);
+  } else {
+    r = splinterdb_create(&splinterdb_cfg, &spl);
+  }
+  platform_assert(r == 0);
+  platform_default_log("authbekv_setup is done\n");
+  return 0;
+}
+
+int authbekv_teardown() {
+  splinterdb_close(spl);
+  return 0;
+}
+
+int authbekv_init() {
+  splinterdb_register_thread(spl); 
+  
+  unsigned long untrusted_tid;
+  // registers enclave thread in untrusted clockcache
+  sgx_status_t status = ocall_register_thread(&untrusted_tid);
+
+  // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
+  platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
+
+  /* 
+    Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
+    
+    The untrusted tid here is registered in untrusted cache, and it is identical to the one used
+    when the thread ocalls out into untrusted space.
+  */
+  platform_set_tid_untrusted(untrusted_tid);
+
+  return 0;
+}
+
+int authbekv_close() {
+  splinterdb_deregister_thread(spl);
+  ocall_deregister_thread();
+  return 0;
+}
+#endif
 
 int authbekv_read(const char *data, int len) {
   splinterdb_lookup_result  lookup_result;
