@@ -201,9 +201,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    platform_assert(req->count == count);
    for (int i = 0; i < count; i++) {
-      if (handles[i] != NULL) {
-         memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
-      }
+      memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
    }
    laio_callback(req);
 
