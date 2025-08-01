@@ -84,6 +84,7 @@ io_handle_init(laio_handle         *io,
    io->cfg       = cfg;
    io->heap_id   = hid;
 
+   cfg->flags |= O_DIRECT;
    status = io_setup(cfg->kernel_queue_size, &io->ctx);
    platform_assert(status == 0);
    if (cfg->flags & O_CREAT) {
