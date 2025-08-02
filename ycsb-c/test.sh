@@ -10,7 +10,13 @@ rm -rf splinterdb.db
         -threads 4 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
-        -w recordcount 2000000 \
+        -w recordcount 4000000 \
+        -W workloads/workloada.spec \
+        -w operationcount 1000000 \
+        -W workloads/workloadb.spec \
+        -w operationcount 1000000 \
         -W workloads/workloadc.spec \
-        -w operationcount 1000000
+        -w operationcount 1000000 \
+        -W workloads/workloadd.spec \
+        -w operationcount 1000000 \
 

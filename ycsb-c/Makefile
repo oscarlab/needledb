@@ -1,6 +1,6 @@
 CC=g++
 CFLAGS=-std=c++17 -g -Wall -pthread -I./ -I../splinterdb/include -I../rocksdb/include
-LDFLAGS= -L../splinterdb/build/lib -L../rocksdb -lpthread  -lsplinterdb -lrocksdb
+LDFLAGS= -L../splinterdb/build/lib -L../rocksdb -lpthread  -lsplinterdb -lrocksdb -ldl
 SUBDIRS=core db
 SUBCPPSRCS=$(wildcard core/*.cc) $(wildcard db/*.cc)
 SUBCSRCS=$(wildcard core/*.c) $(wildcard db/*.c)
