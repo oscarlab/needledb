@@ -151,7 +151,7 @@ laio_read(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    ret = pread(io->fd, buf, bytes, addr);
    uint64 end = _rdtsc() - start;
       uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
-      uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
+      uint64 curr_total = __atomic_add_fetch(&pread_total_time, end, __ATOMIC_ACQUIRE);
       if(curr_count % 100000 == 0) {
          platform_assert(curr_count == 100000);
          platform_default_log("average pread time: %lu\n", curr_total / curr_count);
