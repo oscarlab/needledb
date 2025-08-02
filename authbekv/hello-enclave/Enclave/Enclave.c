@@ -147,7 +147,7 @@ static inline uint64_t rdtsc(void) {
 
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    worker_thread_flags* flags = platform_get_untrusted_worker_flags();
-   uint64 start = rdtsc();
+   // uint64 start = rdtsc();
    if(flags) {
       per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
       slot->addr = addr;
@@ -158,15 +158,15 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
          platform_pause();
       }
       *entry_number = slot->entry_number;
-      uint64 diff = rdtsc() - start;
-      uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
-      uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
-      if(curr_count % 100000 == 0) {
-         platform_assert(curr_count == 100000);
-         platform_default_log("average pread time: %lu\n", curr_total / curr_count);
-         __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
-         __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
-      }
+      // uint64 diff = rdtsc() - start;
+      // uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
+      // uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
+      // if(curr_count % 100000 == 0) {
+      //    platform_assert(curr_count == 100000);
+      //    platform_default_log("average pread time: %lu\n", curr_total / curr_count);
+      //    __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
+      //    __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
+      // }
       return 0;
    } else {
       ocall_load_untrusted_entry(addr, entry_number);
