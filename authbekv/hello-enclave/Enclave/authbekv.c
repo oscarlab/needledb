@@ -60,10 +60,9 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
-  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", untrusted_tid, flags);
+  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", untrusted_tid);
 
   platform_set_tid_untrusted(untrusted_tid);
-  platform_set_untrusted_worker_flags(NULL);
 
   int r;
   if (preloaded) {
