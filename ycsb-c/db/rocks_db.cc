@@ -51,6 +51,9 @@ void RocksDB::InitializeOptions(utils::Properties &props)
   rocksdb::Options new_options;
   assert(GetDBOptionsFromMap(copts, options, options_map, &new_options) == rocksdb::Status::OK());
   options = new_options;
+  options.use_direct_reads = true;
+  options.use_direct_io_for_flush_and_compaction = true;
+  options.writable_file_max_buffer_size = 4096;
 }
 
   RocksDB::RocksDB(utils::Properties &props, bool preloaded)

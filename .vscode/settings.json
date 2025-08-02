@@ -1,5 +1,7 @@
 {
     "files.associations": {
-        "stat.h": "c"
+        "stat.h": "c",
+        "unordered_map": "cpp",
+        "platform.h": "c"
     }
 }
