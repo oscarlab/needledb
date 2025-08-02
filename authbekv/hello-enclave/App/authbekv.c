@@ -929,6 +929,7 @@ void ocall_deregister_thread() {
 void ocall_register_thread_no_flag(unsigned long* tid) {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
+   *tid = platform_get_tid();
 }
 
 void ocall_deregister_thread_no_flag() {
