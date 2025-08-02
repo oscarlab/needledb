@@ -55,7 +55,6 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   sgx_status_t status = ocall_register_thread((void**)&flags, (unsigned long*) &untrusted_tid);
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
-  platform_assert(flags != NULL);
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     

@@ -132,9 +132,9 @@ static void pool_worker_thread(void *arg) {
       platform_assert(g_slots[tid].finished == 0);
       platform_set_tid(tid);
       g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr);
+      flags->claimed_flag = 0;
       __asm__ __volatile__("" ::: "memory");  
       g_slots[tid].finished = 1;
-      flags->claimed_flag = 0;
       uint64 diff = _rdtsc() - start;
       uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
       uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
@@ -886,7 +886,10 @@ void* ocall_register_thread(unsigned long* tid) {
    //    }
    // }
    int curr = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELEASE);
-   void *flags = &g_untrusted_worker_flags[curr % DEFAULT_WORKER_THREADS];
+   void *flags = NULL;
+   if(curr < DEFAULT_WORKER_THREADS) {
+      flags = &g_untrusted_worker_flags[curr];
+   } 
    *tid = platform_get_tid();
    cpu_set_t cpuset;
    CPU_ZERO(&cpuset);
@@ -905,6 +908,7 @@ void* ocall_register_thread(unsigned long* tid) {
 
 void ocall_deregister_thread() {
    task_deregister_this_thread(g_ts);
+   __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELEASE);
 
    // per_thread_request *slot = (per_thread_request *)slot_ptr;
    // if (slot) {

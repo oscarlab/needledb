@@ -137,26 +137,21 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
 
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    worker_thread_flags* flags = platform_get_untrusted_worker_flags();
-   int tid = platform_get_tid();  
-   per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
-
-   slot->addr = addr;
-   slot->finished = 0;
-   int expected = 0;
-   if(flags->claimed_flag == 0) {
-      if(__atomic_compare_exchange_n(&flags->claimed_flag, &expected, platform_get_tid_untrusted(), FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
-         while (slot->finished == 0) {
-            platform_pause();
-         }
-         *entry_number = slot->entry_number;
-      } else {
-         ocall_load_untrusted_entry(addr, entry_number);
+   if(flags) {
+      per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
+      slot->addr = addr;
+      slot->finished = 0;
+      int expected = 0;
+      __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_SEQ_CST);
+      while (slot->finished == 0) {
+         platform_pause();
       }
+      *entry_number = slot->entry_number;
+      return 0;
    } else {
       ocall_load_untrusted_entry(addr, entry_number);
+      return 0;
    }
-
-   return 0;
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {

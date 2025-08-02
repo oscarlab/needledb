@@ -7,6 +7,7 @@
         "stat.h": "c",
         "platform.h": "c",
         "random.h": "c",
-        "data.h": "c"
+        "data.h": "c",
+        "xiosbase": "c"
     }
 }
