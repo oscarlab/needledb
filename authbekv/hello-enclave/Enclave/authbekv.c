@@ -49,10 +49,9 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_id = &hid;
 
   unsigned long untrusted_tid;
-  worker_thread_flags *flags = NULL;
   
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&flags, (unsigned long*) &untrusted_tid);
+  sgx_status_t status = ocall_register_thread_no_flag((unsigned long*) &untrusted_tid);
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
   /* 
@@ -64,7 +63,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", untrusted_tid, flags);
 
   platform_set_tid_untrusted(untrusted_tid);
-  platform_set_untrusted_worker_flags(flags);
+  platform_set_untrusted_worker_flags(NULL);
 
   int r;
   if (preloaded) {
@@ -79,7 +78,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
-  ocall_deregister_thread();
+  ocall_deregister_thread_no_flag();
   return 0;
 }
 

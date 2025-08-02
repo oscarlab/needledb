@@ -893,7 +893,7 @@ void* ocall_register_thread(unsigned long* tid) {
    *tid = platform_get_tid();
    cpu_set_t cpuset;
    CPU_ZERO(&cpuset);
-   CPU_SET(curr % DEFAULT_WORKER_THREADS + 2, &cpuset);  // Pin to core 0
+   CPU_SET(curr + 2, &cpuset);  // Pin to core 0
    pthread_setaffinity_np(pthread_self(), sizeof(cpuset), &cpuset);
 
    // if (slot_found_idx == -1) {
@@ -924,6 +924,15 @@ void ocall_deregister_thread() {
    //       }
    //    }
    // }
+}
+
+void ocall_register_thread_no_flag(unsigned long* tid) {
+   size_t scratch_size = trunk_get_scratch_size();
+   task_register_this_thread(g_ts, scratch_size);
+}
+
+void ocall_deregister_thread_no_flag() {
+   task_deregister_this_thread(g_ts);
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)

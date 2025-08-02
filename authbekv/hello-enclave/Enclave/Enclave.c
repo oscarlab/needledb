@@ -142,7 +142,7 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
       slot->addr = addr;
       slot->finished = 0;
       int expected = 0;
-      __atomic_store_n(&flags->claimed_flag, 0, __ATOMIC_SEQ_CST);
+      __atomic_store_n(&flags->claimed_flag, platform_get_tid_untrusted(), __ATOMIC_SEQ_CST);
       while (slot->finished == 0) {
          platform_pause();
       }
