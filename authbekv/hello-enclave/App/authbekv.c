@@ -126,16 +126,17 @@ static void pool_worker_thread(void *arg) {
       while(flags->claimed_flag == 0) {
          platform_pause();
       }
-      uint64 start = _rdtsc();
+      
       tid = flags->claimed_flag;
       platform_assert(g_slots[tid].addr != 0);
       platform_assert(g_slots[tid].finished == 0);
       platform_set_tid(tid);
+      uint64 start = _rdtsc();
       g_slots[tid].entry_number = clockcache_load_untrusted_entry(g_cc, g_slots[tid].addr);
+      uint64 diff = _rdtsc() - start;
       flags->claimed_flag = 0;
       __asm__ __volatile__("" ::: "memory");  
       g_slots[tid].finished = 1;
-      uint64 diff = _rdtsc() - start;
       uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
       uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
       if(curr_count % 100000 == 0) {

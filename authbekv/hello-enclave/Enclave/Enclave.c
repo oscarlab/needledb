@@ -50,6 +50,9 @@ static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
 static per_thread_request* untrusted_slots = NULL;
 
+uint64 pread_count;
+uint64 pread_total_time;
+
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
   char buf[BUFSIZ] = {'\0'};
@@ -135,8 +138,16 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    return total_read;
 }
 
+static inline uint64_t rdtsc(void) {
+    uint32_t low, high;
+    __asm__ volatile ("rdtsc" : "=a" (low), "=d" (high));
+    return ((uint64_t)high << 32) | low;
+}
+
+
 int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
    worker_thread_flags* flags = platform_get_untrusted_worker_flags();
+   uint64 start = rdtsc();
    if(flags) {
       per_thread_request* slot = &untrusted_slots[platform_get_tid_untrusted()];
       slot->addr = addr;
@@ -147,6 +158,15 @@ int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
          platform_pause();
       }
       *entry_number = slot->entry_number;
+      uint64 diff = rdtsc() - start;
+      uint64 curr_count = __atomic_add_fetch(&pread_count, 1, __ATOMIC_ACQUIRE);
+      uint64 curr_total = __atomic_add_fetch(&pread_total_time, diff, __ATOMIC_ACQUIRE);
+      if(curr_count % 100000 == 0) {
+         platform_assert(curr_count == 100000);
+         platform_default_log("average pread time: %lu\n", curr_total / curr_count);
+         __atomic_fetch_sub(&pread_total_time, curr_total, __ATOMIC_RELEASE);
+         __atomic_fetch_sub(&pread_count, curr_count, __ATOMIC_RELEASE);
+      }
       return 0;
    } else {
       ocall_load_untrusted_entry(addr, entry_number);
