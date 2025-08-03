@@ -1,7 +1,0 @@
-{
-    "files.associations": {
-        "string.h": "c",
-        "__locale": "c",
-        "stdint.h": "c"
-    }
-}
