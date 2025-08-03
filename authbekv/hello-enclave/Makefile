@@ -183,8 +183,8 @@ Enclave_C_Files := Enclave/src/clockcache.c \
  	Enclave/tests/functional/filter_test.c \
  	Enclave/tests/functional/log_test.c \
  	Enclave/tests/functional/splinter_test.c \
-	Common/lockfree_queue/mpmc.c  \
-	Common/lockfree_queue/spmc.c 
+	Enclave/lockfree_queue/mpmc.c  \
+	Enclave/lockfree_queue/spmc.c 
 
 # 	Enclave/tests/functional/cache_test.c
 
@@ -256,10 +256,12 @@ App/test_data.o: App/test_data.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
 App/config.o: App/config.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
-Common/mpmc.o: Common/mpmc.c
+Common/lockfree_queue/mpmc.o: Common/lockfree_queue/mpmc.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
-Common/spmc.o: Commmon/spmc.o
+	@echo "$(CC) $(App_C_Flags) <=  $<"
+Common/lockfree_queue/spmc.o: Common/lockfree_queue/spmc.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
+	@echo "$(CC) $(App_C_Flags) <=  $<"
 Common/splinterdb/src/%.o: Common/splinterdb/src/%.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
 	@echo "$(CC) $(App_C_Flags) <=  $<"
@@ -531,10 +533,10 @@ Enclave/sig.o: Enclave/sig.c
 Enclave/enclave_timer.o: Enclave/enclave_timer.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
-Common/mpmc.o: Common/mpmc.c
+Enclave/lockfree_queue/mpmc.o: Enclave/lockfree_queue/mpmc.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
-Common/spmc.o: Commmon/spmc.o
+Enclave/lockfree_queue/spmc.o: Enclave/lockfree_queue/spmc.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 
@@ -558,4 +560,4 @@ clean:
 		Enclave/platform_sgx/platform.o Enclave/src/*.o \
 		Enclave/platform_sgx/laio.o Enclave/src/*.o Enclave/xxhash.o Enclave/*.o \
                 Enclave/tests/unit/*.o Enclave/tests/*.o \
-				Common/lockfree_queue/*.o
+				Common/lockfree_queue/*.o Enclave/lockfree_queue/*.o
