@@ -50,6 +50,7 @@ App_Include_Paths := -IApp  -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
 			-ICommon/splinterdb/src \
 			-ICommon/splinterdb/include \
 			-ICommon/async \
+			-ICommon/lockfree_queue \
 			-I$(SGX_SDK)/include
 
 # track git ref in the built library. We don't put this into CFLAGS
@@ -59,7 +60,8 @@ GIT_VERSION_CFLAGS += -DGIT_VERSION=\"$(GIT_VERSION)\"
 
 
 App_C_Files := $(wildcard Common/splinterdb/src/*.c) $(wildcard Common/splinterdb/src/platform_linux/*.c) \
-			App/config.c App/util.c App/authbekv.c App/test_data.c App/timer_dev.c
+			App/config.c App/util.c App/authbekv.c App/test_data.c App/timer_dev.c \
+			Common/lockfree_queue/mpmc.c Common/lockfree_queue/spmc.c 
 
 App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE \
                          -march=native \
@@ -128,6 +130,7 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
         -IEnclave/sort_r \
         -IInclude \
 	-ICommon/async \
+	-ICommon/lockfree_queue \
 	-IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
@@ -179,7 +182,9 @@ Enclave_C_Files := Enclave/src/clockcache.c \
  	Enclave/tests/functional/avlTree.c \
  	Enclave/tests/functional/filter_test.c \
  	Enclave/tests/functional/log_test.c \
- 	Enclave/tests/functional/splinter_test.c
+ 	Enclave/tests/functional/splinter_test.c \
+	Common/lockfree_queue/mpmc.c  \
+	Common/lockfree_queue/spmc.c 
 
 # 	Enclave/tests/functional/cache_test.c
 
@@ -250,6 +255,10 @@ App/timer_dev.o: App/timer_dev.c
 App/test_data.o: App/test_data.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
 App/config.o: App/config.c
+	@$(CC) $(App_C_Flags) -c $< -o $@
+Common/mpmc.o: Common/mpmc.c
+	@$(CC) $(App_C_Flags) -c $< -o $@
+Common/spmc.o: Commmon/spmc.o
 	@$(CC) $(App_C_Flags) -c $< -o $@
 Common/splinterdb/src/%.o: Common/splinterdb/src/%.c
 	@$(CC) $(App_C_Flags) -c $< -o $@
@@ -520,6 +529,12 @@ Enclave/sig.o: Enclave/sig.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 Enclave/enclave_timer.o: Enclave/enclave_timer.c
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+	@echo "CC   <=  $<"
+Common/mpmc.o: Common/mpmc.c
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+	@echo "CC   <=  $<"
+Common/spmc.o: Commmon/spmc.o
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "CC   <=  $<"
 
