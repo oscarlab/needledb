@@ -21,7 +21,7 @@ bool spmc_ring_init(spmc_ring_t* ring, size_t capacity,
         ring->indices[i] = initial_indices[i];
     }
     
-    return true;
+    return TRUE;
 }
 
 // Destroy a single sub-queue
@@ -36,7 +36,7 @@ bool spmc_enqueue(spmc_ring_t* ring, uint32_t index) {
     ring->indices[tail & ring->mask] = index;
     atomic_store_explicit(&ring->counters.tail, tail + 1, memory_order_seq_cst);
     ring->counters.enqueue_count++;
-    return true;
+    return TRUE;
 }
 
 // Consumer dequeue from sub-queue (multiple consumers, needs CAS)
@@ -48,14 +48,14 @@ bool spmc_dequeue(spmc_ring_t* ring, uint32_t* index) {
         if(dequeue_count - ring->counters.dequeue_overcommit < ring->counters.enqueue_count) {
             head = atomic_fetch_add(&ring->counters.head, 1);
             *index = ring->indices[head & ring->mask];  
-            return true;
+            return TRUE;
         } else {
             atomic_fetch_add(&ring->counters.dequeue_overcommit, 1);
         }
     } else {
-        return false;
+        return FALSE;
     }
 
     *index = ring->indices[head & ring->mask];  
-    return true;
+    return TRUE;
 }

@@ -79,9 +79,9 @@ bool mpmc_dequeue(mpmc_queue_t* queue, size_t producer_id, uint32_t* index) {
         size_t queue_idx = (start + i) % queue->num_producers;
         
         if (spmc_dequeue(&queue->sub_queues[queue_idx], index)) {    
-            return true;
+            return TRUE;
         }
     }
     
-    return false;
+    return FALSE;
 }

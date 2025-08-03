@@ -1,23 +1,16 @@
-#include <stdatomic.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
-#include <assert.h>
-#include <stdio.h>
 #include "platform.h"
 
 typedef struct {
-    atomic_uint_fast64_t head;
-    atomic_uint_fast64_t tail; 
-    atomic_uint_fast64_t enqueue_count;
-    atomic_uint_fast64_t dequeue_count;
-    atomic_uint_fast64_t dequeue_overcommit;
+    uint64 head;
+    uint64 tail; 
+    uint64 enqueue_count;
+    uint64 dequeue_count;
+    uint64 dequeue_overcommit;
 } __attribute__((aligned(64))) spmc_counters_t;
 
 typedef struct {
     spmc_counters_t counters; // aligned to 64 bytes to prevent false sharing of later fields
-    uint32_t* indices;
+    uint32* indices;
     size_t capacity;
     size_t mask;
 } __attribute__((aligned(64))) spmc_ring_t;
