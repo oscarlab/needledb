@@ -14,9 +14,9 @@ void mpmc_queue_destroy(mpmc_queue_t* queue) {
 }
 
 mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t total_objects) {
-    assert(num_producers > 0);
-    assert(total_objects % num_producers == 0);
-    assert(total_objects >= num_producers);
+    platform_assert(num_producers > 0);
+    platform_assert(total_objects % num_producers == 0);
+    platform_assert(total_objects >= num_producers);
     
     mpmc_queue_t* queue = aligned_alloc(64, sizeof(mpmc_queue_t));
     if (!queue) return NULL;
@@ -65,7 +65,7 @@ error:
 }
 
 bool mpmc_enqueue(mpmc_queue_t* queue, size_t producer_id, uint32_t index) {
-    assert(producer_id < queue->num_producers);
+    platform_assert(producer_id < queue->num_producers);
     
     // should always succeed due to no contention
     return spmc_enqueue(&queue->sub_queues[producer_id], index);

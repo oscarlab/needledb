@@ -2,7 +2,7 @@
 
 bool spmc_ring_init(spmc_ring_t* ring, size_t capacity, 
                           uint32_t* initial_indices, size_t num_indices) {
-    assert(is_power_of_2(capacity));
+    platform_assert(is_power_of_2(capacity));
     
     ring->indices = malloc(capacity * sizeof(uint32_t));
     if (!ring->indices) return false;

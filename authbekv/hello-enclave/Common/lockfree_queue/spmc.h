@@ -5,6 +5,7 @@
 #include <string.h>
 #include <assert.h>
 #include <stdio.h>
+#include "platform.h"
 
 typedef struct {
     atomic_uint_fast64_t head;
