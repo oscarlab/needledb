@@ -38,7 +38,6 @@ typedef platform_status (*io_read_fn)(io_handle *io,
                                       void      *buf,
                                       uint64     bytes,
                                       uint64     addr);
-typedef platform_status (*io_load_untrusted_entry_fn)(uint64    addr, uint64 *entry_number);
 typedef platform_status (*io_write_fn)(io_handle *io,
                                        void      *buf,
                                        uint64     bytes,
@@ -66,7 +65,6 @@ typedef bool (*io_max_latency_elapsed_fn)(io_handle *io, timestamp ts);
  */
 typedef struct io_ops {
    io_read_fn                read;
-   io_load_untrusted_entry_fn load_untrusted_entry;
    io_write_fn               write;
    io_get_async_req_fn       get_async_req;
    io_get_iovec_fn           get_iovec;
@@ -97,12 +95,6 @@ static inline platform_status
 io_read(io_handle *io, void *buf, uint64 bytes, uint64 addr)
 {
    return io->ops->read(io, buf, bytes, addr);
-}
-
-static inline platform_status
-io_load_untrusted_entry(io_handle *io, uint64 addr, uint64 *entry_number)
-{
-   return io->ops->load_untrusted_entry(addr, entry_number);
 }
 
 static inline platform_status

@@ -107,6 +107,20 @@ int authbekv_fs_close(int fd) {
    return ret;
 }
 
+uint64 submit_and_wait_for_read(unsigned long bytes, unsigned long addr) {
+   per_thread_request *request = platform_get_request();
+   request->addr = addr;
+   request->bytes_to_read = bytes;
+   __atomic_store_n(&request->claimed_flag, 0, __ATOMIC_RELAXED);
+   __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
+
+   while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
+      platform_sleep(1);
+   }
+
+   return request->return_code;
+}
+
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
@@ -117,39 +131,18 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    const unsigned long CHUNK_SIZE = 4096;
    
    while (total_read < bytes) {
-       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
-                                     CHUNK_SIZE : (bytes - total_read);
+      unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
+                                    CHUNK_SIZE : (bytes - total_read);
+      
+      read_bytes = submit_and_wait_for_read(bytes_to_read, addr);
+      
+      memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
        
-       ret = ocall_pread(&read_bytes, &untrusted_buf, bytes_to_read, current_addr);
-       platform_assert(ret == SGX_SUCCESS);
-       platform_assert(read_bytes == bytes_to_read);
-       platform_assert(untrusted_buf != NULL);
-       
-       memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
-       
-       total_read += read_bytes;
-       current_addr += read_bytes;
+      total_read += read_bytes;
+      current_addr += read_bytes;
    }
    
    return total_read;
-}
-
-uint64 submit_and_wait_for_read(unsigned long addr) {
-   per_thread_request *request = platform_get_request();
-   request->addr = addr;
-   __atomic_store_n(&request->claimed_flag, 0, __ATOMIC_RELAXED);
-   __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
-
-   while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
-      platform_sleep(1);
-   }
-
-   return request->entry_number;
-}
-
-int authbekv_cc_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   *entry_number = submit_and_wait_for_read(addr);
-   return 0;
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
@@ -176,16 +169,6 @@ int authbekv_fs_io_destroy(void) {
    int ptr;
    sgx_status_t ret = ocall_io_destroy(&ptr);
    platform_assert(ret == SGX_SUCCESS && ptr == 0);
-   return 0;
-}
-
-int authbekv_fs_pread_buffer_setup() {
-   ocall_pread_buffer_setup();
-   return 0;
-}
-
-int authbekv_fs_pread_buffer_destroy(void) {
-   ocall_pread_buffer_destroy();
    return 0;
 }
 

@@ -34,7 +34,6 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define LAIO_HAND_BATCH_SIZE 32
 
 #define NUM_ENCLAVE_THREADS 5
-static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
 
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
@@ -116,8 +115,7 @@ static void pool_worker_thread(void *arg) {
             if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
             {
                // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
-               platform_set_tid(req->tid);
-               req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
+               req->return_code = pread(g_io->fd, req->page_cache, req->bytes_to_read, req->addr);
 
                __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
                found_work = 1;
@@ -346,36 +344,9 @@ uint64 ocall_host_nanos() {
 
 unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
-   uint64 start = host_nanos();
-   uint64 tid = platform_get_tid();
-
-   // Make sure bytes and adddr are page-aligned
-   platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
-   platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
-
-   cache *cc = (cache*) g_cc;
-
-   int copied_len = 0;
-   char *buf = ocall_pread_buffers[tid];
-   while (copied_len < bytes) {
-      page_reference ref = {.addr = addr + copied_len};
-      page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-      memcpy(buf + copied_len, ph->data, g_al.cfg->io_cfg->page_size);
-      cache_unget(cc, ph);
-      copied_len += g_al.cfg->io_cfg->page_size;
-   }
-   read_count += 1;
-   *untrusted_buf = (void*)buf;
-
-   read_time_ns += (host_nanos() - start);
+   // This code is unreachable
+   platform_assert(FALSE);
    return bytes;
-}
-
-void ocall_load_untrusted_entry(unsigned long addr, uint64 *entry_number) {
-   // platform_status status = io_read(g_cc->io, data, cache_page_size((cache*)g_cc), addr);
-   // platform_assert_status_ok(status);
-
-   *entry_number = clockcache_load_untrusted_entry((clockcache*)g_cc, addr);
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
@@ -446,23 +417,6 @@ int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 int ocall_io_destroy(void)
 {
    return 0;
-}
-
-void ocall_pread_buffer_setup(void) {
-   platform_default_log("Setting up ocall buffers for pread\n");
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size);
-       platform_assert(ocall_pread_buffers[i] != NULL);
-   }
-}
-
-void ocall_pread_buffer_destroy(void) {
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-      if (ocall_pread_buffers[i]) {
-          platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
-          ocall_pread_buffers[i] = NULL;
-      }
-  }
 }
 
 void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {
@@ -863,6 +817,8 @@ void* ocall_register_thread() {
       g_slots[new_idx] = slot;
    }
 
+   g_slots[slot_found_idx]->page_cache = TYPED_MALLOC_MANUAL(platform_get_heap_id(), g_slots[slot_found_idx]->page_cache, g_al.cfg->io_cfg->page_size);
+
    return slot;
 }
 
@@ -871,13 +827,13 @@ void ocall_deregister_thread(void *slot_ptr) {
 
    per_thread_request *slot = (per_thread_request *)slot_ptr;
    if (slot) {
-
       uint32 current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
       for (uint32 i = 0; i < current_count; i++) {
          if (g_slots[i] == slot) {
             per_thread_request *expected = slot;
 
             if (__atomic_compare_exchange_n(&g_slots[i], &expected, NULL, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+               platform_free(platform_get_heap_id(), expected->page_cache);
                break;
             }
          }

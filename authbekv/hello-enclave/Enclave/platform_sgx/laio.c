@@ -39,7 +39,6 @@ extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc,
 #define LAIO_HAND_BATCH_SIZE 32
 
 platform_status laio_read          (io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
-platform_status laio_load_untrusted_entry(uint64 addr, uint64 *entry_number);
 platform_status laio_write         (io_handle *ioh, void *buf, uint64 bytes, uint64 addr);
 io_async_req *  laio_get_async_req (io_handle *ioh, bool blocking);
 struct iovec *  laio_get_iovec     (io_handle *ioh, io_async_req *req);
@@ -53,7 +52,6 @@ io_async_req * laio_get_kth_req   (laio_handle *io, uint64 k);
 
 static io_ops laio_ops = {
    .read          = laio_read,
-   .load_untrusted_entry = laio_load_untrusted_entry,
    .write         = laio_write,
    .get_iovec     = laio_get_iovec,
    .get_async_req = laio_get_async_req,
@@ -108,9 +106,6 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
-   status = authbekv_fs_pread_buffer_setup();
-   platform_assert(status == 0);
-
    unsigned long untrusted_async_write_params_per_thread;
    authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
                               (unsigned long *)&untrusted_al,
@@ -137,8 +132,7 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
-   status = authbekv_fs_pread_buffer_destroy();
-   platform_assert(status == 0);
+
    platform_free(io->heap_id, io->req);
 }
 
@@ -157,19 +151,6 @@ laio_read(io_handle *ioh,
    ret = authbekv_fs_pread(buf, bytes, addr);
    
    if (ret == bytes) {
-      return STATUS_OK;
-   }
-   return STATUS_IO_ERROR;
-}
-
-platform_status
-laio_load_untrusted_entry(uint64 addr, uint64 *entry_number)
-{
-   int ret;
-
-   ret = authbekv_cc_load_untrusted_entry(addr, entry_number);
-   
-   if (ret == 0) {   // SGX_SUCCESS
       return STATUS_OK;
    }
    return STATUS_IO_ERROR;

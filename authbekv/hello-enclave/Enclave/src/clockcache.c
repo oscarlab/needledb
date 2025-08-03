@@ -2474,15 +2474,8 @@ clockcache_get_internal(clockcache   *cc,        // IN
       start = platform_get_timestamp();
    }
 
-   extern clockcache *untrusted_cc;
-   bool retry;
-   // platform_default_log("start to load page from untrusted cache\n");
-   while (1) {
-      retry = clockcache_copy_page_into_enclave(untrusted_cc, cc->io, addr, type, entry->page.data);
-      if (!retry) {
-         break;
-      }
-   }
+   status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
+   platform_assert_status_ok(status);
 
    platform_assert(type != PAGE_TYPE_MEMTABLE);
    if (!skip_auth) {
@@ -3868,7 +3861,7 @@ bool clockcache_copy_page_into_enclave(clockcache   *untrusted_cc,        // IN
    //                entry_number,
    //                addr);
    // platform_default_log("Start to load page %lu into enclave\n", addr);
-   status = io_load_untrusted_entry(enclave_io, addr, &entry_number);
+   // status = io_load_untrusted_entry(enclave_io, addr, &entry_number);
    platform_assert_status_ok(status);
    entry = clockcache_get_entry(untrusted_cc, entry_number);
    /* Clear the loading flag */
