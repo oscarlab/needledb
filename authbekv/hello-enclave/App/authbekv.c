@@ -88,6 +88,8 @@ static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
 #define NUM_WORKER_THREADS 2
+static volatile uint32 g_shutdown_flag;
+static platform_thread g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static io_async_req*      async_requests;
 static mpmc_queue_t*      free_queue;
@@ -142,6 +144,45 @@ void destroy_timer_task() {
    
    ret = timerdev_deinit(&timer_dev_mem);
    timer_dev_mem = NULL;
+}
+
+static void pool_worker_thread(void *arg) {
+   uint32 result;
+   bool ret = mpmc_dequeue(free_queue, 0, &result);
+   if(ret) {
+      platform_default_log("dumped value %u", result);
+   }
+   platform_sleep(1000000);
+   // worker_thread_arg *wta = (worker_thread_arg *)arg;
+   // uint32 start_idx = wta->start_index;
+
+   // unsigned idle_spins = 0;
+   // while (!g_shutdown_flag) {
+   //    int found_work = 0;
+   //    int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+
+   //    for (int n = 0; n < count; ++n) {
+   //       int idx = (start_idx + n) % count;
+   //       per_thread_request *req = g_slots[idx];
+   //       if (!req) continue;
+
+   //       if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+   //          int expected = 0;
+   //          if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+   //          {
+   //             // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
+   //             platform_set_tid(req->tid);
+   //             req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
+
+   //             __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
+   //             found_work = 1;
+   //          }
+   //       }
+   //    }
+
+   //    if (!found_work)
+   //       platform_sleep(1);
+   // }
 }
 
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {
@@ -228,9 +269,25 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
+
+   // setup untrusted worker threads
+   g_shutdown_flag = 0;
+
+   for (uint32 i = 0; i < g_num_worker_threads; i++) {
+      g_untrusted_worker_args[i].start_index = i;
+      platform_default_log("Creating thread\n");
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
+   }
 }
 
 void authbekv_deinit_untrusted_cache() {
+   if (!g_shutdown_flag) {
+      g_shutdown_flag = 1;
+      for (uint32 i = 0; i < g_num_worker_threads; i++) {
+         platform_thread_join(g_untrusted_workers[i]);
+      }
+   }
+
    platform_status       rc = STATUS_OK;
    clockcache_deinit(g_cc);
    platform_free(g_hid, g_cc);
