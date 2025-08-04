@@ -85,8 +85,14 @@ typedef struct {
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread'
 
 #define NUM_QUEUE_ENTRIES 1024
+#define NUM_ENCLAVE_THREADS 4
+#define NUM_WORKER_THREADS 2
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static io_async_req*      async_requests;
+static mpmc_queue_t*      free_queue;
+static mpmc_queue_t*      submission_queue;
+static mpmc_queue_t*      response_queue;
+
 
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
@@ -214,6 +220,10 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       for (int j = 0; j < g_io->cfg->async_max_pages; j++)
          queue_entries[i].req->iovec[j].iov_len = g_io->cfg->page_size;
    }
+
+   free_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE);
+   submission_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
 }
 
 void authbekv_deinit_untrusted_cache() {
