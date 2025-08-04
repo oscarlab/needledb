@@ -101,5 +101,5 @@ bool mpmc_dequeue(mpmc_queue_t* queue, size_t producer_id, uint32_t* index) {
         }
     }
     
-    return TRUE;
+    return FALSE;
 }
