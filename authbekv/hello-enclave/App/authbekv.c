@@ -252,6 +252,11 @@ void authbekv_deinit_untrusted_cache() {
          g_async_write_param_per_thread[i] = NULL;
       }
    }
+
+   platform_free(async_requests);
+   mpmc_queue_destroy(submission_queue);
+   mpmc_queue_destroy(response_queue);
+   mpmc_queue_destroy(free_queue);
 }
 
 // OCall implementations
