@@ -402,11 +402,15 @@ void ocall_pread_buffer_destroy(void) {
   }
 }
 
-void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread) {
+void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread, 
+                              unsigned long* submission_queue, unsigned long* response_queue, unsigned long* free_queue) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
    *untrusted_async_write_params_per_thread = (uint64) g_async_write_param_per_thread;
+   *submission_queue = (uint64) submission_queue;
+   *response_queue = (uint64) response_queue;
+   *free_queue = (uint64) free_queue;
 }
 
 void

@@ -24,6 +24,7 @@
 #include "util.h"
 #include "poison.h"
 #include "async.h"
+#include "mpmc.h"
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -48,6 +49,9 @@ static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
+static mpmc_queue_t*       submission_queue;
+static mpmc_queue_t*       response_queue;
+static mpmc_queue_t*       free_queue;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -161,9 +165,10 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &submission_queue, (unsigned long*) &response_queue, (unsigned long*) &free_queue);
    platform_assert(ret == SGX_SUCCESS &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
+   platform_assert(submission_queue != NULL && response_queue != NULL && free_queue != NULL);
    return 0;
 }
 
