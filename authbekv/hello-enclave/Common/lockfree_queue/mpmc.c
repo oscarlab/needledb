@@ -13,22 +13,21 @@ void mpmc_queue_destroy(mpmc_queue_t* queue) {
     free(queue);
 }
 
-mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t total_objects) {
+mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t num_objects, bool needs_init) {
     platform_assert(num_producers > 0);
-    platform_assert(total_objects % num_producers == 0);
-    platform_assert(total_objects >= num_producers);
+    platform_assert(num_objects % num_producers == 0);
+    platform_assert(num_objects >= num_producers);
     
     mpmc_queue_t* queue = aligned_alloc(64, sizeof(mpmc_queue_t));
     if (!queue) return NULL;
     
     queue->num_producers = num_producers;
-    queue->pool_size = total_objects;
-    queue->objects_per_producer = (total_objects / num_producers);
+    queue->pool_size = num_objects;
     
     // Compute the necessary capacity - each ring must be able to hold all indices
     // to simplify implementation
-    size_t ring_capacity = num_producers * queue->objects_per_producer;
-    // Round to the pow of 2 for fast modulo
+    size_t ring_capacity = num_objects + 1;
+    // round to the nearest power of two for fast modulo
     size_t capacity = 1;
     while (capacity < ring_capacity) capacity <<= 1;
     
@@ -36,29 +35,48 @@ mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t total_objects) {
     if (!queue->sub_queues) goto error;
     
     // Buffer to initialize available indices in each sub-queue
-    uint32_t* indices = malloc(queue->objects_per_producer * sizeof(uint32_t));
+    uint32_t* indices = malloc(num_objects * sizeof(uint32_t));
     if (!indices) goto error;
     
-    for (size_t i = 0; i < num_producers; i++) {
-        // Assign indices to the initialize for later SPMC queue
-        size_t start_idx = i * queue->objects_per_producer;
-        for (size_t j = 0; j < queue->objects_per_producer; j++) {
-            indices[j] = start_idx + j;
-        }
-        
-        if (!spmc_ring_init(&queue->sub_queues[i], capacity, 
-                           indices, queue->objects_per_producer)) {
-            for (size_t k = 0; k < i; k++) {
-                spmc_ring_destroy(&queue->sub_queues[k]);
+    if(needs_init) {
+        uint64_t objects_assigned = 0;
+        for (size_t i = 0; i < num_producers; i++) {
+            uint64_t curr_average = (num_objects - objects_assigned) / (num_producers - i);
+            
+            // Assign indices to the initialize for later SPMC queue
+            size_t start_idx = objects_assigned;
+            for (size_t j = 0; j < curr_average; j++) {
+                indices[j] = start_idx + j;
             }
-            free(indices);
-            goto error;
+
+            if (!spmc_ring_init(&queue->sub_queues[i], capacity, 
+                            indices, curr_average)) {
+                for (size_t k = 0; k < i; k++) {
+                    spmc_ring_destroy(&queue->sub_queues[k]);
+                }
+                free(indices);
+                goto error;
+            }
+
+            objects_assigned += curr_average;
+        }
+
+        platform_assert(objects_assigned == num_objects);
+    } else {
+        for (size_t i = 0; i < num_producers; i++) {
+            if (!spmc_ring_init(&queue->sub_queues[i], capacity, 
+                            NULL, 0)) {
+                for (size_t k = 0; k < i; k++) {
+                    spmc_ring_destroy(&queue->sub_queues[k]);
+                }
+                free(indices);
+                goto error;
+            }
         }
     }
-    
+
     free(indices);
     return queue;
-
 error:
     mpmc_queue_destroy(queue);
     return NULL;
@@ -83,5 +101,5 @@ bool mpmc_dequeue(mpmc_queue_t* queue, size_t producer_id, uint32_t* index) {
         }
     }
     
-    return FALSE;
+    return TRUE;
 }

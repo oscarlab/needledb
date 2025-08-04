@@ -10,7 +10,7 @@ typedef struct {
 
 void mpmc_queue_destroy(mpmc_queue_t* queue);
 
-mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t total_objects);
+mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t num_objects, bool needs_init);
 
 bool mpmc_enqueue(mpmc_queue_t* queue, size_t producer_id, uint32_t index);
 
