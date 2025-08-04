@@ -1,13 +1,13 @@
 #include "spmc.h"
 
 bool spmc_ring_init(spmc_ring_t* ring, uint32 capacity, 
-                          uint32_t* initial_indices, uint32 num_indices) {
+                          uint32* initial_indices, uint32 num_indices) {
     platform_assert(is_power_of_2(capacity));
     if(num_indices > 0) {
         platform_assert(initial_indices != NULL);
     }
     
-    ring->indices = malloc(capacity * sizeof(uint32_t));
+    ring->indices = malloc(capacity * sizeof(uint32));
     if (!ring->indices) return FALSE;
     
     ring->capacity = capacity;
@@ -33,8 +33,8 @@ void spmc_ring_destroy(spmc_ring_t* ring) {
 }
 
 // Producer enqueue to sub-queue (single producer, no contention)
-bool spmc_enqueue(spmc_ring_t* ring, uint32_t index) {
-    uint64_t tail = ring->counters.tail;
+bool spmc_enqueue(spmc_ring_t* ring, uint32 index) {
+    uint64 tail = ring->counters.tail;
     
     ring->indices[tail & ring->mask] = index;
     ring->counters.tail++;
@@ -44,8 +44,9 @@ bool spmc_enqueue(spmc_ring_t* ring, uint32_t index) {
 }
 
 // Consumer dequeue from sub-queue (multiple consumers, needs CAS)
-bool spmc_dequeue(spmc_ring_t* ring, uint32_t* index) {
-    uint64_t head, dequeue_count;
+bool spmc_dequeue(spmc_ring_t* ring, uint32* index) {
+    uint64 head, dequeue_count;
+    platform_default_log("ring is %p\n", ring);
     platform_default_log("head = %lu, tail = %lu\n", ring->counters.head, ring->counters.tail);
     if(ring->counters.head < ring->counters.tail) {
         dequeue_count = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);

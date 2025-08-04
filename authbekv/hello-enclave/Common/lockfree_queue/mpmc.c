@@ -35,13 +35,13 @@ mpmc_queue_t* mpmc_queue_create(uint32 num_producers, uint32 num_objects, bool n
     if (!queue->sub_queues) goto error;
     
     // Buffer to initialize available indices in each sub-queue
-    uint32_t* indices = malloc(num_objects * sizeof(uint32_t));
+    uint32* indices = malloc(num_objects * sizeof(uint32));
     if (!indices) goto error;
     
     if(needs_init) {
-        uint64_t objects_assigned = 0;
+        uint64 objects_assigned = 0;
         for (uint32 i = 0; i < num_producers; i++) {
-            uint64_t curr_average = (num_objects - objects_assigned) / (num_producers - i);
+            uint64 curr_average = (num_objects - objects_assigned) / (num_producers - i);
             
             // Assign indices to the initialize for later SPMC queue
             uint32 start_idx = objects_assigned;
@@ -49,6 +49,7 @@ mpmc_queue_t* mpmc_queue_create(uint32 num_producers, uint32 num_objects, bool n
                 indices[j] = start_idx + j;
             }
 
+            platform_default_log("ring initialized at %p\n", &queue->sub_queues[i]);
             if (!spmc_ring_init(&queue->sub_queues[i], capacity, 
                             indices, curr_average)) {
                 for (uint32 k = 0; k < i; k++) {
@@ -82,18 +83,20 @@ error:
     return NULL;
 }
 
-bool mpmc_enqueue(mpmc_queue_t* queue, uint32 producer_id, uint32_t index) {
+bool mpmc_enqueue(mpmc_queue_t* queue, uint32 producer_id, uint32 index) {
     platform_assert(producer_id < queue->num_producers);
     
     // should always succeed due to no contention
     return spmc_enqueue(&queue->sub_queues[producer_id], index);
 }
 
-bool mpmc_dequeue(mpmc_queue_t* queue, uint32 producer_id, uint32_t* index) {
+bool mpmc_dequeue(mpmc_queue_t* queue, uint32 producer_id, uint32* index) {
     int start = (int) producer_id;
 
     // tries all sub-queues
+    platform_default_log("how many producers?? %u\n", queue->num_producers);
     for (uint32 i = 0; i < queue->num_producers; i++) {
+        platform_default_log("index: %u\n", (start + i) % queue->num_producers);
         uint32 queue_idx = (start + i) % queue->num_producers;
         if (spmc_dequeue(&queue->sub_queues[queue_idx], index)) {    
             return TRUE;

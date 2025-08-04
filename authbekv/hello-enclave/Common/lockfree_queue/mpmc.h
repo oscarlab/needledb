@@ -12,6 +12,6 @@ void mpmc_queue_destroy(mpmc_queue_t* queue);
 
 mpmc_queue_t* mpmc_queue_create(uint32 num_producers, uint32 num_objects, bool needs_init);
 
-bool mpmc_enqueue(mpmc_queue_t* queue, uint32 producer_id, uint32_t index);
+bool mpmc_enqueue(mpmc_queue_t* queue, uint32 producer_id, uint32 index);
 
-bool mpmc_dequeue(mpmc_queue_t* queue, uint32 producer_id, uint32_t* index);
+bool mpmc_dequeue(mpmc_queue_t* queue, uint32 producer_id, uint32* index);

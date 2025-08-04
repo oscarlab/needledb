@@ -211,6 +211,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    // platform_assert(req->count == count);
    uint32 index;
    platform_default_log("trying the first dequeue\n");
+   platform_default_log("free_queue is at %p in untrusted \n", free_queue);
    while(!mpmc_dequeue(free_queue, 0, &index)) {
       // TODO: Implement io_cleanup as clearing up response queue!
       platform_assert(0);

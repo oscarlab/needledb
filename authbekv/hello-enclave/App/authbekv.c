@@ -269,6 +269,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    }
 
    free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
+   platform_default_log("free_queue is at %p\n", free_queue);
    submission_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    response_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
