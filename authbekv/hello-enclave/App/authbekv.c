@@ -92,9 +92,9 @@ static volatile uint32 g_shutdown_flag;
 static platform_thread g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static io_async_req*      async_requests;
-static mpmc_queue_t*      free_queue;
 static mpmc_queue_t*      submission_queue;
 static mpmc_queue_t*      response_queue;
+static mpmc_queue_t*      free_queue;
 
 
 #define ASYNC_OP_READ (1)
@@ -150,10 +150,11 @@ static void pool_worker_thread(void *arg) {
    uint64 start_idx = (uint64) arg;
    uint32 result;
    while(!g_shutdown_flag) {
-      bool ret = mpmc_dequeue(free_queue, start_idx, &result);
-      if(ret) {
-         platform_default_log("dumped value %u\n", result);
-      }
+      // bool ret = mpmc_dequeue(free_queue, start_idx, &result);
+      // if(ret) {
+      //    continue;
+      //    // platform_default_log("dumped value %u\n", result);
+      // }
       platform_sleep(1000000);
    }
 
@@ -260,7 +261,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       queue_entries[i].req = (io_async_req*)((uint64)async_requests + req_size * i);
       queue_entries[i].req_size = req_size;
-      platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
+      // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].req->number = i;
       queue_entries[i].req->busy = FALSE;
       for (int j = 0; j < g_io->cfg->async_max_pages; j++)
@@ -471,7 +472,7 @@ void ocall_pread_buffer_destroy(void) {
 }
 
 void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, unsigned long *untrusted_async_write_params_per_thread, 
-                              unsigned long* submission_queue, unsigned long* response_queue, unsigned long* free_queue) {
+                              unsigned long* submission_queue, unsigned long* response_queue, unsigned long* free_queue, unsigned long* queue_entries) {
    *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
@@ -479,6 +480,7 @@ void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrust
    *submission_queue = (uint64) submission_queue;
    *response_queue = (uint64) response_queue;
    *free_queue = (uint64) free_queue;
+   *queue_entries = (uint64) queue_entries;
 }
 
 void

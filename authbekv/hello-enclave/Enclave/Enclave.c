@@ -40,8 +40,8 @@ struct timer_dev *timer = NULL;
 extern void laio_callback(io_async_req *req);
 
 // Global variables
-static clockcache           g_untrusted_cc;
-static rc_allocator         g_untrusted_al;
+static clockcache*           g_untrusted_cc;
+static rc_allocator*         g_untrusted_al;
 
 // For task_system initialization
 static bool use_stats = FALSE;
@@ -49,6 +49,7 @@ static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
+static queue_entry*        queue_entries;
 static mpmc_queue_t*       submission_queue;
 static mpmc_queue_t*       response_queue;
 static mpmc_queue_t*       free_queue;
@@ -165,10 +166,13 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &submission_queue, (unsigned long*) &response_queue, (unsigned long*) &free_queue);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &submission_queue, (unsigned long*) &response_queue, (unsigned long*) &free_queue, (unsigned long*) &queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
-   platform_assert(submission_queue != NULL && response_queue != NULL && free_queue != NULL);
+   platform_assert(submission_queue != NULL && response_queue != NULL && free_queue != NULL && queue_entries != NULL);
+
+   g_untrusted_cc = (clockcache*)(*untrusted_cc);
+   g_untrusted_al = (rc_allocator*)(*untrusted_al);
    return 0;
 }
 
@@ -190,33 +194,51 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
 
-   threadid untrusted_tid = platform_get_tid_untrusted();
-   sgx_status_t status = ocall_fs_write_async(count, addr);
+   // threadid untrusted_tid = platform_get_tid_untrusted();
+   // sgx_status_t status = ocall_fs_write_async(count, addr);
 
-   platform_assert(status == SGX_SUCCESS);
+   // platform_assert(status == SGX_SUCCESS);
 
-   async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
+   // async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
    
-   const uint64 *addr_arr = param->addr_arr;
-   page_handle **handles = param->handle_arr;
-   clockcache *cc = (clockcache*)param->cc;
-   task_system *ts = param->ts;
+   // const uint64 *addr_arr = param->addr_arr;
+   // page_handle **handles = param->handle_arr;
+   // clockcache *cc = (clockcache*)param->cc;
+   // task_system *ts = param->ts;
 
-   io_async_req *req = (io_async_req *)req_ptr;
+   // io_async_req *req = (io_async_req *)req_ptr;
 
-   platform_assert(req->count == count);
+   // platform_assert(req->count == count);
+   uint32 index;
+   while(!mpmc_dequeue(free_queue, 0, &index)) {
+      // TODO: Implement io_cleanup as clearing up response queue!
+      platform_default_log("stuck in authbekv write async\n");
+      platform_sleep(100000);
+   }
+
+
+   queue_entry* entry = &queue_entries[index]; 
+   io_async_req* req = (io_async_req*) req_ptr;
+
+   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
+   entry->req->count = count;
+   entry->req->bytes = req->bytes;
+   platform_default_log("set count to be %lu, set bytes to be %lu\n", entry->req->count , entry->req->bytes);
    for (int i = 0; i < count; i++) {
-      memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      entry->req->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
+      platform_default_log("copied into buffer %p from %lu\n",  &entry->buffer[i * page_size], req->iovec[i].iov_base);
    }
-   laio_callback(req);
+   platform_assert(0);
+   // laio_callback(req);
 
-   for (int k = 0; k < count; k++) {
-      platform_assert(handles[k] != NULL);
-      clockcache_mark_dirty_from_enclave(cc, handles[k]);
-      clockcache_unlock_from_enclave(cc, handles[k]);
-      clockcache_unclaim_from_enclave(cc, handles[k]);
-      clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
-   }
+   // for (int k = 0; k < count; k++) {
+   //    platform_assert(handles[k] != NULL);
+   //    clockcache_mark_dirty_from_enclave(cc, handles[k]);
+   //    clockcache_unlock_from_enclave(cc, handles[k]);
+   //    clockcache_unclaim_from_enclave(cc, handles[k]);
+   //    clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
+   // }
 
    return 0;
 }

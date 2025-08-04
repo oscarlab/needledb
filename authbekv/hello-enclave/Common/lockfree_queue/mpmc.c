@@ -33,6 +33,8 @@ mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t num_objects, bool n
     
     queue->sub_queues = aligned_alloc(64, num_producers * sizeof(spmc_ring_t));
     if (!queue->sub_queues) goto error;
+    platform_default_log("Allocated sub_queues at %p, size %zu\n", 
+                         queue->sub_queues, num_producers * sizeof(spmc_ring_t));
     
     // Buffer to initialize available indices in each sub-queue
     uint32_t* indices = malloc(num_objects * sizeof(uint32_t));
@@ -48,7 +50,7 @@ mpmc_queue_t* mpmc_queue_create(size_t num_producers, size_t num_objects, bool n
             for (size_t j = 0; j < curr_average; j++) {
                 indices[j] = start_idx + j;
             }
-
+            platform_default_log("subqueue at idx %d is of address %p\n", (int)i, &queue->sub_queues[i]);
             if (!spmc_ring_init(&queue->sub_queues[i], capacity, 
                             indices, curr_average)) {
                 for (size_t k = 0; k < i; k++) {
@@ -92,10 +94,11 @@ bool mpmc_enqueue(mpmc_queue_t* queue, size_t producer_id, uint32_t index) {
 bool mpmc_dequeue(mpmc_queue_t* queue, size_t producer_id, uint32_t* index) {
     int start = (int) producer_id;
 
+    platform_default_log("mpmc queue is %p,  producer id is %d\n", queue, (int)producer_id);
     // tries all sub-queues
     for (size_t i = 0; i < queue->num_producers; i++) {
         size_t queue_idx = (start + i) % queue->num_producers;
-        
+        platform_default_log("ring from mpmc perspective is %p at index %d\n", &queue->sub_queues[queue_idx], (int)queue_idx);
         if (spmc_dequeue(&queue->sub_queues[queue_idx], index)) {    
             return TRUE;
         }

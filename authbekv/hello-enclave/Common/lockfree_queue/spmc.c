@@ -47,6 +47,8 @@ bool spmc_enqueue(spmc_ring_t* ring, uint32_t index) {
 bool spmc_dequeue(spmc_ring_t* ring, uint32_t* index) {
     uint64_t head, tail, dequeue_count;
 
+    platform_default_log("ring is %p\n", ring);
+
     if(ring->counters.head < ring->counters.tail) {
         dequeue_count = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
         if(dequeue_count - ring->counters.dequeue_overcommit < ring->counters.enqueue_count) {
