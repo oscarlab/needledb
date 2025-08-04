@@ -147,8 +147,9 @@ void destroy_timer_task() {
 }
 
 static void pool_worker_thread(void *arg) {
+   uint64 start_idx = (uint64) arg;
    uint32 result;
-   bool ret = mpmc_dequeue(free_queue, 0, &result);
+   bool ret = mpmc_dequeue(free_queue, start_idx, &result);
    if(ret) {
       platform_default_log("dumped value %u", result);
    }
@@ -273,17 +274,17 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
-   for (uint32 i = 0; i < g_num_worker_threads; i++) {
-      g_untrusted_worker_args[i].start_index = i;
-      platform_default_log("Creating thread\n");
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
+   for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
+      platform_default_log("Creating thread, assigning default queue %d\n", 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS));
+      platform_assert(0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS) < NUM_ASYNC_THREADS);
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS), g_hid);
    }
 }
 
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < g_num_worker_threads; i++) {
+      for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
          platform_thread_join(g_untrusted_workers[i]);
       }
    }
@@ -310,7 +311,7 @@ void authbekv_deinit_untrusted_cache() {
       }
    }
 
-   platform_free(async_requests);
+   platform_free(g_hid, async_requests);
    mpmc_queue_destroy(submission_queue);
    mpmc_queue_destroy(response_queue);
    mpmc_queue_destroy(free_queue);
