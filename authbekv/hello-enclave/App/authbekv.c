@@ -277,7 +277,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS));
       platform_assert(0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS) < NUM_ASYNC_THREADS);
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS), g_hid);
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 
+                       (void*)(uintptr_t)(i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS)), 
+                       g_hid);
    }
 }
 
