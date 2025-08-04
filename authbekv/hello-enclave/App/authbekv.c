@@ -25,6 +25,7 @@
 #include "util.h"
 #include "timer_dev.h"
 #include "async.h"
+#include "mpmc.h"
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -85,7 +86,7 @@ typedef struct {
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread'
 
 #define NUM_QUEUE_ENTRIES 1024
-#define NUM_ENCLAVE_THREADS 4
+#define NUM_ASYNC_THREADS 4
 #define NUM_WORKER_THREADS 2
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static io_async_req*      async_requests;
@@ -221,9 +222,12 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
          queue_entries[i].req->iovec[j].iov_len = g_io->cfg->page_size;
    }
 
-   free_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE);
-   submission_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(NUM_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
+   submission_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   platform_assert(free_queue != NULL);
+   platform_assert(submission_queue != NULL);
+   platform_assert(response_queue != NULL);
 }
 
 void authbekv_deinit_untrusted_cache() {
@@ -621,6 +625,7 @@ void sync_reader_thread(void *arg1, void *arg2)
 int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
 {
    //platform_default_log("%s called at %d, addr=%lx\n", __func__, __LINE__, addr);
+   platform_assert(0); // For this PR, this must not be reached.
    int i;
    platform_status rc;
    async_param *param;

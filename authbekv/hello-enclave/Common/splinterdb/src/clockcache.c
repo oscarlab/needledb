@@ -391,8 +391,8 @@ clockcache_unlock_virtual(cache *c, page_handle *page)
 void
 clockcache_prefetch_virtual(cache *c, uint64 addr, page_type type)
 {
-   clockcache *cc = (clockcache *)c;
-   clockcache_prefetch(cc, addr, type);
+   // clockcache *cc = (clockcache *)c;
+   // clockcache_prefetch(cc, addr, type);
 }
 
 void
