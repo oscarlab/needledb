@@ -49,10 +49,10 @@ static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
 static async_write_param** untrusted_async_write_param_per_thread = NULL;
-static queue_entry*        queue_entries;
-static mpmc_queue_t*       submission_queue;
-static mpmc_queue_t*       response_queue;
-static mpmc_queue_t*       free_queue;
+static queue_entry*        untrusted_queue_entries;
+static mpmc_queue_t*       untrusted_submission_queue;
+static mpmc_queue_t*       untrusted_response_queue;
+static mpmc_queue_t*       untrusted_free_queue;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -166,10 +166,10 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
                                unsigned long *untrusted_ts, // task system pointer
                                unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &submission_queue, (unsigned long*) &response_queue, (unsigned long*) &free_queue, (unsigned long*) &queue_entries);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
                    *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
-   platform_assert(submission_queue != NULL && response_queue != NULL && free_queue != NULL && queue_entries != NULL);
+   platform_assert(untrusted_submission_queue != NULL && untrusted_response_queue != NULL && untrusted_free_queue != NULL && untrusted_queue_entries != NULL);
 
    g_untrusted_cc = (clockcache*)(*untrusted_cc);
    g_untrusted_al = (rc_allocator*)(*untrusted_al);
@@ -211,14 +211,14 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    // platform_assert(req->count == count);
    uint32 index;
    platform_default_log("trying the first dequeue\n");
-   platform_default_log("free_queue is at %p in untrusted \n", free_queue);
-   while(!mpmc_dequeue(free_queue, 0, &index)) {
+   platform_default_log("untrusted_free_queue is at %p in untrusted \n", untrusted_free_queue);
+   while(!mpmc_dequeue(untrusted_free_queue, 0, &index)) {
       // TODO: Implement io_cleanup as clearing up response queue!
       platform_assert(0);
    }
 
 
-   queue_entry* entry = &queue_entries[index]; 
+   queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
 
    uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
