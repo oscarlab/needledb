@@ -1,7 +1,7 @@
 #include "spmc.h"
 
-bool spmc_ring_init(spmc_ring_t* ring, size_t capacity, 
-                          uint32_t* initial_indices, size_t num_indices) {
+bool spmc_ring_init(spmc_ring_t* ring, uint32 capacity, 
+                          uint32_t* initial_indices, uint32 num_indices) {
     platform_assert(is_power_of_2(capacity));
     if(num_indices > 0) {
         platform_assert(initial_indices != NULL);
@@ -20,7 +20,7 @@ bool spmc_ring_init(spmc_ring_t* ring, size_t capacity,
     ring->counters.dequeue_overcommit = 0;
     
     // Initialize with provided indices
-    for (size_t i = 0; i < num_indices; i++) {
+    for (uint32 i = 0; i < num_indices; i++) {
         ring->indices[i] = initial_indices[i];
     }
     
@@ -45,10 +45,8 @@ bool spmc_enqueue(spmc_ring_t* ring, uint32_t index) {
 
 // Consumer dequeue from sub-queue (multiple consumers, needs CAS)
 bool spmc_dequeue(spmc_ring_t* ring, uint32_t* index) {
-    uint64_t head, tail, dequeue_count;
-
-    platform_default_log("ring is %p\n", ring);
-
+    uint64_t head, dequeue_count;
+    platform_default_log("head = %lu, tail = %lu\n", ring->counters.head, ring->counters.tail);
     if(ring->counters.head < ring->counters.tail) {
         dequeue_count = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
         if(dequeue_count - ring->counters.dequeue_overcommit < ring->counters.enqueue_count) {

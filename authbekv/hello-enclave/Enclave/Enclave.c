@@ -210,10 +210,10 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    // platform_assert(req->count == count);
    uint32 index;
+   platform_default_log("trying the first dequeue\n");
    while(!mpmc_dequeue(free_queue, 0, &index)) {
       // TODO: Implement io_cleanup as clearing up response queue!
-      platform_default_log("stuck in authbekv write async\n");
-      platform_sleep(100000);
+      platform_assert(0);
    }
 
 
