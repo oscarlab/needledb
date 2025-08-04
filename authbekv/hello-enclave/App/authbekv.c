@@ -82,7 +82,11 @@ typedef struct {
    platform_semaphore  batch_sema;              // batch semaphore
 } async_param;
 
-static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread
+static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread'
+
+#define NUM_QUEUE_ENTRIES 1024
+static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
+static io_async_req*      async_requests;
 
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
@@ -195,6 +199,21 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    rc = clockcache_init(g_cc, &g_cache_cfg, (io_handle *)g_io, (allocator *)&g_al,
                         "test", g_ts, g_hh, g_hid, platform_get_module_id());
    platform_assert_status_ok(rc);
+
+   // Test Queue Entries Initialization
+   uint64 req_size = sizeof(io_async_req) + g_io->cfg->async_max_pages * sizeof(struct iovec);
+   uint64 total_req_size = req_size * NUM_QUEUE_ENTRIES;
+   async_requests = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[0].req, total_req_size);
+   
+   for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
+      queue_entries[i].req = (io_async_req*)((uint64)async_requests + req_size * i);
+      queue_entries[i].req_size = req_size;
+      platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
+      queue_entries[i].req->number = i;
+      queue_entries[i].req->busy = FALSE;
+      for (int j = 0; j < g_io->cfg->async_max_pages; j++)
+         queue_entries[i].req->iovec[j].iov_len = g_io->cfg->page_size;
+   }
 }
 
 void authbekv_deinit_untrusted_cache() {

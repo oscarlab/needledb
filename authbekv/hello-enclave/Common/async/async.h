@@ -11,6 +11,9 @@ typedef struct {
 } async_write_param;
 
 typedef struct {
-   uint64              req_ptr;                 // IN
+   platform_heap_id    hid;                     // Not used but put it here just in case
+   uint64              trusted_req_ptr;         // For trusted callback
+   uint64              req_size;                // size of each request as defined in io handle initialization
+   io_async_req       *req;
    char                buffer[1024 * 1024];
 } __attribute__((aligned(4096))) queue_entry;
