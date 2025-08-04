@@ -149,11 +149,14 @@ void destroy_timer_task() {
 static void pool_worker_thread(void *arg) {
    uint64 start_idx = (uint64) arg;
    uint32 result;
-   bool ret = mpmc_dequeue(free_queue, start_idx, &result);
-   if(ret) {
-      platform_default_log("dumped value %u", result);
+   while(!g_shutdown_flag) {
+      bool ret = mpmc_dequeue(free_queue, start_idx, &result);
+      if(ret) {
+         platform_default_log("dumped value %u\n", result);
+      }
+      platform_sleep(1000000);
    }
-   platform_sleep(1000000);
+
    // worker_thread_arg *wta = (worker_thread_arg *)arg;
    // uint32 start_idx = wta->start_index;
 
