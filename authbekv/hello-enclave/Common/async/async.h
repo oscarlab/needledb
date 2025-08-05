@@ -12,7 +12,7 @@ typedef struct {
    struct iovec*       iovec;
    char                _padding[4096 - sizeof(struct {
        platform_heap_id hid; uint64 addr; uint64 bytes; 
-       uint64 count; uint64 trusted_req_ptr; uint64 req_size; 
+       uint64 count; uint64 number; uint64 trusted_req_ptr; uint64 req_size; 
        struct iovec* iovec;
    })];
    char                buffer[1024 * 1024];

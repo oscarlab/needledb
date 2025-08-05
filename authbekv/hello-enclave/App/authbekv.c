@@ -151,7 +151,7 @@ void destroy_timer_task() {
 }
 
 void
-write_async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
+async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
    platform_default_log("callback is successfully triggered!\n");
    // io_async_req   *req;
@@ -161,6 +161,29 @@ write_async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    // req = (io_async_req *)((char *)iocb - offsetof(io_async_req, iocb));
    // platform_default_log("enqueuing index %lu into response queue!\n", req->number);
    // mpmc_enqueue(response_queue, 0, req->number);
+}
+
+void
+async_write_cleanup(io_handle *ioh, uint64 count)
+{
+   laio_handle    *io;
+   struct io_event event = {0};
+   uint64          i;
+   int             status;
+
+   io = (laio_handle *)ioh;
+   for (i = 0; ((count == 0) || (i < count)); i++) {
+      status = io_getevents(io->ctx, 0, 1, &event, NULL);
+      if (status < 0) {
+         platform_error_log("io_getevents failed with error: %s\n",
+                            strerror(-status));
+         i--;
+         continue;
+      }
+      if (status == 0)
+         break;
+      async_write_callback(io->ctx, event.obj, event.res, 0);
+   }
 }
 
 static void pool_worker_thread(void *arg) {
@@ -177,20 +200,20 @@ static void pool_worker_thread(void *arg) {
             platform_default_log("queue entries is at %p,  index is %u\n", queue_entries, result);
             queue_entry* entry = &queue_entries[result];
 
-            // laio_handle* io = (laio_handle *)g_io;
-            // platform_default_log("accessing %p, memory address of disk write: %p\n", &entry->req->iovec[0], entry->req->iovec[0].iov_base);
-            // io_prep_pwritev(&entry->req->iocb, io->fd, entry->req->iovec, entry->count, entry->addr);
-            // io_set_callback(&entry->req->iocb, write_async_callback);
+            laio_handle* io = (laio_handle *)g_io;
+            platform_default_log("accessing %p, starting memory address of disk write: %p\n", &entry->iovec[0], entry->iovec[0].iov_base);
+            io_prep_pwritev(&async_write_params->iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params->iocb, async_write_callback);
             // // do {
-            //    status = io_submit(io->ctx, 1, &entry->req->iocb_p);
-            //    if (status < 0) {
-            //       platform_error_log("io_submit error %s\n", strerror(-status));
-            //    }
+               status = io_submit(io->ctx, 1, &async_write_params->iocb_p);
+               if (status < 0) {
+                  platform_error_log("io_submit error %s\n", strerror(-status));
+               }
             //    io_cleanup((io_handle*) g_io, 0);
             // } while (status != 1);
          }
       } else {
-         io_cleanup((io_handle*)g_io, 0);
+         async_write_cleanup((io_handle*)g_io, 0);
       }
       alternate++;
       platform_sleep(1000000);
@@ -264,6 +287,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
    platform_default_log("queue entries is located at %p\n", queue_entries);
    
+
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       queue_entries[i].iovec = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[i].iovec, iovec_size);
       queue_entries[i].iovec_size = iovec_size;
@@ -271,6 +295,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       queue_entries[i].number = i;
       for (int j = 0; j < g_io->cfg->async_max_pages; j++)
          queue_entries[i].iovec[j].iov_len = g_io->cfg->page_size;
+   
+      // Setting the state of iocb_p structure
+      async_write_params[i].iocb_p = &async_write_params[i].iocb;
    }
 
    free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);

@@ -224,7 +224,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
       entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
       platform_default_log("copied into buffer %p from %lu\n",  &entry->buffer[i * page_size], req->iovec[i].iov_base);
-      platform_default_log("accessing %p,  the iovec is set to be %p\n", &entry->iovec[i] ,entry->iovec[i].iov_base);
+      platform_default_log("accessing %p,  the iovec is set to be %p\n", &entry->iovec[i] , entry->iovec[i].iov_base);
    }
 
    platform_default_log("index = %u\n", index);
