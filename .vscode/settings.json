@@ -1,0 +1,7 @@
+{
+    "files.associations": {
+        "iterator": "c",
+        "xhash": "c",
+        "xtree": "c"
+    }
+}

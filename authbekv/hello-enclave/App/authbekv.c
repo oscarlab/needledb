@@ -160,34 +160,31 @@ write_async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 }
 
 static void pool_worker_thread(void *arg) {
-   uint64 start_idx = (uint64) arg;
+   platform_default_log("pool worker thread activated\n");
    uint32 result;
    uint32 mask = 1;
    uint32 alternate = 0;
    while(!g_shutdown_flag) {
-      // bool ret = mpmc_dequeue(free_queue, start_idx, &result);
-      // if(ret) {
-      //    continue;
-      //    // platform_default_log("dumped value %u\n", result);
-      // }
       if(alternate & mask) {
          bool ret = mpmc_dequeue(submission_queue, 0, &result);
          if(ret) {
             platform_default_log("entering io_processing\n");
             int          status;
-            queue_entry   entry = queue_entries[result];
-            io_async_req*   req = entry.req;
+            platform_default_log("queue entries is at %p,  index is %u\n", queue_entries, result);
+            queue_entry* entry = &queue_entries[result];
+            io_async_req*   req = entry->req;
 
             laio_handle* io = (laio_handle *)g_io;
-            io_prep_pwritev(&entry.req->iocb, io->fd, entry.req->iovec, entry.count, entry.addr);
-            io_set_callback(&entry.req->iocb, write_async_callback);
-            do {
-               status = io_submit(io->ctx, 1, &entry.req->iocb_p);
+            platform_default_log("accessing %p, memory address of disk write: %p\n", &entry->req->iovec[result], entry->req->iovec[result].iov_base);
+            io_prep_pwritev(&entry->req->iocb, io->fd, entry->req->iovec, entry->count, entry->addr);
+            io_set_callback(&entry->req->iocb, write_async_callback);
+            // do {
+               status = io_submit(io->ctx, 1, &entry->req->iocb_p);
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
-               io_cleanup((io_handle*) g_io, 0);
-            } while (status != 1);
+            //    io_cleanup((io_handle*) g_io, 0);
+            // } while (status != 1);
          }
       } else {
          io_cleanup((io_handle*)g_io, 0);
@@ -263,6 +260,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // Test Queue Entries Initialization
    uint64 req_size = sizeof(io_async_req) + g_io->cfg->async_max_pages * sizeof(struct iovec);
    uint64 total_req_size = req_size * NUM_QUEUE_ENTRIES;
+   platform_default_log("queue entries is located at %p\n", queue_entries);
    async_requests = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[0].req, total_req_size);
    
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
@@ -287,11 +285,10 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    g_shutdown_flag = 0;
 
    for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
+      uint64* pthread_arg = TYPED_ZALLOC(g_hid, pthread_arg);
       platform_default_log("Creating thread, assigning default queue %d\n", 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS));
-      platform_assert(0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS) < NUM_ASYNC_THREADS);
       platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 
-                       (void*)(uintptr_t)(i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS)), 
-                       g_hid);
+                       pthread_arg, g_hid);
    }
 }
 

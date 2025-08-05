@@ -94,9 +94,7 @@ bool mpmc_dequeue(mpmc_queue_t* queue, uint32 producer_id, uint32* index) {
     int start = (int) producer_id;
 
     // tries all sub-queues
-    platform_default_log("how many producers?? %u\n", queue->num_producers);
     for (uint32 i = 0; i < queue->num_producers; i++) {
-        platform_default_log("index: %u\n", (start + i) % queue->num_producers);
         uint32 queue_idx = (start + i) % queue->num_producers;
         if (spmc_dequeue(&queue->sub_queues[queue_idx], index)) {    
             return TRUE;

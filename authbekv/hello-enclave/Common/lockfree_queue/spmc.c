@@ -46,8 +46,7 @@ bool spmc_enqueue(spmc_ring_t* ring, uint32 index) {
 // Consumer dequeue from sub-queue (multiple consumers, needs CAS)
 bool spmc_dequeue(spmc_ring_t* ring, uint32* index) {
     uint64 head, dequeue_count;
-    platform_default_log("ring is %p\n", ring);
-    platform_default_log("head = %lu, tail = %lu\n", ring->counters.head, ring->counters.tail);
+
     if(ring->counters.head < ring->counters.tail) {
         dequeue_count = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
         if(dequeue_count - ring->counters.dequeue_overcommit < ring->counters.enqueue_count) {
