@@ -222,15 +222,26 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    io_async_req* req = (io_async_req*) req_ptr;
 
    uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
-   entry->req->count = count;
-   entry->req->bytes = req->bytes;
+   entry->count = count;
+   entry->addr  = addr;
+   entry->trusted_req_ptr = req_ptr;
+   entry->bytes = req->bytes;
    platform_default_log("set count to be %lu, set bytes to be %lu\n", entry->req->count , entry->req->bytes);
    for (int i = 0; i < count; i++) {
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
       entry->req->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
       platform_default_log("copied into buffer %p from %lu\n",  &entry->buffer[i * page_size], req->iovec[i].iov_base);
    }
-   platform_assert(0);
+
+   bool ret = mpmc_enqueue(untrusted_submission_queue, 0, index);
+   while(TRUE) {
+      uint32 index_2;
+      ret = mpmc_dequeue(untrusted_response_queue, 0, &index_2);
+      if(ret) {
+         platform_default_log("successfully received an response from response queue!\n");
+         platform_assert(0);
+      }
+   }
    // laio_callback(req);
 
    // for (int k = 0; k < count; k++) {

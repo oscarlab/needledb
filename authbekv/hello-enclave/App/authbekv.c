@@ -86,8 +86,8 @@ typedef struct {
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS]; // Should hold one async_write_param per thread'
 
 #define NUM_QUEUE_ENTRIES 1024
-#define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 2
+#define NUM_ASYNC_THREADS 1
+#define NUM_WORKER_THREADS 1
 static volatile uint32 g_shutdown_flag;
 static platform_thread g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
@@ -146,48 +146,55 @@ void destroy_timer_task() {
    timer_dev_mem = NULL;
 }
 
+void
+write_async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
+{
+   platform_default_log("callback is successfully triggered!\n");
+   io_async_req   *req;
+   platform_status status = STATUS_OK;
+
+   platform_assert(res2 == 0);
+   req = (io_async_req *)((char *)iocb - offsetof(io_async_req, iocb));
+   platform_default_log("enqueuing index %lu into response queue!\n", req->number);
+   mpmc_enqueue(response_queue, 0, req->number);
+}
+
 static void pool_worker_thread(void *arg) {
    uint64 start_idx = (uint64) arg;
    uint32 result;
+   uint32 mask = 1;
+   uint32 alternate = 0;
    while(!g_shutdown_flag) {
       // bool ret = mpmc_dequeue(free_queue, start_idx, &result);
       // if(ret) {
       //    continue;
       //    // platform_default_log("dumped value %u\n", result);
       // }
+      if(alternate & mask) {
+         bool ret = mpmc_dequeue(submission_queue, 0, &result);
+         if(ret) {
+            platform_default_log("entering io_processing\n");
+            int          status;
+            queue_entry   entry = queue_entries[result];
+            io_async_req*   req = entry.req;
+
+            laio_handle* io = (laio_handle *)g_io;
+            io_prep_pwritev(&entry.req->iocb, io->fd, entry.req->iovec, entry.count, entry.addr);
+            io_set_callback(&entry.req->iocb, write_async_callback);
+            do {
+               status = io_submit(io->ctx, 1, &entry.req->iocb_p);
+               if (status < 0) {
+                  platform_error_log("io_submit error %s\n", strerror(-status));
+               }
+               io_cleanup((io_handle*) g_io, 0);
+            } while (status != 1);
+         }
+      } else {
+         io_cleanup((io_handle*)g_io, 0);
+      }
+      alternate++;
       platform_sleep(1000000);
    }
-
-   // worker_thread_arg *wta = (worker_thread_arg *)arg;
-   // uint32 start_idx = wta->start_index;
-
-   // unsigned idle_spins = 0;
-   // while (!g_shutdown_flag) {
-   //    int found_work = 0;
-   //    int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
-
-   //    for (int n = 0; n < count; ++n) {
-   //       int idx = (start_idx + n) % count;
-   //       per_thread_request *req = g_slots[idx];
-   //       if (!req) continue;
-
-   //       if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
-   //          int expected = 0;
-   //          if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
-   //          {
-   //             // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
-   //             platform_set_tid(req->tid);
-   //             req->entry_number = clockcache_load_untrusted_entry(g_cc, req->addr);
-
-   //             __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
-   //             found_work = 1;
-   //          }
-   //       }
-   //    }
-
-   //    if (!found_work)
-   //       platform_sleep(1);
-   // }
 }
 
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {

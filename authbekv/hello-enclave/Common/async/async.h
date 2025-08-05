@@ -12,6 +12,9 @@ typedef struct {
 
 typedef struct {
    platform_heap_id    hid;                     // Not used but put it here just in case
+   uint64              addr;                    
+   uint64              bytes;        // total bytes in the IO request
+   uint64              count;        // number of vector elements
    uint64              trusted_req_ptr;         // For trusted callback
    uint64              req_size;                // size of each request as defined in io handle initialization
    io_async_req       *req;
