@@ -48,7 +48,6 @@ static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
-static async_write_param** untrusted_async_write_param_per_thread = NULL;
 static queue_entry*        untrusted_queue_entries;
 static mpmc_queue_t*       untrusted_submission_queue;
 static mpmc_queue_t*       untrusted_response_queue;
@@ -163,22 +162,16 @@ int authbekv_fs_pread_buffer_destroy(void) {
 
 int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
                                unsigned long *untrusted_al, // allocator pointer
-                               unsigned long *untrusted_ts, // task system pointer
-                               unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
+                               unsigned long *untrusted_ts) {  // task system pointer 
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
-                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
+                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
    platform_assert(untrusted_submission_queue != NULL && untrusted_response_queue != NULL && untrusted_free_queue != NULL && untrusted_queue_entries != NULL);
 
    g_untrusted_cc = (clockcache*)(*untrusted_cc);
    g_untrusted_al = (rc_allocator*)(*untrusted_al);
    return 0;
-}
-
-void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
-   untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
-   platform_assert(untrusted_async_write_param_per_thread != NULL);
 }
 
 int authbekv_fs_read_async(unsigned long req_ptr,
@@ -226,12 +219,12 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
    entry->bytes = req->bytes;
-   platform_default_log("set count to be %lu, set bytes to be %lu\n", entry->req->count , entry->req->bytes);
+   platform_default_log("set count to be %lu, set bytes to be %lu\n", entry->count , entry->bytes);
    for (int i = 0; i < count; i++) {
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
-      entry->req->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
+      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
       platform_default_log("copied into buffer %p from %lu\n",  &entry->buffer[i * page_size], req->iovec[i].iov_base);
-      platform_default_log("accessing %p,  the iovec is set to be %p\n", &entry->req->iovec[i] ,entry->req->iovec[i].iov_base);
+      platform_default_log("accessing %p,  the iovec is set to be %p\n", &entry->iovec[i] ,entry->iovec[i].iov_base);
    }
 
    platform_default_log("index = %u\n", index);
