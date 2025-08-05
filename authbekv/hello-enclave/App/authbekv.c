@@ -154,13 +154,13 @@ void
 async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
    platform_default_log("callback is successfully triggered!\n");
-   // io_async_req   *req;
-   // platform_status status = STATUS_OK;
+   async_write_param   *param;
+   platform_status status = STATUS_OK;
 
-   // platform_assert(res2 == 0);
-   // req = (io_async_req *)((char *)iocb - offsetof(io_async_req, iocb));
-   // platform_default_log("enqueuing index %lu into response queue!\n", req->number);
-   // mpmc_enqueue(response_queue, 0, req->number);
+   platform_assert(res2 == 0);
+   param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
+   platform_default_log("enqueuing index %lu into response queue!\n", param->number);
+   mpmc_enqueue(response_queue, 0, param->number);
 }
 
 void
