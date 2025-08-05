@@ -120,17 +120,39 @@ int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,
       return -1;
    }
 
-   se_ret = sgx_rijndael128GCM_encrypt(
-      &key,
-      plaintext,
-      plaintext_len,
-      ciphertext,
-      (uint8_t*)iv,
-      iv_len,
-      NULL,
-      0,
-      (sgx_aes_gcm_128bit_tag_t *)tag
+   // se_ret = sgx_rijndael128GCM_encrypt(
+   //    &key,
+   //    plaintext,
+   //    plaintext_len,
+   //    ciphertext,
+   //    (uint8_t*)iv,
+   //    iv_len,
+   //    NULL,
+   //    0,
+   //    (sgx_aes_gcm_128bit_tag_t *)tag
+   // );
+   uint8_t counter[16];
+   memset(counter, 0, 16);
+   
+   if (iv_len == 12) {
+       // Common case: 12-byte IV + 4-byte counter (starting at 1)
+       memcpy(counter, iv, 12);
+       counter[15] = 1;  // Initialize counter to 1
+   } else if (iv_len == 16) {
+       // Use IV directly as counter block
+       memcpy(counter, iv, 16);
+   } else {
+       return -1;  // Unsupported IV length
+   }
+   se_ret = sgx_aes_ctr_encrypt(
+       &key,
+       plaintext,
+       plaintext_len,
+       counter,        // 16-byte counter block
+       32,            // Increment lower 32 bits (or 128 for full counter)
+       ciphertext
    );
+
 
    if (SGX_SUCCESS != se_ret) {
       return -1;
@@ -153,20 +175,28 @@ int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
    sgx_key_128bit_t key;
    memcpy(&key, aes_key, sizeof(key));
 
-   if (tag_len != SGX_AESGCM_MAC_SIZE) {
-      return -1;
+   // Construct same 16-byte counter block from IV
+   uint8_t counter[16];
+   memset(counter, 0, 16);
+   
+   if (iv_len == 12) {
+      // Common case: 12-byte IV + 4-byte counter (starting at 1)
+      memcpy(counter, iv, 12);
+      counter[15] = 1;  // Initialize counter to 1
+   } else if (iv_len == 16) {
+      // Use IV directly as counter block
+      memcpy(counter, iv, 16);
+   } else {
+      return -1;  // Unsupported IV length
    }
 
-   se_ret = sgx_rijndael128GCM_decrypt(
+   se_ret = sgx_aes_ctr_decrypt(
       &key,
       ciphertext,
       ciphertext_len,
-      plaintext,
-      (uint8_t*)iv,
-      iv_len,
-      NULL,
-      0,
-      (const sgx_aes_gcm_128bit_tag_t *)tag
+      counter,        // Same 16-byte counter block
+      32,            // Increment lower 32 bits (or 128 for full counter)
+      plaintext
    );
 
    if (SGX_SUCCESS != se_ret) {
@@ -383,10 +413,10 @@ int encrypt_page_data(const uint8_t *plaintext_page,
                       uint8_t *encrypted_page)
 {
     sgx_status_t status;
-    uint8_t tag[HASH_SIZE];
+   //  uint8_t tag[HASH_SIZE];
     uint8_t iv[IV_SIZE];
     int ciphertext_len;
-    
+    memset(iv, 0, IV_SIZE);
     // Generate random non-zero IV
     generate_page_iv(page_addr, iv);
     
@@ -398,7 +428,7 @@ int encrypt_page_data(const uint8_t *plaintext_page,
         IV_SIZE,
         encrypted_page,
         &ciphertext_len,
-        tag,
+        NULL,
         HASH_SIZE
     );
     
@@ -407,7 +437,7 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     }
     
     // Append tag and IV to the encrypted page
-    memcpy(encrypted_page + page_size, tag, HASH_SIZE);
+   //  memcpy(encrypted_page + page_size, tag, HASH_SIZE);
     memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     return 0;
@@ -419,21 +449,25 @@ int decrypt_page_data(const uint8_t *encrypted_page,
                       uint8_t *plaintext_page)
 {
     sgx_status_t status;
-    uint8_t tag[HASH_SIZE];
+    //  uint8_t tag[HASH_SIZE];
     uint8_t iv[IV_SIZE];
     int plaintext_len;
     
     // Extract tag and IV from the encrypted page
-    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
+    //  memcpy(tag, encrypted_page + page_size, HASH_SIZE);
     memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
-    
+    //  we return -1 if iv is zero
+    uint8_t zero_iv[IV_SIZE];
+    memset(zero_iv, 0, IV_SIZE);
+    if (memcmp(iv, zero_iv, IV_SIZE) == 0) 
+        return -1; // Invalid IV
     // Decrypt the page data using SGX crypto
     status = symmetric_decrypt_aes_gcm128(
         encrypted_page,
         page_size,
         iv,
         IV_SIZE,
-        tag,
+        NULL,
         HASH_SIZE,
         plaintext_page,
         &plaintext_len

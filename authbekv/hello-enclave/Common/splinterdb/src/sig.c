@@ -163,8 +163,9 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     EVP_CIPHER_CTX *ctx;
     int len;
     int ciphertext_len;
-    uint8_t tag[HASH_SIZE];
+    // uint8_t tag[HASH_SIZE];
     uint8_t iv[IV_SIZE];
+    memset(iv, 0, IV_SIZE);
     
     // Generate random non-zero IV
     generate_page_iv(page_addr, iv);
@@ -175,22 +176,16 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     }
     
     // Initialize the encryption operation with AES-128-GCM
-    if (EVP_EncryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, NULL, NULL) != 1) {
+    if (EVP_EncryptInit_ex(ctx, EVP_aes_128_ctr(), NULL, page_aes_key, iv) != 1) {
         EVP_CIPHER_CTX_free(ctx);
         return -1;
     }
     
     // Set IV length
-    if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, IV_SIZE, NULL) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
-    
-    // Initialize key and IV
-    if (EVP_EncryptInit_ex(ctx, NULL, NULL, page_aes_key, iv) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
+    // if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, IV_SIZE, NULL) != 1) {
+    //     EVP_CIPHER_CTX_free(ctx);
+    //     return -1;
+    // }
     
     // Encrypt the plaintext
     if (EVP_EncryptUpdate(ctx, encrypted_page, &len, plaintext_page, page_size) != 1) {
@@ -206,14 +201,14 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     }
     ciphertext_len += len;
     
-    // Get the authentication tag
-    if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, HASH_SIZE, tag) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
+    // // Get the authentication tag
+    // if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, HASH_SIZE, tag) != 1) {
+    //     EVP_CIPHER_CTX_free(ctx);
+    //     return -1;
+    // }
     
-    // Append tag and IV to the encrypted page
-    memcpy(encrypted_page + page_size, tag, HASH_SIZE);
+    // // Append tag and IV to the encrypted page
+    // memcpy(encrypted_page + page_size, tag, HASH_SIZE);
     memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     EVP_CIPHER_CTX_free(ctx);
@@ -229,35 +224,36 @@ int decrypt_page_data(const uint8_t *encrypted_page,
     EVP_CIPHER_CTX *ctx;
     int len;
     int plaintext_len;
-    uint8_t tag[HASH_SIZE];
+    // uint8_t tag[HASH_SIZE];
     uint8_t iv[IV_SIZE];
     
     // Extract tag and IV from the encrypted page
-    memcpy(tag, encrypted_page + page_size, HASH_SIZE);
+    // memcpy(tag, encrypted_page + page_size, HASH_SIZE);
     memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
     
+    // if iv is zero, return -1
+    uint8_t zero_iv[IV_SIZE] = {0};
+    if (memcmp(iv, zero_iv, IV_SIZE) == 0) {
+        return -1; // Invalid IV
+    }
+
     // Create and initialize the context
     if (!(ctx = EVP_CIPHER_CTX_new())) {
         return -1;
     }
     
     // Initialize the decryption operation with AES-128-GCM
-    if (EVP_DecryptInit_ex(ctx, EVP_aes_128_gcm(), NULL, NULL, NULL) != 1) {
+    if (EVP_DecryptInit_ex(ctx, EVP_aes_128_ctr(), NULL, page_aes_key, iv) != 1) {
         EVP_CIPHER_CTX_free(ctx);
         return -1;
     }
     
-    // Set IV length
-    if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, IV_SIZE, NULL) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
+    // // Set IV length
+    // if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, IV_SIZE, NULL) != 1) {
+    //     EVP_CIPHER_CTX_free(ctx);
+    //     return -1;
+    // }
     
-    // Initialize key and IV
-    if (EVP_DecryptInit_ex(ctx, NULL, NULL, page_aes_key, iv) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
     
     // Decrypt the ciphertext
     if (EVP_DecryptUpdate(ctx, plaintext_page, &len, encrypted_page, page_size) != 1) {
@@ -266,11 +262,11 @@ int decrypt_page_data(const uint8_t *encrypted_page,
     }
     plaintext_len = len;
     
-    // Set the expected tag value
-    if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, HASH_SIZE, tag) != 1) {
-        EVP_CIPHER_CTX_free(ctx);
-        return -1;
-    }
+    // // Set the expected tag value
+    // if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_TAG, HASH_SIZE, tag) != 1) {
+    //     EVP_CIPHER_CTX_free(ctx);
+    //     return -1;
+    // }
     
     // Finalize the decryption and verify the tag
     if (EVP_DecryptFinal_ex(ctx, plaintext_page + len, &len) != 1) {

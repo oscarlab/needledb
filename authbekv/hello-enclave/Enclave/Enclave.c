@@ -257,10 +257,6 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             extract_page_signature(encrypted_buffer, page_size, signature);
             clockcache_store_encryption_tag(cc, handles[i], signature);
             
-            // print the last 12 byte of signature
-            platform_default_log("Page signature for addr %lu:, iv: %s, hash: %s, type: %d\n", 
-                                 page_addr, 
-                                 print_iv2((const char *)signature + HASH_SIZE), print_hash2((const char *)signature), type);
 
             // Copy only the encrypted page data (not the signature) to the untrusted cache
             memcpy(handles[i]->data, encrypted_buffer, page_size);
@@ -268,6 +264,9 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             platform_free(platform_get_heap_id(), encrypted_buffer);
          } else {
             platform_default_log("We don't encrypt page at addr: %lu\n", page_addr);
+            // we store the iv to 0
+            uint8_t signature[HASH_SIZE + IV_SIZE] = {0};
+            clockcache_store_encryption_tag(cc, handles[i], signature);
             memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size);
          }
       }
