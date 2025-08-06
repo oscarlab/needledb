@@ -204,7 +204,7 @@ laio_get_async_req(io_handle *ioh, bool blocking)
       }
       req = laio_get_kth_req(io, io->req_hand[tid]++);
       if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE)) {
-	return req;
+	      return req;
       }
    }
    // should not get here

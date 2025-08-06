@@ -26,6 +26,7 @@
 #include "timer_dev.h"
 #include "async.h"
 #include "mpmc.h"
+#include "x86intrin.h"
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -92,7 +93,7 @@ typedef struct {
 
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 4
+#define NUM_WORKER_THREADS 2
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
@@ -162,7 +163,6 @@ async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
 
    platform_assert(param->producer_id < NUM_WORKER_THREADS);
-
    bool ret = mpmc_enqueue(response_queue, param->producer_id, param->number);
    if(!ret) {
       platform_default_log("async callback enqueue failed\n");
@@ -198,16 +198,24 @@ static void pool_worker_thread(void *arg) {
    uint64 result;
    uint64 mask = 3;
    uint64 alternate = 0;
+   uint64 count = 0;
+   double rate;
+   uint64 start = _rdtsc();
    while(!g_shutdown_flag) {
       if(alternate & mask) {
          bool ret = mpmc_dequeue(submission_queue, alternate, &result);
          if(ret) {
+         count++;
+            if(count % 10000 == 0) {
+               uint64 end = _rdtsc();
+               platform_default_log("cycle diff %lu,  total count %lu\n", end - start, count);
+            }
             int          status;
             queue_entry* entry = &queue_entries[result];
 
             laio_handle* io = (laio_handle *)g_io;
             async_write_params[result].producer_id = producer_id;
-
+            
             if(entry->is_read) {
                io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
                io_set_callback(&async_write_params[result].iocb, async_callback);
