@@ -158,7 +158,6 @@ async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 
    platform_assert(res2 == 0);
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
-   platform_default_log("param is at %p, and param number is %lu\n", param, param->number);
    mpmc_enqueue(response_queue, 0, param->number);
 }
 

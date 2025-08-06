@@ -180,7 +180,6 @@ int authbekv_laio_cleanup(unsigned long count) {
    if(ret) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
-      platform_default_log("cleanup: trusted ptr is %p\n", req);
       laio_callback(req);
       mpmc_enqueue(untrusted_free_queue, 0, index);
    }
@@ -220,14 +219,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       authbekv_laio_cleanup(0);
    }
 
-
    queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
-   if(req->callback == NULL){
-      platform_assert(0);
-   } else {
-      platform_default_log("request is at %p, request callback is %p\n", req, req->callback);
-   }
 
    uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
    entry->count = count;
@@ -255,6 +248,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 }
 
 int authbekv_laio_cleanup_all() {
+   platform_sleep(1000000);
    uint32 index;
    platform_assert(mpmc_dequeue(untrusted_submission_queue, 0, &index) == FALSE); // make sure submission queue is empty - it almost guaranteed to be empty but there is currently no hard guarantee.
 
@@ -262,7 +256,6 @@ int authbekv_laio_cleanup_all() {
    while(mpmc_dequeue(untrusted_response_queue, 0, &index)) { // the correctness of this depends on if we have stopped all the producer threads
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
-      platform_default_log("cleanup: trusted ptr is %p\n", req);
       laio_callback(req);
       mpmc_enqueue(untrusted_free_queue, 0, index);
    }
