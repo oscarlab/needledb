@@ -197,10 +197,10 @@ static void pool_worker_thread(void *arg) {
             queue_entry* entry = &queue_entries[result];
 
             laio_handle* io = (laio_handle *)g_io;
-            io_prep_pwritev(&async_write_params->iocb, io->fd, entry->iovec, entry->count, entry->addr);
-            io_set_callback(&async_write_params->iocb, async_write_callback);
+            io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params[result].iocb, async_write_callback);
             do {
-               status = io_submit(io->ctx, 1, &async_write_params->iocb_p);
+               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
