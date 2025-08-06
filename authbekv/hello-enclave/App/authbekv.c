@@ -92,7 +92,7 @@ typedef struct {
 
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 2
+#define NUM_WORKER_THREADS 1
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
@@ -159,8 +159,9 @@ async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    platform_status status = STATUS_OK;
 
    platform_assert(res2 == 0);
-   platform_assert(param->producer_id < NUM_WORKER_THREADS);
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
+
+   platform_assert(param->producer_id < NUM_WORKER_THREADS);
    mpmc_enqueue(response_queue, param->producer_id, param->number);
 }
 

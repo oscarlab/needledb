@@ -20,7 +20,7 @@ _Static_assert(TEST_CONFIG_DEFAULT_PAGES_PER_EXTENT <= MAX_PAGES_PER_EXTENT,
    (TEST_CONFIG_DEFAULT_PAGES_PER_EXTENT * TEST_CONFIG_DEFAULT_PAGE_SIZE)
 
 // Determined empirically ... nothing scientific here
-#define TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH 512
+#define TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH 256
 
 // Provide sufficient disk, cache and memtable capacity to get somewhat
 // realistic configuration for most tests.
