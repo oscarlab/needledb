@@ -322,11 +322,12 @@ laio_cleanup_all(io_handle *ioh)
       req = laio_get_kth_req(io, i);
       int j = 0;
       while (req->busy) {
-         if(j % 1000000 == 0) {
-            platform_default_log("ok\n");
+         if(j % 20000000 == 0) {
+            platform_default_log("spending unusually long in laio_cleanup_all\n");
          }
          authbekv_laio_cleanup(0);
-         j++
+         platform_pause();
+         j++;
       }
          
    }

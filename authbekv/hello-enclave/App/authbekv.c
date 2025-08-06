@@ -99,6 +99,7 @@ static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
 static mpmc_queue_t*      submission_queue;
 static mpmc_queue_t*      response_queue;
 static mpmc_queue_t*      free_queue;
+static struct timespec    timeout = {0, 0};
 
 
 #define ASYNC_OP_READ (1)
@@ -170,22 +171,22 @@ async_write_cleanup(io_handle *ioh, uint64 count)
    int             status;
 
    io = (laio_handle *)ioh;
-   for (i = 0; ((count == 0) || (i < count)); i++) {
-      status = io_getevents(io->ctx, 0, 1, &event, NULL);
-      if (status < 0) {
-         platform_error_log("io_getevents failed with error: %s\n",
-                            strerror(-status));
-         i--;
-         continue;
-      }
-      if (status == 0)
-         break;
+
+   // Non-blocking check for events
+   status = io_getevents(io->ctx, 0, 1, &event, &timeout);
+
+   if (status < 0) { 
+      platform_default_log("io_getevents error: %s\n", strerror(-status));
+   } else if(status == 0) {
+      return;
+   } else {
       async_write_callback(io->ctx, event.obj, event.res, 0);
    }
 }
 
 static void pool_worker_thread(void *arg) {
-   platform_default_log("pool worker thread activated\n");
+   uint64 producer_id = (uint64) arg;
+   platform_default_log("pool worker thread activated with id %lu\n", producer_id);
    uint32 result;
    uint32 mask = 1;
    uint32 alternate = 0;
@@ -305,10 +306,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    g_shutdown_flag = 0;
 
    for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
-      uint64* pthread_arg = TYPED_ZALLOC(g_hid, pthread_arg);
       platform_default_log("Creating thread, assigning default queue %d\n", 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS));
       platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 
-                       pthread_arg, g_hid);
+                       (void*)(uint64)i, g_hid);
    }
 }
 

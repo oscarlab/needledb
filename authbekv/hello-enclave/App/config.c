@@ -20,7 +20,7 @@ _Static_assert(TEST_CONFIG_DEFAULT_PAGES_PER_EXTENT <= MAX_PAGES_PER_EXTENT,
    (TEST_CONFIG_DEFAULT_PAGES_PER_EXTENT * TEST_CONFIG_DEFAULT_PAGE_SIZE)
 
 // Determined empirically ... nothing scientific here
-#define TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH 256
+#define TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH 512
 
 // Provide sufficient disk, cache and memtable capacity to get somewhat
 // realistic configuration for most tests.
@@ -58,8 +58,8 @@ config_set_defaults(master_config *cfg)
       .cache_logfile            = "/mnt/authbekv.cache_log",
       .page_size                = TEST_CONFIG_DEFAULT_PAGE_SIZE,
       .extent_size              = TEST_CONFIG_DEFAULT_EXTENT_SIZE,
-      .io_flags                 = O_RDWR | O_CREAT | O_DIRECT,
-      //.io_flags                 = O_RDWR | O_CREAT,
+      // .io_flags                 = O_RDWR | O_CREAT | O_DIRECT,
+      .io_flags                 = O_RDWR | O_CREAT,
       .io_perms                 = 0755,
       .io_async_queue_depth     = TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH,
       .allocator_capacity       = GiB_TO_B(TEST_CONFIG_DEFAULT_DISK_SIZE_GB),
