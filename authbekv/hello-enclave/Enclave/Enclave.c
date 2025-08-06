@@ -175,13 +175,22 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
 }
 
 int authbekv_laio_cleanup(unsigned long count) {
-   uint32 index;
+   uint64 index;
    uint64 async_id = platform_get_async_id();
-   int ret = mpmc_dequeue(untrusted_response_queue, async_id, &index);
+   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+
+   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
    if(ret) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+
+      if(entry->is_read) {
+         for(int i = 0; i < entry->count; i++) {
+            memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
+         }
+      }
       laio_callback(req);
+       __sync_synchronize();
       mpmc_enqueue(untrusted_free_queue, async_id, index);
    }
    return 0;
@@ -190,9 +199,33 @@ int authbekv_laio_cleanup(unsigned long count) {
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
-   int ptr;
-   sgx_status_t status = ocall_fs_read_async(&ptr, req_ptr, count, addr);
-   platform_assert(status == SGX_SUCCESS && ptr == 0);
+   uint64 async_id = platform_get_async_id();
+   // platform_default_log("async id is set to be %lu\n");
+
+   uint64 index;
+   while(!mpmc_dequeue(untrusted_free_queue, async_id, &index)) {
+      authbekv_laio_cleanup(0);
+   }
+
+   queue_entry* entry = &untrusted_queue_entries[index]; 
+   io_async_req* req = (io_async_req*) req_ptr;
+
+   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+   entry->is_read = TRUE; 
+   entry->count = count;
+   entry->addr  = addr;
+   entry->trusted_req_ptr = req_ptr;
+   entry->bytes = req->bytes;
+   for (int i = 0; i < count; i++) {
+      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
+   }
+    __sync_synchronize();
+   bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
+   if(!ret) {
+      platform_default_log("failed enqueue at authbekv read async\n");
+      platform_assert(0);
+   }
+
    return 0;
 }
 
@@ -218,7 +251,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    uint64 async_id = platform_get_async_id();
    // platform_default_log("async id is set to be %lu\n");
 
-   uint32 index;
+   uint64 index;
    while(!mpmc_dequeue(untrusted_free_queue, async_id, &index)) {
       authbekv_laio_cleanup(0);
    }
@@ -226,7 +259,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
 
-   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
+   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+   entry->is_read = FALSE; 
    entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
@@ -238,6 +272,10 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
+   if(!ret) {
+      platform_default_log("failed enqueue at authbekv read async\n");
+      platform_assert(0);
+   }
    // laio_callback(req);
 
    // for (int k = 0; k < count; k++) {

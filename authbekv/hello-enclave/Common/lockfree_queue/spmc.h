@@ -10,20 +10,20 @@ typedef struct {
 
 typedef struct {
     spmc_counters_t counters; // aligned to 64 bytes to prevent false sharing of later fields
-    uint32 capacity;
-    uint32 mask;
-    uint32* indices;
+    uint64 capacity;
+    uint64 mask;
+    uint64* indices;
 } PLATFORM_CACHELINE_ALIGNED spmc_ring_t;
 
 static inline bool is_power_of_2(uint32 n) {
     return n && !(n & (n - 1));
 }
 
-bool spmc_ring_init(spmc_ring_t* ring, uint32 capacity, 
-                          uint32* initial_indices, uint32 num_indices);
+bool spmc_ring_init(spmc_ring_t* ring, uint64 capacity, 
+                          uint64* initial_indices, uint64 num_indices);
 
 void spmc_ring_destroy(spmc_ring_t* ring);
 
-bool spmc_enqueue(spmc_ring_t* ring, uint32 index);
+bool spmc_enqueue(spmc_ring_t* ring, uint64 index);
 
-bool spmc_dequeue(spmc_ring_t* ring, uint32* index);
+bool spmc_dequeue(spmc_ring_t* ring, uint64* index);

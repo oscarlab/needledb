@@ -200,7 +200,7 @@ laio_get_async_req(io_handle *ioh, bool blocking)
          }
          io->req_hand[tid] = __sync_fetch_and_add(&io->req_hand_base, 32)
             % io->cfg->async_queue_size;
-         laio_cleanup(ioh, 0);
+         authbekv_laio_cleanup(0);
       }
       req = laio_get_kth_req(io, io->req_hand[tid]++);
       if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE)) {

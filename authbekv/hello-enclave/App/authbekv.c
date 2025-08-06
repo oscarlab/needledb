@@ -92,7 +92,7 @@ typedef struct {
 
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 1
+#define NUM_WORKER_THREADS 4
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
@@ -153,7 +153,7 @@ void destroy_timer_task() {
 }
 
 void
-async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
+async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
    async_write_param   *param;
    platform_status status = STATUS_OK;
@@ -162,11 +162,16 @@ async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
 
    platform_assert(param->producer_id < NUM_WORKER_THREADS);
-   mpmc_enqueue(response_queue, param->producer_id, param->number);
+
+   bool ret = mpmc_enqueue(response_queue, param->producer_id, param->number);
+   if(!ret) {
+      platform_default_log("async callback enqueue failed\n");
+      platform_assert(0);
+   }
 }
 
 void
-async_write_cleanup(io_handle *ioh, uint64 count)
+async_cleanup(io_handle *ioh, uint64 count)
 {
    laio_handle    *io;
    struct io_event event = {0};
@@ -183,37 +188,50 @@ async_write_cleanup(io_handle *ioh, uint64 count)
    } else if(status == 0) {
       return;
    } else {
-      async_write_callback(io->ctx, event.obj, event.res, 0);
+      async_callback(io->ctx, event.obj, event.res, 0);
    }
 }
 
 static void pool_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_default_log("pool worker thread activated with id %lu\n", producer_id);
-   uint32 result;
-   uint32 mask = 1;
-   uint32 alternate = 0;
+   uint64 result;
+   uint64 mask = 3;
+   uint64 alternate = 0;
    while(!g_shutdown_flag) {
       if(alternate & mask) {
-         bool ret = mpmc_dequeue(submission_queue, alternate % NUM_ASYNC_THREADS, &result);
+         bool ret = mpmc_dequeue(submission_queue, alternate, &result);
          if(ret) {
             int          status;
             queue_entry* entry = &queue_entries[result];
 
             laio_handle* io = (laio_handle *)g_io;
             async_write_params[result].producer_id = producer_id;
-            io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
-            io_set_callback(&async_write_params[result].iocb, async_write_callback);
-            do {
-               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
-               if (status < 0) {
-                  platform_error_log("io_submit error %s\n", strerror(-status));
-               }
-               async_write_cleanup((io_handle*)g_io, 0);
-            } while (status != 1);
+
+            if(entry->is_read) {
+               io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+               io_set_callback(&async_write_params[result].iocb, async_callback);
+               do {
+                  status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+                  if (status < 0) {
+                     platform_error_log("io_submit error %s\n", strerror(-status));
+                  }
+                  async_cleanup((io_handle*)g_io, 0);
+               } while (status != 1);
+            } else {
+               io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+               io_set_callback(&async_write_params[result].iocb, async_callback);
+               do {
+                  status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+                  if (status < 0) {
+                     platform_error_log("io_submit error %s\n", strerror(-status));
+                  }
+                  async_cleanup((io_handle*)g_io, 0);
+               } while (status != 1);
+            }
          }
       } else {
-         async_write_cleanup((io_handle*)g_io, 0);
+         async_cleanup((io_handle*)g_io, 0);
       }
       alternate++;
    }
@@ -265,7 +283,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_assert(FALSE);
    }
 
-   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 }; // no bg threads
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 }; // no bg threads
    rc = test_init_task_system(g_hid, g_io, &g_ts, g_splinter_cfg->use_stats, TRUE,
          num_bg_threads);
    if (!SUCCESS(rc)) {
