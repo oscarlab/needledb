@@ -251,6 +251,7 @@ int authbekv_laio_cleanup(unsigned long count) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
       laio_callback(req);
+      platform_default_log("enqueuing index %u into free queue!\n", index);
       mpmc_enqueue(untrusted_free_queue, 0, index);
    }
    return 0;

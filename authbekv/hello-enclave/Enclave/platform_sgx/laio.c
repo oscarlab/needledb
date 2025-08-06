@@ -286,8 +286,8 @@ laio_cleanup(io_handle *ioh,
    uint64          i;
 #endif
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
-   // status = authbekv_laio_cleanup(count);
-   // platform_assert(status == 0);
+   status = authbekv_laio_cleanup(count);
+   platform_assert(status == 0);
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 
 #if 0

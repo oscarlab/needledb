@@ -390,6 +390,12 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
 
    char *buf = ocall_pread_buffers[tid];
    int ret = pread(g_io->fd, buf, bytes, addr);
+   if (ret == -1) {
+      platform_default_log("pread failed: errno=%d (%s)\n", errno, strerror(errno));
+      platform_default_log("Failed with: fd=%d, buf=%p, bytes=%lu, addr=%lu\n", 
+                           g_io->fd, ocall_pread_buffers[tid], bytes, addr);
+      platform_assert(0);
+   }
    *untrusted_buf = (void*)buf;
 
    read_time_ns += (host_nanos() - start);
@@ -414,7 +420,6 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
       platform_assert(0);
    }
    platform_default_log("%s is done\n", __func__);
-   platform_assert(0)
    return ret;
 }
 
