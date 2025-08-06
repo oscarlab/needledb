@@ -382,28 +382,17 @@ uint64 ocall_host_nanos() {
 unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
    uint64 start = host_nanos();
-   uint64 tid = platform_get_tid();
 
    // Make sure bytes and adddr are page-aligned
    platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
    platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
 
-   cache *cc = (cache*) g_cc;
-
-   int copied_len = 0;
    char *buf = ocall_pread_buffers[tid];
-   while (copied_len < bytes) {
-      page_reference ref = {.addr = addr + copied_len};
-      page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-      memcpy(buf + copied_len, ph->data, g_al.cfg->io_cfg->page_size);
-      cache_unget(cc, ph);
-      copied_len += g_al.cfg->io_cfg->page_size;
-   }
-   read_count += 1;
+   int ret = pread(io->fd, buf, bytes, addr);
    *untrusted_buf = (void*)buf;
 
    read_time_ns += (host_nanos() - start);
-   return bytes;
+   return ret;
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
@@ -414,36 +403,9 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
    platform_assert(bytes % page_size == 0);
    platform_assert(addr  % page_size == 0);
 
-   cache *cc = (cache *)g_cc;
-   int copied_len = 0;
-   while (copied_len < bytes) {
-      page_handle *ph;
-      page_handle tmp = { .disk_addr = addr + copied_len };
-      if (cache_present(cc, &tmp)) {
-         do {
-            page_reference ref = {.addr = addr + copied_len};
-            ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-            if (cache_claim(cc, ph)) {
-               break;
-            }
-            cache_unget(cc, ph);
-            ph = NULL;
-         } while (1);
-         cache_lock(cc, ph);
-      } else {
-         ph = cache_alloc(cc, addr + copied_len, PAGE_TYPE_MISC);
-      }
-      memcpy(ph->data, buf + copied_len, page_size);
-      cache_mark_dirty(cc, ph);
-      cache_unlock(cc, ph);
-      cache_unclaim(cc, ph);
-      cache_unget(cc, ph);
-      /* XXX: Maybe pass through whether this is sync?; what type for that matter? */
-      cache_page_sync(cc, ph, TRUE, PAGE_TYPE_MISC);
-      copied_len += page_size;
-   }
+   int ret = pwrite(io->fd, buf, bytes, addr);
    platform_default_log("%s is done\n", __func__);
-   return bytes;
+   return ret;
 }
 
 unsigned long ocall_malloc(int bytes)
@@ -857,12 +819,14 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
 
 void ocall_laio_cleanup(unsigned long count)
 {
+   platform_assert(0); // should never be used in current implementation;
   //platform_default_log("%s is caled\n", __func__);
-  cache_cleanup((cache*)g_cc);
+//   cache_cleanup((cache*)g_cc);
 }
 
 void ocall_laio_cleanup_all(void)
 {
+   platform_assert(0); // should never be used in current implementation;
   //cache_cleanup((cache*)g_cc);
   //platform_default_log("%s is caled, count_dirty=%d\n", __func__, cache_count_dirty((cache*)g_cc));
   //io_cleanup_all(g_cc->io);

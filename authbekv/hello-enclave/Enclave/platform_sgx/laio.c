@@ -146,14 +146,7 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
-   // ret is page_size if succeed, 0 if fail.
-   ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
-   if (bytes - ret != 0) {
-      // Case 1: ret = page_size, then we are reading remaining page
-      // Case 2: ret = 0, then we are still reading all pages
-      // ret will be equal to bytes in both cases
-      ret += authbekv_fs_pread(buf + ret, bytes - ret, addr + ret);
-   }
+   ret += authbekv_fs_pread(buf, bytes, addr);
 
    // platform_assert(ret == bytes); // authbekv_fs_pread already checks if return value is valid
    return STATUS_OK;
