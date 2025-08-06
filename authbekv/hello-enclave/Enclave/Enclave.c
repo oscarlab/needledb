@@ -226,7 +226,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
       if (handles[i] != NULL) {
          // Encrypt page data when copying from enclave to untrusted cache
          uint64_t page_addr = handles[i]->disk_addr;
-         if (page_addr != 0 && page_addr != 4096 && type != PAGE_TYPE_FILTER) {   
+         if (page_addr != 0 && page_addr != 4096 && type != PAGE_TYPE_FILTER && type != PAGE_TYPE_INDEX) {   
             int page_size = cc->cfg->io_cfg->page_size;
             platform_heap_id hid = platform_get_heap_id();
             
@@ -290,18 +290,18 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             }
             
             // Extract the TAG and IV from the encrypted buffer
-            uint8_t tag[HASH_SIZE];
+            // uint8_t tag[HASH_SIZE];
             uint8_t iv[IV_SIZE];
-            memcpy(tag, encrypted_buffer + page_size - HASH_SIZE - IV_SIZE, HASH_SIZE);
+            // memcpy(tag, encrypted_buffer + page_size - HASH_SIZE - IV_SIZE, HASH_SIZE);
             memcpy(iv, encrypted_buffer + page_size - IV_SIZE, IV_SIZE);
             
             // Store the TAG and IV at the beginning of the page data
-            memcpy(handles[i]->data, tag, HASH_SIZE);
+            // memcpy(handles[i]->data, tag, HASH_SIZE);
             memcpy(handles[i]->data + HASH_SIZE, iv, IV_SIZE);
             // Copy the encrypted page data after the TAG and IV
             memcpy(handles[i]->data + HASH_SIZE + IV_SIZE, encrypted_buffer, page_size - HASH_SIZE - IV_SIZE);
 
-            platform_default_log("tag: %s\n", print_hash2(tag));
+            platform_default_log("tag: %s\n", print_hash2(handles[i]->data));
             platform_default_log("iv: %s\n", print_iv2(iv));
             
             platform_free(platform_get_heap_id(), encrypted_buffer);

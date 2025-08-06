@@ -239,12 +239,14 @@ int decrypt_page_data(const uint8_t *encrypted_page,
 
     // Create and initialize the context
     if (!(ctx = EVP_CIPHER_CTX_new())) {
+        platform_default_log("Failed to create EVP_CIPHER_CTX\n");
         return -1;
     }
     
     // Initialize the decryption operation with AES-128-GCM
     if (EVP_DecryptInit_ex(ctx, EVP_aes_128_ctr(), NULL, page_aes_key, iv) != 1) {
         EVP_CIPHER_CTX_free(ctx);
+        platform_default_log("Failed to initialize decryption operation\n");
         return -1;
     }
     
@@ -258,6 +260,7 @@ int decrypt_page_data(const uint8_t *encrypted_page,
     // Decrypt the ciphertext
     if (EVP_DecryptUpdate(ctx, plaintext_page, &len, encrypted_page, page_size) != 1) {
         EVP_CIPHER_CTX_free(ctx);
+        platform_default_log("Failed to decrypt final block\n");
         return -1;
     }
     plaintext_len = len;
@@ -271,6 +274,7 @@ int decrypt_page_data(const uint8_t *encrypted_page,
     // Finalize the decryption and verify the tag
     if (EVP_DecryptFinal_ex(ctx, plaintext_page + len, &len) != 1) {
         EVP_CIPHER_CTX_free(ctx);
+        platform_default_log("Failed to decrypt final block\n");
         return -1;
     }
     plaintext_len += len;

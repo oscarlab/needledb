@@ -192,7 +192,8 @@ routing_get_header(cache          *cc,
       filter_addr
       + cache_config_page_size(cfg->cache_cfg) * (index / addrs_per_page);
    page_reference ref = {.addr = index_addr};
-   page_handle *index_page = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+   // page_handle *index_page = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+   page_handle *index_page = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
    uint64 hdr_raw_addr = ((uint64 *)index_page->data)[index % addrs_per_page];
 
    platform_assert(hdr_raw_addr != 0);
@@ -491,11 +492,13 @@ routing_filter_add(cache           *cc,
    page_handle *index_page[MAX_PAGES_PER_EXTENT];
    uint64       index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
    platform_assert(index_addr % extent_size == 0);
-   index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_FILTER);
+   // index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_FILTER);
+   index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_INDEX);
    for (uint64 i = 1; i < pages_per_extent; i++) {
       uint64 next_index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
       platform_assert(next_index_addr == index_addr + i * page_size);
-      index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_FILTER);
+      // index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_FILTER);
+      index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_INDEX);
    }
    filter->addr = index_addr;
 
@@ -732,8 +735,10 @@ routing_filter_prefetch(cache          *cc,
         index_page_no++) {
       uint64       index_addr = filter->addr + index_page_no;
       page_reference ref = {.addr = index_addr};
+      // page_handle *index_page =
+      //    cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
       page_handle *index_page =
-         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
       platform_assert(index_no < num_indices);
 
       uint64 max_index_no;
@@ -753,7 +758,8 @@ routing_filter_prefetch(cache          *cc,
             hdr_raw_addr
             - (hdr_raw_addr % cache_config_extent_size(cfg->cache_cfg));
          if (extent_addr != last_extent_addr) {
-            cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
+            // cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
+            cache_prefetch(cc, extent_addr, PAGE_TYPE_INDEX);
             last_extent_addr = extent_addr;
          }
       }
@@ -1357,8 +1363,10 @@ routing_filter_print_index(cache          *cc,
          filter_addr
          + cache_config_page_size(cfg->cache_cfg) * (i / addrs_per_page);
       page_reference ref = { .addr = index_addr };
+      // page_handle *index_page =
+      //    cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
       page_handle *index_page =
-         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
       platform_default_log("index 0x%lx: %lu\n",
                            i,
                            ((uint64 *)index_page->data)[i % addrs_per_page]);
