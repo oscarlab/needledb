@@ -297,6 +297,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
+      async_write_params[i].number = i;
    }
 
    free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
