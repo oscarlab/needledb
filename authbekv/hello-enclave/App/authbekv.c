@@ -87,11 +87,12 @@ typedef struct {
    struct iocb    iocb;         // laio callback
    struct iocb   *iocb_p;       // laio callback pointer
    uint64         number;       // The index - enqueue this into response queue
-} async_write_param;
+   uint64         producer_id;
+} PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 1
+#define NUM_WORKER_THREADS 2
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
@@ -158,8 +159,9 @@ async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    platform_status status = STATUS_OK;
 
    platform_assert(res2 == 0);
+   platform_assert(param->producer_id < NUM_WORKER_THREADS);
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
-   mpmc_enqueue(response_queue, 0, param->number);
+   mpmc_enqueue(response_queue, param->producer_id, param->number);
 }
 
 void
@@ -192,12 +194,13 @@ static void pool_worker_thread(void *arg) {
    uint32 alternate = 0;
    while(!g_shutdown_flag) {
       if(alternate & mask) {
-         bool ret = mpmc_dequeue(submission_queue, alternate % NUM_ENCLAVE_THREADS, &result);
+         bool ret = mpmc_dequeue(submission_queue, alternate % NUM_ASYNC_THREADS, &result);
          if(ret) {
             int          status;
             queue_entry* entry = &queue_entries[result];
 
             laio_handle* io = (laio_handle *)g_io;
+            async_write_params[result].producer_id = producer_id;
             io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
             io_set_callback(&async_write_params[result].iocb, async_write_callback);
             do {
@@ -306,7 +309,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    g_shutdown_flag = 0;
 
    for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
-      platform_default_log("Creating thread, assigning default queue %d\n", 0 + i * (NUM_ASYNC_THREADS / NUM_WORKER_THREADS));
+      platform_default_log("Creating thread, assigning default queue %d\n", i);
       platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 
                        (void*)(uint64)i, g_hid);
    }
