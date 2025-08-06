@@ -27,6 +27,7 @@ data_config               data_cfg;
 splinterdb                *spl; 
 platform_heap_handle      hh;
 platform_heap_id          hid;
+static uint64             assignment_counter;
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
@@ -81,12 +82,17 @@ int authbekv_init() {
   */
   platform_set_tid_untrusted(untrusted_tid);
 
+  uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
+  platform_set_async_id(async_id);
+  platform_default_log("async id is set to be %lu\n", platform_get_async_id());
+
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
   ocall_deregister_thread();
+  __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
   return 0;
 }
 

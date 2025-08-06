@@ -214,6 +214,9 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    // io_async_req *req = (io_async_req *)req_ptr;
 
    // platform_assert(req->count == count);
+   uint64 async_id = platform_get_async_id();
+   // platform_default_log("async id is set to be %lu\n");
+
    uint32 index;
    while(!mpmc_dequeue(untrusted_free_queue, 0, &index)) {
       authbekv_laio_cleanup(0);

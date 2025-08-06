@@ -169,6 +169,20 @@ platform_set_tid_untrusted(threadid t)
    untrusted_tid = t;
 }
 
+static inline threadid
+platform_get_async_id()
+{
+   extern __thread uint64 async_id;
+   return async_id;
+}
+
+static inline void
+platform_set_async_id(uint64 t)
+{
+   extern __thread threadid  async_id;
+   async_id = t;
+}
+
 static inline void
 platform_yield()
 {}
