@@ -230,14 +230,6 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    platform_default_log("index = %u\n", index);
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, 0, index);
-   while(TRUE) {
-      uint32 index_2;
-      ret = mpmc_dequeue(untrusted_response_queue, 0, &index_2);
-      if(ret) {
-         platform_default_log("successfully received an response from response queue!\n");
-         platform_assert(0);
-      }
-   }
    // laio_callback(req);
 
    // for (int k = 0; k < count; k++) {
@@ -252,8 +244,15 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 }
 
 int authbekv_laio_cleanup(unsigned long count) {
-   sgx_status_t status = ocall_laio_cleanup(count);
-   platform_assert(status == SGX_SUCCESS);
+   uint32 index;
+   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
+   if(ret) {
+      platform_default_log("successfully received an response from response queue!\n");
+      queue_entry* entry = &untrusted_queue_entries[index]; 
+      io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+      laio_callback(req);
+      mpmc_enqueue(untrusted_free_queue, 0, index);
+   }
    return 0;
 }
 

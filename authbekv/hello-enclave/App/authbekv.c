@@ -204,19 +204,18 @@ static void pool_worker_thread(void *arg) {
             platform_default_log("accessing %p, starting memory address of disk write: %p\n", &entry->iovec[0], entry->iovec[0].iov_base);
             io_prep_pwritev(&async_write_params->iocb, io->fd, entry->iovec, entry->count, entry->addr);
             io_set_callback(&async_write_params->iocb, async_write_callback);
-            // // do {
+            do {
                status = io_submit(io->ctx, 1, &async_write_params->iocb_p);
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
-            //    io_cleanup((io_handle*) g_io, 0);
-            // } while (status != 1);
+               async_write_cleanup((io_handle*)g_io, 0);
+            } while (status != 1);
          }
       } else {
          async_write_cleanup((io_handle*)g_io, 0);
       }
       alternate++;
-      platform_sleep(1000000);
    }
 }
 
@@ -382,13 +381,14 @@ uint64 ocall_host_nanos() {
 unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
    uint64 start = host_nanos();
+   threadid tid = platform_get_tid();
 
    // Make sure bytes and adddr are page-aligned
    platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
    platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
 
    char *buf = ocall_pread_buffers[tid];
-   int ret = pread(io->fd, buf, bytes, addr);
+   int ret = pread(g_io->fd, buf, bytes, addr);
    *untrusted_buf = (void*)buf;
 
    read_time_ns += (host_nanos() - start);
@@ -397,14 +397,23 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
 {
+   threadid tid = platform_get_tid();
    int page_size = g_al.cfg->io_cfg->page_size;
    platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
    // Make sure bytes and adddr are page-aligned
    platform_assert(bytes % page_size == 0);
    platform_assert(addr  % page_size == 0);
 
-   int ret = pwrite(io->fd, buf, bytes, addr);
+   memcpy(ocall_pread_buffers[tid], buf, bytes);
+   int ret = pwrite(g_io->fd, ocall_pread_buffers[tid], bytes, addr);
+   if (ret == -1) {
+      platform_default_log("pwrite failed: errno=%d (%s)\n", errno, strerror(errno));
+      platform_default_log("Failed with: fd=%d, buf=%p, bytes=%lu, addr=%lu\n", 
+                           g_io->fd, ocall_pread_buffers[tid], bytes, addr);
+      platform_assert(0);
+   }
    platform_default_log("%s is done\n", __func__);
+   platform_assert(0)
    return ret;
 }
 
@@ -441,7 +450,7 @@ int ocall_io_destroy(void)
 void ocall_pread_buffer_setup(void) {
    platform_default_log("Setting up ocall buffers for pread\n");
    for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(), ocall_pread_buffers[i], g_al.cfg->io_cfg->page_size * 256);
+       ocall_pread_buffers[i] = platform_aligned_zalloc(platform_get_heap_id(), g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);
        platform_assert(ocall_pread_buffers[i] != NULL);
    }
 }
