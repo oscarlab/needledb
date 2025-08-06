@@ -153,13 +153,11 @@ void destroy_timer_task() {
 void
 async_write_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
-   platform_default_log("callback is successfully triggered!\n");
    async_write_param   *param;
    platform_status status = STATUS_OK;
 
    platform_assert(res2 == 0);
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
-   platform_default_log("enqueuing index %lu into response queue!\n", param->number);
    mpmc_enqueue(response_queue, 0, param->number);
 }
 
@@ -195,13 +193,10 @@ static void pool_worker_thread(void *arg) {
       if(alternate & mask) {
          bool ret = mpmc_dequeue(submission_queue, 0, &result);
          if(ret) {
-            platform_default_log("entering io_processing\n");
             int          status;
-            platform_default_log("queue entries is at %p,  index is %u\n", queue_entries, result);
             queue_entry* entry = &queue_entries[result];
 
             laio_handle* io = (laio_handle *)g_io;
-            platform_default_log("accessing %p, starting memory address of disk write: %p\n", &entry->iovec[0], entry->iovec[0].iov_base);
             io_prep_pwritev(&async_write_params->iocb, io->fd, entry->iovec, entry->count, entry->addr);
             io_set_callback(&async_write_params->iocb, async_write_callback);
             do {
@@ -284,7 +279,6 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
    // Test Queue Entries Initialization
    uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
-   platform_default_log("queue entries is located at %p\n", queue_entries);
    
 
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
@@ -301,7 +295,6 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    }
 
    free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
-   platform_default_log("free_queue is at %p\n", free_queue);
    submission_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    response_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
@@ -477,7 +470,6 @@ void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrust
    *untrusted_ts = (uint64) g_ts;
    *untrusted_submission_queue = (uint64) submission_queue;
    *untrusted_response_queue = (uint64) response_queue;
-   platform_default_log("ocall get ptr - free_queue is at %p\n", free_queue);
    *untrusted_free_queue = (uint64) free_queue;
    *untrusted_queue_entries = (uint64) queue_entries;
 }

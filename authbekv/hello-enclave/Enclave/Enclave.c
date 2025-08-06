@@ -174,6 +174,18 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
    return 0;
 }
 
+int authbekv_laio_cleanup(unsigned long count) {
+   uint32 index;
+   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
+   if(ret) {
+      queue_entry* entry = &untrusted_queue_entries[index]; 
+      io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+      laio_callback(req);
+      mpmc_enqueue(untrusted_free_queue, 0, index);
+   }
+   return 0;
+}
+
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
@@ -203,11 +215,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    // platform_assert(req->count == count);
    uint32 index;
-   platform_default_log("trying the first dequeue\n");
-   platform_default_log("untrusted_free_queue is at %p in untrusted \n", untrusted_free_queue);
    while(!mpmc_dequeue(untrusted_free_queue, 0, &index)) {
-      // TODO: Implement io_cleanup as clearing up response queue!
-      platform_assert(0);
+      authbekv_laio_cleanup(0);
    }
 
 
@@ -219,15 +228,11 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
    entry->bytes = req->bytes;
-   platform_default_log("set count to be %lu, set bytes to be %lu\n", entry->count , entry->bytes);
    for (int i = 0; i < count; i++) {
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
       entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
-      platform_default_log("copied into buffer %p from %lu\n",  &entry->buffer[i * page_size], req->iovec[i].iov_base);
-      platform_default_log("accessing %p,  the iovec is set to be %p\n", &entry->iovec[i] , entry->iovec[i].iov_base);
    }
 
-   platform_default_log("index = %u\n", index);
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, 0, index);
    // laio_callback(req);
@@ -240,20 +245,6 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    //    clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
    // }
 
-   return 0;
-}
-
-int authbekv_laio_cleanup(unsigned long count) {
-   uint32 index;
-   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
-   if(ret) {
-      platform_default_log("successfully received an response from response queue!\n");
-      queue_entry* entry = &untrusted_queue_entries[index]; 
-      io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
-      laio_callback(req);
-      platform_default_log("enqueuing index %u into free queue!\n", index);
-      mpmc_enqueue(untrusted_free_queue, 0, index);
-   }
    return 0;
 }
 
