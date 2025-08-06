@@ -311,6 +311,10 @@ laio_cleanup(io_handle *ioh,
 void
 laio_cleanup_all(io_handle *ioh)
 {
+   int status;
+
+   status = authbekv_laio_cleanup_all();
+   platform_assert(status == 0);
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
    // int status;
    // laio_handle  *io;
