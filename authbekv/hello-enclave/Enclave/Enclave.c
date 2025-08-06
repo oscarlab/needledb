@@ -176,12 +176,13 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
 
 int authbekv_laio_cleanup(unsigned long count) {
    uint32 index;
-   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
+   uint64 async_id = platform_get_async_id();
+   int ret = mpmc_dequeue(untrusted_response_queue, async_id, &index);
    if(ret) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
       laio_callback(req);
-      mpmc_enqueue(untrusted_free_queue, 0, index);
+      mpmc_enqueue(untrusted_free_queue, async_id, index);
    }
    return 0;
 }
@@ -218,7 +219,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    // platform_default_log("async id is set to be %lu\n");
 
    uint32 index;
-   while(!mpmc_dequeue(untrusted_free_queue, 0, &index)) {
+   while(!mpmc_dequeue(untrusted_free_queue, async_id, &index)) {
       authbekv_laio_cleanup(0);
    }
 
@@ -236,7 +237,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    }
 
     __sync_synchronize();
-   bool ret = mpmc_enqueue(untrusted_submission_queue, 0, index);
+   bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
    // laio_callback(req);
 
    // for (int k = 0; k < count; k++) {

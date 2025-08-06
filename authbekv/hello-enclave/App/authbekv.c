@@ -90,7 +90,7 @@ typedef struct {
 } async_write_param;
 
 #define NUM_QUEUE_ENTRIES 1024
-#define NUM_ASYNC_THREADS 1
+#define NUM_ASYNC_THREADS 4
 #define NUM_WORKER_THREADS 1
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
@@ -191,7 +191,7 @@ static void pool_worker_thread(void *arg) {
    uint32 alternate = 0;
    while(!g_shutdown_flag) {
       if(alternate & mask) {
-         bool ret = mpmc_dequeue(submission_queue, 0, &result);
+         bool ret = mpmc_dequeue(submission_queue, alternate % NUM_ENCLAVE_THREADS, &result);
          if(ret) {
             int          status;
             queue_entry* entry = &queue_entries[result];
@@ -296,7 +296,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
    free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
    submission_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(NUM_WORKER_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
