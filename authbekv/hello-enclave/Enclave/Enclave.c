@@ -262,6 +262,49 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             memcpy(handles[i]->data, encrypted_buffer, page_size);
             
             platform_free(platform_get_heap_id(), encrypted_buffer);
+         } else if (type == PAGE_TYPE_FILTER) {
+            // For filter pages, store the TAG and IV at the beginning of the page data
+            int page_size = cc->cfg->io_cfg->page_size;
+            platform_heap_id hid = platform_get_heap_id();
+            
+            // Allocate temporary buffer for encrypted data + IV + TAG
+            uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), 
+                                                         encrypted_buffer, 
+                                                         page_size + HASH_SIZE + IV_SIZE);
+            if (!encrypted_buffer) {
+               platform_default_log("Failed to allocate encryption buffer for filter page\n");
+               platform_assert(0);
+            }
+            
+            platform_default_log("Encrypting filter page data for addr %lu, size %d\n", 
+                                 page_addr, page_size);
+            // Encrypt the page data (excluding the space for TAG and IV)
+            int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base + HASH_SIZE + IV_SIZE, 
+                                                page_size - HASH_SIZE - IV_SIZE, 
+                                                addr, 
+                                                encrypted_buffer);
+            if (encrypt_result != 0) {
+               platform_free(platform_get_heap_id(), encrypted_buffer);
+               platform_default_log("Filter page encryption failed: %d for addr %lu\n", encrypt_result, addr);
+               platform_assert(0);
+            }
+            
+            // Extract the TAG and IV from the encrypted buffer
+            uint8_t tag[HASH_SIZE];
+            uint8_t iv[IV_SIZE];
+            memcpy(tag, encrypted_buffer + page_size - HASH_SIZE - IV_SIZE, HASH_SIZE);
+            memcpy(iv, encrypted_buffer + page_size - IV_SIZE, IV_SIZE);
+            
+            // Store the TAG and IV at the beginning of the page data
+            memcpy(handles[i]->data, tag, HASH_SIZE);
+            memcpy(handles[i]->data + HASH_SIZE, iv, IV_SIZE);
+            // Copy the encrypted page data after the TAG and IV
+            memcpy(handles[i]->data + HASH_SIZE + IV_SIZE, encrypted_buffer, page_size - HASH_SIZE - IV_SIZE);
+
+            platform_default_log("tag: %s\n", print_hash2(tag));
+            platform_default_log("iv: %s\n", print_iv2(iv));
+            
+            platform_free(platform_get_heap_id(), encrypted_buffer);
          } else {
             platform_default_log("We don't encrypt page at addr: %lu\n", page_addr);
             // we store the iv to 0

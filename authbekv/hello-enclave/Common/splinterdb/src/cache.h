@@ -233,6 +233,7 @@ typedef struct cache_ops {
    page_get_fn          page_get;
    page_get_no_auth_fn  page_get_no_auth;
    page_get_fn          page_get_selfauth;
+   page_get_fn          page_get_selfdecrypt;
    page_get_async_fn    page_get_async;
    page_async_done_fn   page_async_done;
    page_generic_fn      page_unget;
@@ -319,6 +320,15 @@ cache_get_self_auth(cache *cc, page_reference *ref, bool blocking, page_type typ
    //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
    //}
    return cc->ops->page_get_selfauth(cc, ref, blocking, type, succeed);
+}
+
+static inline page_handle *
+cache_get_self_decrypt(cache *cc, page_reference *ref, bool blocking, page_type type, bool *succeed)
+{
+   //if (enable_print) {
+   //   platform_default_log("%s cache_get ref->addr=%lu\n", __func__, ref->addr);
+   //}
+   return cc->ops->page_get_selfdecrypt(cc, ref, blocking, type, succeed);
 }
 
 static inline void

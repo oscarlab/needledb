@@ -40,7 +40,7 @@ typedef struct ONDISK routing_bucket_hdr {
 #define MAX_BUCKETS_PER_PAGE (11)
 
 typedef struct filter_page_hdr {
-   char   sig[HASH_SIZE];
+   char   sig[HASH_SIZE + IV_SIZE];
    uint64 filter_id;
    uint64 bucket_id;
    uint8  num_buckets_in_page;
@@ -200,7 +200,8 @@ routing_get_header(cache          *cc,
    uint64 header_addr = hdr_raw_addr - hdr_page_offset;
 
    page_reference ref1 = {.addr = header_addr};
-   *filter_page                = cache_get_self_auth(cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
+   // *filter_page                = cache_get_self_auth(cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
+   *filter_page                = cache_get_self_decrypt(cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
    filter_page_hdr *filter_hdr = (filter_page_hdr *)((*filter_page)->data);
    // (1) verify filter_id matches
    platform_assert(filter_hdr->filter_id == filter_id);
