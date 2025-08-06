@@ -313,8 +313,16 @@ laio_cleanup_all(io_handle *ioh)
 {
    int status;
 
-   status = authbekv_laio_cleanup_all();
-   platform_assert(status == 0);
+   laio_handle  *io;
+   uint64        i;
+   io_async_req *req;
+
+   io = (laio_handle *)ioh;
+   for (i = 0; i < io->cfg->async_queue_size; i++) {
+      req = laio_get_kth_req(io, i);
+      while (req->busy)
+         authbekv_laio_cleanup(0);
+   }
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
    // int status;
    // laio_handle  *io;
