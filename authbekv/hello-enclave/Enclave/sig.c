@@ -312,17 +312,27 @@ void hash_bench() {
       opaque_ghash_4kib(data, 4096, sig);
    }
    uint64_t end = platform_get_timestamp();
-   
-   platform_default_log("hash_bench: %lu ns for 100000 hashes\n", end - start);
+   uint64_t duration = end - start;
+   platform_default_log("hash_bench: %lu ns for 100000 hashes\n", duration);
+   platform_default_log("hash_bench: %lu ns per hash\n", duration / 100000);
 }
 
 void encryption_bench() {
+    
    const int page_size = 4096;
-   const int iterations = 10000;  // Fewer iterations since encryption is more expensive
+   const int iterations = 100000;  // Fewer iterations since encryption is more expensive
    
-   uint8_t plaintext[page_size];
-   uint8_t encrypted[page_size + ENCRYPTION_META_SIZE];
-   uint8_t decrypted[page_size];
+   platform_heap_handle g_hh;
+   platform_heap_id g_hid;
+   platform_status rc = platform_heap_create(platform_get_module_id(), 2 * GiB, &g_hh, &g_hid);
+   platform_assert_status_ok(rc);
+   platform_buffer_create(page_size + ENCRYPTION_META_SIZE, g_hh, g_hid);
+
+   uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(g_hid, encrypted_buffer, page_size * 3 + ENCRYPTION_META_SIZE);
+
+   uint8_t *plaintext = encrypted_buffer;
+   uint8_t *encrypted = encrypted_buffer + page_size;
+   uint8_t *decrypted = encrypted_buffer + 2 * page_size + ENCRYPTION_META_SIZE;
    
    // Initialize test data
    memset(plaintext, 0xAB, page_size);
@@ -362,11 +372,12 @@ void encryption_bench() {
    uint64_t decrypt_time = decrypt_end - decrypt_start;
    
    platform_default_log("encryption_bench results:\n");
-   platform_default_log("  Encryption: %lu ns total, %lu ns per 4KB page\n", 
+   platform_default_log("Iterations: %d\n", iterations);
+   platform_default_log("Encryption: %lu ns total, %lu ns per 4KB page\n", 
                          encrypt_time, encrypt_time / iterations);
-   platform_default_log("  Decryption: %lu ns total, %lu ns per 4KB page\n", 
+   platform_default_log("Decryption: %lu ns total, %lu ns per 4KB page\n", 
                          decrypt_time, decrypt_time / iterations);
-   platform_default_log("  Total crypto: %lu ns per page (encrypt+decrypt)\n", 
+   platform_default_log("Total crypto: %lu ns per page (encrypt+decrypt)\n", 
                          (encrypt_time + decrypt_time) / iterations);
 }
 
