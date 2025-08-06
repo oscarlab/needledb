@@ -19,10 +19,14 @@
 #include <string.h>
 #include <math.h>
 
+#include "platform_inline.h"
+#include "ref.h"
 #include "sig.h"
 #include "poison.h"
 
 #define ROUTING_FPS_PER_PAGE 4096
+
+extern char* print_hash(const char* hash);
 
 /*
  *----------------------------------------------------------------------
@@ -480,13 +484,14 @@ routing_filter_add(cache           *cc,
    // we use a mini_allocator to obtain pages
    allocator      *al = cache_allocator(cc);
    uint64          meta_head;
-   platform_status rc = allocator_alloc(al, &meta_head, PAGE_TYPE_FILTER);
+   // platform_status rc = allocator_alloc(al, &meta_head, PAGE_TYPE_FILTER);
+   platform_status rc = allocator_alloc(al, &meta_head, PAGE_TYPE_INDEX);
    platform_assert_status_ok(rc);
    filter->meta_head = meta_head;
    // filters use an unkeyed mini allocator
    mini_allocator mini;
-   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_FILTER, FALSE);
-
+   // mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_FILTER, FALSE);
+   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_INDEX, FALSE);
    // set up the index pages
    uint64       addrs_per_page = page_size / sizeof(uint64);
    page_handle *index_page[MAX_PAGES_PER_EXTENT];
@@ -648,9 +653,10 @@ routing_filter_add(cache           *cc,
          uint64 encoding_size = (fps_added + index_size - 1) / 8 + 4;
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
-            trunk_hmac(filter_page->data + HASH_SIZE,
-                       cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+            trunk_hmac(filter_page->data + HASH_SIZE + IV_SIZE,
+                       cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
+            platform_default_log("New filter, calculating hmac for old page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
             filter_page = cache_alloc(cc, addr, PAGE_TYPE_FILTER);
@@ -703,9 +709,10 @@ routing_filter_add(cache           *cc,
       }
    }
    debug_assert(fp_no == num_new_unique_fp);
-   trunk_hmac(filter_page->data + HASH_SIZE,
-              cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+   trunk_hmac(filter_page->data + HASH_SIZE + IV_SIZE,
+              cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
               filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
+   platform_default_log("Calculating hmac for page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
    for (uint64 i = 0; i < pages_per_extent; i++) {

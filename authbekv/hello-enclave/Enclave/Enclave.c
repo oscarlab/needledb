@@ -8,6 +8,7 @@
 #include "platform.h"
 
 #include "config.h"
+#include "platform_inline.h"
 #include "splinterdb/data.h"
 #include "splinterdb/splinterdb.h"
 #include "splinterdb/default_data_config.h"
@@ -263,6 +264,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             
             platform_free(platform_get_heap_id(), encrypted_buffer);
          } else if (type == PAGE_TYPE_FILTER) {
+            const char* sig_ptr = (const char*)req->iovec[i].iov_base;
+            platform_default_log("Before encryption, filter page %lu, sig: %s\n", page_addr, print_hash2(sig_ptr));
             // For filter pages, store the TAG and IV at the beginning of the page data
             int page_size = cc->cfg->io_cfg->page_size;
             platform_heap_id hid = platform_get_heap_id();
@@ -297,6 +300,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             
             // Store the TAG and IV at the beginning of the page data
             // memcpy(handles[i]->data, tag, HASH_SIZE);
+            memcpy(handles[i]->data, sig_ptr, HASH_SIZE);
             memcpy(handles[i]->data + HASH_SIZE, iv, IV_SIZE);
             // Copy the encrypted page data after the TAG and IV
             memcpy(handles[i]->data + HASH_SIZE + IV_SIZE, encrypted_buffer, page_size - HASH_SIZE - IV_SIZE);

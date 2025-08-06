@@ -13,6 +13,7 @@
 #include "allocator.h"
 #include "clockcache.h"
 #include "io.h"
+#include "ref.h"
 #include "task.h"
 
 #include <stddef.h>
@@ -2532,7 +2533,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
             platform_free(platform_get_heap_id(), encrypted_buffer);
          }
          if (type == PAGE_TYPE_FILTER) {
-            r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+            r = trunk_hmac(entry->page.data + HASH_SIZE + IV_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
             platform_assert(r == 0);
          } else if (!clockcache_page_skip_check(type)) {
             platform_assert(type != PAGE_TYPE_MEMTABLE);
