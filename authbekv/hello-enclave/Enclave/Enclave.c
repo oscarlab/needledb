@@ -180,6 +180,7 @@ int authbekv_laio_cleanup(unsigned long count) {
    if(ret) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+      platform_default_log("cleanup: trusted ptr is %p\n", req);
       laio_callback(req);
       mpmc_enqueue(untrusted_free_queue, 0, index);
    }
@@ -222,6 +223,11 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
+   if(req->callback == NULL){
+      platform_assert(0);
+   } else {
+      platform_default_log("request is at %p, request callback is %p\n", req, req->callback);
+   }
 
    uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size; 
    entry->count = count;
