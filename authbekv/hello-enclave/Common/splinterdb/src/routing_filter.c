@@ -656,7 +656,7 @@ routing_filter_add(cache           *cc,
             trunk_hmac(filter_page->data + HASH_SIZE + IV_SIZE,
                        cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
-            platform_default_log("New filter, calculating hmac for old page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
+            // platform_default_log("New filter, calculating hmac for old page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
             filter_page = cache_alloc(cc, addr, PAGE_TYPE_FILTER);
@@ -712,7 +712,7 @@ routing_filter_add(cache           *cc,
    trunk_hmac(filter_page->data + HASH_SIZE + IV_SIZE,
               cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
               filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
-   platform_default_log("Calculating hmac for page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
+   // platform_default_log("Calculating hmac for page %lu, hash: %s\n", filter_page->disk_addr, print_hash(filter_hdr->sig));
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
    for (uint64 i = 0; i < pages_per_extent; i++) {

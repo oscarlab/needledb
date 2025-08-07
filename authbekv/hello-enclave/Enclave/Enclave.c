@@ -179,7 +179,7 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    int ptr;
    sgx_status_t status = ocall_fs_read_async(&ptr, req_ptr, count, addr);
    platform_assert(status == SGX_SUCCESS && ptr == 0);
-   platform_default_log("async read addr: %lu, count: %lu\n", addr, count);
+   // platform_default_log("async read addr: %lu, count: %lu\n", addr, count);
    return 0;
 }
 
@@ -240,8 +240,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                platform_assert(0);
             }
             
-            platform_default_log("Encrypting page data for addr %lu, size %d\n", 
-                                 page_addr, page_size);
+            // platform_default_log("Encrypting page data for addr %lu, size %d\n", 
+            //                      page_addr, page_size);
             // Encrypt the page data
             int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base, 
                                                 page_size, 
@@ -265,7 +265,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             platform_free(platform_get_heap_id(), encrypted_buffer);
          } else if (type == PAGE_TYPE_FILTER) {
             const char* sig_ptr = (const char*)req->iovec[i].iov_base;
-            platform_default_log("Before encryption, filter page %lu, sig: %s\n", page_addr, print_hash2(sig_ptr));
+            // platform_default_log("Before encryption, filter page %lu, sig: %s\n", page_addr, print_hash2(sig_ptr));
             // For filter pages, store the TAG and IV at the beginning of the page data
             int page_size = cc->cfg->io_cfg->page_size;
             platform_heap_id hid = platform_get_heap_id();
@@ -279,8 +279,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                platform_assert(0);
             }
             
-            platform_default_log("Encrypting filter page data for addr %lu, size %d\n", 
-                                 page_addr, page_size);
+            // platform_default_log("Encrypting filter page data for addr %lu, size %d\n", 
+            //                      page_addr, page_size);
             // Encrypt the page data (excluding the space for TAG and IV)
             int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base + HASH_SIZE + IV_SIZE, 
                                                 page_size - HASH_SIZE - IV_SIZE, 
@@ -302,15 +302,17 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             // memcpy(handles[i]->data, tag, HASH_SIZE);
             memcpy(handles[i]->data, sig_ptr, HASH_SIZE);
             memcpy(handles[i]->data + HASH_SIZE, iv, IV_SIZE);
+            // copy the iv to the page data
+            memcpy((uint8_t*)req->iovec[i].iov_base + HASH_SIZE, iv, IV_SIZE);
             // Copy the encrypted page data after the TAG and IV
             memcpy(handles[i]->data + HASH_SIZE + IV_SIZE, encrypted_buffer, page_size - HASH_SIZE - IV_SIZE);
 
-            platform_default_log("tag: %s\n", print_hash2(handles[i]->data));
-            platform_default_log("iv: %s\n", print_iv2(iv));
+            // platform_default_log("tag: %s\n", print_hash2(handles[i]->data));
+            // platform_default_log("iv: %s\n", print_iv2(iv));
             
             platform_free(platform_get_heap_id(), encrypted_buffer);
          } else {
-            platform_default_log("We don't encrypt page at addr: %lu\n", page_addr);
+            // platform_default_log("We don't encrypt page at addr: %lu\n", page_addr);
             // we store the iv to 0
             uint8_t signature[HASH_SIZE + IV_SIZE] = {0};
             clockcache_store_encryption_tag(cc, handles[i], signature);
