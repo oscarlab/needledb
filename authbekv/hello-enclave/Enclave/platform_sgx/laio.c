@@ -323,11 +323,8 @@ laio_cleanup_all(io_handle *ioh)
       int wait = 1;
       while (req->busy) {
          authbekv_laio_cleanup(0);
-         if(wait % 10000 == 0) {
+         if(wait % 100000000 == 0) {
             platform_default_log("waiting on request %p, wait count %d\n", req, wait);
-            if(wait == 1000000) {
-               platform_assert(0);
-            }
          }
          wait++;
          platform_pause();

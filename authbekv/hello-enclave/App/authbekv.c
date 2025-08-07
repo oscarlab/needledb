@@ -88,7 +88,6 @@ typedef struct {
    struct iocb    iocb;         // laio callback
    struct iocb   *iocb_p;       // laio callback pointer
    uint64         number;       // The index - enqueue this into response queue
-   uint64         producer_id;
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define NUM_QUEUE_ENTRIES 1024
@@ -161,11 +160,9 @@ async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 
    platform_assert(res2 == 0);
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
-
-   platform_assert(param->producer_id < NUM_WORKER_THREADS);
-   queue_entry* entry = &queue_entries[param->number];
-   platform_default_log("enqueue into response queue, index %lu, request %p\n", param->number, (void*)entry->trusted_req_ptr);
-   bool ret = mpmc_enqueue(response_queue, param->producer_id, param->number);
+   // queue_entry* entry = &queue_entries[param->number];
+   // platform_default_log("enqueue into response queue, index %lu, request %p\n", param->number, (void*)entry->trusted_req_ptr);
+   bool ret = mpmc_enqueue(response_queue, platform_get_producer_id(), param->number);
    if(!ret) {
       platform_default_log("async callback enqueue failed\n");
       platform_assert(0);
@@ -196,27 +193,21 @@ async_cleanup(io_handle *ioh, uint64 count)
 
 static void pool_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
+   platform_set_producer_id(producer_id);
    platform_default_log("pool worker thread activated with id %lu\n", producer_id);
    uint64 result;
    uint64 mask = 3;
    uint64 alternate = 0;
-   uint64 count = 0;
    double rate;
    uint64 start = _rdtsc();
    while(!g_shutdown_flag) {
       if(alternate & mask) {
          bool ret = mpmc_dequeue(submission_queue, alternate, &result);
          if(ret) {
-         count++;
-            if(count % 10000 == 0) {
-               uint64 end = _rdtsc();
-               platform_default_log("cycle diff %lu,  total count %lu\n", end - start, count);
-            }
             int          status;
             queue_entry* entry = &queue_entries[result];
-            platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
+            // platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
             laio_handle* io = (laio_handle *)g_io;
-            async_write_params[result].producer_id = producer_id;
             
             if(entry->is_read) {
                io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);

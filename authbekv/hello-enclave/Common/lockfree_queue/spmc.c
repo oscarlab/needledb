@@ -9,10 +9,6 @@ bool spmc_ring_init(spmc_ring_t* ring, uint64 capacity,
     
     ring->indices = malloc(capacity * sizeof(uint64));
     if (!ring->indices) return FALSE;
-
-    for(int i = 0; i < capacity; i++) {
-        ring->indices[i] = 1145141919810;
-    }
     
     ring->capacity = capacity;
     ring->mask = capacity - 1;
@@ -45,27 +41,52 @@ bool spmc_enqueue(spmc_ring_t* ring, uint64 index) {
     return TRUE;
 }
 
-// multiple consumers
-bool spmc_dequeue(spmc_ring_t* ring, uint64* index) {
-    uint64 tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_RELAXED);
-    uint64 overcommit = __atomic_load_n(&ring->counters.dequeue_overcommit, __ATOMIC_RELAXED);
-    uint64 optimistic = __atomic_load_n(&ring->counters.dequeue_count, __ATOMIC_RELAXED);
+// // multiple consumers
+// bool spmc_dequeue(spmc_ring_t* ring, uint64* index) {
+//     uint64 tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_RELAXED);
+//     uint64 overcommit = __atomic_load_n(&ring->counters.dequeue_overcommit, __ATOMIC_RELAXED);
+//     uint64 optimistic = __atomic_load_n(&ring->counters.dequeue_count, __ATOMIC_RELAXED);
     
-    if (optimistic - overcommit < tail) {
-        __atomic_thread_fence(__ATOMIC_ACQUIRE); 
+//     if (optimistic - overcommit < tail) {
+//         __atomic_thread_fence(__ATOMIC_ACQUIRE); 
         
-        uint64 my_dequeue = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
+//         uint64 my_dequeue = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
         
-        // Reload tail to see most recent value
-        tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_ACQUIRE);
+//         // Reload tail to see most recent value
+//         tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_ACQUIRE);
         
-        if (my_dequeue - overcommit < tail) {
-            uint64 head = __atomic_fetch_add(&ring->counters.head, 1, __ATOMIC_ACQ_REL);
-            *index = ring->indices[head & ring->mask];
+//         if (my_dequeue - overcommit < tail) {
+//             uint64 head = __atomic_fetch_add(&ring->counters.head, 1, __ATOMIC_ACQ_REL);
+//             *index = ring->indices[head & ring->mask];
+//             return TRUE;
+//         } else {
+//             __atomic_fetch_add(&ring->counters.dequeue_overcommit, 1, __ATOMIC_RELEASE);
+//         }
+//     }
+//     return FALSE;
+// }
+
+bool spmc_dequeue(spmc_ring_t* ring, uint64* index) {
+    uint64 head, tail;
+    
+    // Keep trying until we successfully claim a slot or queue is empty
+    head = __atomic_load_n(&ring->counters.head, __ATOMIC_ACQUIRE);
+    tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_ACQUIRE);
+        
+        // Check if queue is empty
+    if (head  < tail) {
+        if (__atomic_compare_exchange_n(&ring->counters.head, 
+                                        &head, 
+                                        head + 1,
+                                        0,  // weak
+                                        __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)) {
+            *index = __atomic_load_n(&ring->indices[head & ring->mask], __ATOMIC_ACQUIRE);
             return TRUE;
         } else {
-            __atomic_fetch_add(&ring->counters.dequeue_overcommit, 1, __ATOMIC_RELEASE);
+            return FALSE;
         }
+    } else {
+        return FALSE;
     }
-    return FALSE;
 }

@@ -77,6 +77,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
+  ocall_deregister_thread();
   return 0;
 }
 
