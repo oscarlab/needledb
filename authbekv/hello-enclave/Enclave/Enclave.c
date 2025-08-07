@@ -179,20 +179,25 @@ int authbekv_laio_cleanup(unsigned long count) {
    uint64 async_id = platform_get_async_id();
    uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
 
-   int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
-   if(ret) {
-      queue_entry* entry = &untrusted_queue_entries[index]; 
-      io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
-      //  platform_default_log("dequeue from response queue %lu with req ptr %p\n", index, req);
-      if(entry->is_read) {
-         for(int i = 0; i < entry->count; i++) {
-            memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
+   for (int i = 0; ((count == 0) || (i < count)); i++) {
+      int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
+      if(ret) {
+         queue_entry* entry = &untrusted_queue_entries[index]; 
+         io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+
+         if(entry->is_read) {
+            for(int i = 0; i < entry->count; i++) {
+               memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
+            }
          }
+         laio_callback(req);
+         __sync_synchronize();
+         mpmc_enqueue(untrusted_free_queue, async_id, index);
+      } else {
+         break;
       }
-      laio_callback(req);
-       __sync_synchronize();
-      mpmc_enqueue(untrusted_free_queue, async_id, index);
    }
+
    return 0;
 }
 
