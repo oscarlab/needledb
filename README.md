@@ -24,7 +24,7 @@ Please install these packages:
 The SGX SDK requires Node.js version 14 or above.
 The following steps add a repository to your system to pull down a more recent version compatible with Ubuntu 24.04.
 
-    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash - 
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
     sudo apt-get install -y nodejs
 
 # SGX Setup
@@ -32,8 +32,8 @@ The following steps add a repository to your system to pull down a more recent v
 ## Install SGX SDK
 
     sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python-is-python3 libssl-dev git cmake perl \
-                         libxxhash-dev libaio-dev libcurl4-openssl-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
-			             reprepro unzip sysstat pkgconf libboost-dev  libboost-system-dev libboost-thread-dev \
+                         libxxhash-dev libaio-dev libcurl4-openssl-dev libgcc-13-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
+                         reprepro unzip sysstat pkgconf libboost-dev  libboost-system-dev libboost-thread-dev \
                          lsb-release libsystemd0
 
     git clone https://github.com/intel/linux-sgx.git
