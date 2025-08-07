@@ -15,6 +15,11 @@
 #include "io.h"
 #include "ref.h"
 
+// Uncomment line below to turn on extra (expensive) assertions about ref counts.
+// Note that this is only accurate for a number of threads up to CC_RC_WIDTH (defined in clockcache.h),
+// at which points, threasd will share a ref count...
+//#define DEBUG_REF_COUNTS 1
+
 typedef struct page_handle {
    char  *data;
    uint64 disk_addr;
@@ -153,6 +158,7 @@ cache_config_extent_page(const cache_config *cfg, uint64 extent_addr, uint64 i)
 }
 
 typedef void (*cache_generic_fn)(cache *cc);
+typedef void (*cache_generic_count_fn)(cache *cc, uint64_t count);
 typedef uint64 (*cache_generic_uint64_fn)(cache *cc);
 typedef void (*page_generic_fn)(cache *cc, page_handle *page);
 
@@ -170,7 +176,7 @@ typedef page_handle *(*page_get_no_auth_fn)(cache    *cc,
                                             bool      blocking,
                                             page_type type);
 
-typedef int (*page_hash_fn)(cache *cc, 
+typedef int (*page_hash_fn)(cache *cc,
                             page_handle *page,
                             uint64 addr
                            );
@@ -245,6 +251,8 @@ typedef struct cache_ops {
    cache_generic_fn     cleanup;
    assert_ungot_fn      assert_ungot;
    cache_generic_fn     assert_free;
+   cache_generic_fn     assert_me_no_refs;
+   cache_generic_count_fn assert_me_refs;
    page_valid_fn        page_valid;
    validate_page_fn     validate_page;
    cache_present_fn     cache_present;
@@ -427,6 +435,27 @@ cache_assert_ungot(cache *cc, uint64 addr)
 {
    return cc->ops->assert_ungot(cc, addr);
 }
+
+#ifdef DEBUG_REF_COUNTS
+
+static inline void
+cache_assert_me_no_refs(cache *cc)
+{
+   return cc->ops->assert_me_no_refs(cc);
+}
+
+static inline void
+cache_assert_me_refs(cache *cc, uint64_t count)
+{
+   return cc->ops->assert_me_refs(cc, count);
+}
+
+#else
+
+#define cache_assert_me_no_refs(cc)
+#define cache_assert_me_refs(cc, count)
+
+#endif //DEBUG_REF_COUNTS
 
 static inline void
 cache_assert_free(cache *cc)

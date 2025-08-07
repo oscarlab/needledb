@@ -23,6 +23,7 @@
 #include "test_data.h"
 #include "util.h"
 #include "poison.h"
+#include "async.h"
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -45,6 +46,8 @@ static rc_allocator         g_untrusted_al;
 static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
+
+static async_write_param** untrusted_async_write_param_per_thread = NULL;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -107,9 +110,12 @@ int authbekv_fs_close(int fd) {
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
-   ret = ocall_pread(&read_bytes, buf, bytes, addr);
+   void *untrusted_buf = NULL;
+   ret = ocall_pread(&read_bytes, &untrusted_buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(read_bytes == bytes);
+   platform_assert(untrusted_buf != NULL);
+   memcpy(buf, untrusted_buf, bytes);
    return bytes;
 }
 
@@ -140,6 +146,32 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
+int authbekv_fs_pread_buffer_setup() {
+   ocall_pread_buffer_setup();
+   return 0;
+}
+
+int authbekv_fs_pread_buffer_destroy(void) {
+   ocall_pread_buffer_destroy();
+   return 0;
+}
+
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
+                               unsigned long *untrusted_al, // allocator pointer
+                               unsigned long *untrusted_ts, // task system pointer
+                               unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
+
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
+   platform_assert(ret == SGX_SUCCESS &&
+                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
+   return 0;
+}
+
+void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
+   untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
+   platform_assert(untrusted_async_write_param_per_thread != NULL);
+}
+
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
@@ -152,9 +184,35 @@ int authbekv_fs_read_async(unsigned long req_ptr,
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
-   int ptr;
-   sgx_status_t status = ocall_fs_write_async(&ptr, req_ptr, count, addr);
-   platform_assert(status == SGX_SUCCESS && ptr == 0);
+
+   threadid untrusted_tid = platform_get_tid_untrusted();
+   sgx_status_t status = ocall_fs_write_async(count, addr);
+
+   platform_assert(status == SGX_SUCCESS);
+
+   async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
+   
+   const uint64 *addr_arr = param->addr_arr;
+   page_handle **handles = param->handle_arr;
+   clockcache *cc = (clockcache*)param->cc;
+   task_system *ts = param->ts;
+
+   io_async_req *req = (io_async_req *)req_ptr;
+
+   platform_assert(req->count == count);
+   for (int i = 0; i < count; i++) {
+      memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+   }
+   laio_callback(req);
+
+   for (int k = 0; k < count; k++) {
+      platform_assert(handles[k] != NULL);
+      clockcache_mark_dirty_from_enclave(cc, handles[k]);
+      clockcache_unlock_from_enclave(cc, handles[k]);
+      clockcache_unclaim_from_enclave(cc, handles[k]);
+      clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
+   }
+
    return 0;
 }
 
