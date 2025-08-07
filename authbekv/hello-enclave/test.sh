@@ -24,7 +24,6 @@ BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
         -w operationcount 10000 \
         -p splinterdb.cache_size_mb 1024 \
         -p authbekv.enclave_cache_size_mb 128 \
-        splinterdb.io_async_queue_depth 2 \
         -p splinterdb.disk_size_gb 20
 
 iostat /dev/nvme0n1 | grep Device

@@ -163,6 +163,8 @@ async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    param = (async_write_param *)((char *)iocb - offsetof(async_write_param, iocb));
 
    platform_assert(param->producer_id < NUM_WORKER_THREADS);
+   queue_entry* entry = &queue_entries[param->number];
+   platform_default_log("enqueue into response queue, index %lu, request %p\n", param->number, (void*)entry->trusted_req_ptr);
    bool ret = mpmc_enqueue(response_queue, param->producer_id, param->number);
    if(!ret) {
       platform_default_log("async callback enqueue failed\n");
@@ -212,7 +214,7 @@ static void pool_worker_thread(void *arg) {
             }
             int          status;
             queue_entry* entry = &queue_entries[result];
-
+            platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
             laio_handle* io = (laio_handle *)g_io;
             async_write_params[result].producer_id = producer_id;
             

@@ -9,6 +9,10 @@ bool spmc_ring_init(spmc_ring_t* ring, uint64 capacity,
     
     ring->indices = malloc(capacity * sizeof(uint64));
     if (!ring->indices) return FALSE;
+
+    for(int i = 0; i < capacity; i++) {
+        ring->indices[i] = 1145141919810;
+    }
     
     ring->capacity = capacity;
     ring->mask = capacity - 1;
@@ -34,23 +38,21 @@ void spmc_ring_destroy(spmc_ring_t* ring) {
 
 // Producer enqueue to sub-queue (single producer, no contention)
 bool spmc_enqueue(spmc_ring_t* ring, uint64 index) {
-    uint64 tail = ring->counters.tail;
-    ring->indices[tail & ring->mask] = index;
-    __sync_synchronize();
-    ring->counters.tail++;
-    __sync_synchronize(); // for safety, TODO: maybe not needed?
-    ring->counters.enqueue_count++;
+    uint64 curr_tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_RELAXED);
+    __atomic_store_n(&ring->indices[curr_tail & ring->mask], index, __ATOMIC_RELAXED);
+    uint64 new_tail = curr_tail + 1;
+    __atomic_store_n(&ring->counters.tail, new_tail, __ATOMIC_RELEASE);
     return TRUE;
 }
 
-// Consumer dequeue from sub-queue (multiple consumers, needs CAS)
+// multiple consumers
 bool spmc_dequeue(spmc_ring_t* ring, uint64* index) {
     uint64 tail = __atomic_load_n(&ring->counters.tail, __ATOMIC_RELAXED);
     uint64 overcommit = __atomic_load_n(&ring->counters.dequeue_overcommit, __ATOMIC_RELAXED);
     uint64 optimistic = __atomic_load_n(&ring->counters.dequeue_count, __ATOMIC_RELAXED);
     
     if (optimistic - overcommit < tail) {
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);  // Synchronize with overcommit updates
+        __atomic_thread_fence(__ATOMIC_ACQUIRE); 
         
         uint64 my_dequeue = __atomic_fetch_add(&ring->counters.dequeue_count, 1, __ATOMIC_RELAXED);
         

@@ -320,9 +320,16 @@ laio_cleanup_all(io_handle *ioh)
    io = (laio_handle *)ioh;
    for (i = 0; i < io->cfg->async_queue_size; i++) {
       req = laio_get_kth_req(io, i);
-
+      int wait = 1;
       while (req->busy) {
          authbekv_laio_cleanup(0);
+         if(wait % 10000 == 0) {
+            platform_default_log("waiting on request %p, wait count %d\n", req, wait);
+            if(wait == 1000000) {
+               platform_assert(0);
+            }
+         }
+         wait++;
          platform_pause();
       }
    }

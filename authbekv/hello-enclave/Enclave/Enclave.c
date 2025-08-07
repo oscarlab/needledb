@@ -183,6 +183,7 @@ int authbekv_laio_cleanup(unsigned long count) {
    if(ret) {
       queue_entry* entry = &untrusted_queue_entries[index]; 
       io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+       platform_default_log("queuing into response queue %lu with req ptr %p\n", index, req);
       if(entry->is_read) {
          for(int i = 0; i < entry->count; i++) {
             memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
@@ -218,6 +219,7 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    for (int i = 0; i < count; i++) {
       entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
    }
+   platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
    if(!ret) {
