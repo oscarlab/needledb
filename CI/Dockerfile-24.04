@@ -38,6 +38,7 @@ RUN apt-get clean    	   	      	    \
                        libboost-thread-dev  \
                        libcap-dev           \
                        libcurl4-openssl-dev \
+		       libgcc-13-dev        \
                        libprotobuf-dev      \
                        libssl-dev           \
                        libsystemd0          \
