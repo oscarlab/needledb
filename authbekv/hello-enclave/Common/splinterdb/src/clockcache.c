@@ -2324,7 +2324,7 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
+      trunk_hmac(entry->page.data + HASH_SIZE + IV_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2602,7 +2602,26 @@ clockcache_get_internal(clockcache   *cc,        // IN
    if (!skip_auth) {
       // calculate the hash
       if (type == PAGE_TYPE_FILTER) {
-         r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+         // decrypt filter pages (after TAG and IV)
+         platform_default_log("Decrypting filter page at addr %lu, entry %lu\n", addr, entry_number);
+         uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
+                                                   clockcache_page_size(cc));
+         memcpy(encrypted_buffer, entry->page.data + HASH_SIZE + IV_SIZE, 
+                clockcache_page_size(cc) - HASH_SIZE - IV_SIZE);
+         memcpy(encrypted_buffer + clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, 
+                entry->page.data, HASH_SIZE + IV_SIZE);
+
+         int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, addr, 
+                                      (uint8_t *)(entry->page.data + HASH_SIZE + IV_SIZE));
+         if (ret != 0) {
+            platform_default_log("Decryption failed for filter page at addr %lu, entry %lu\n",
+                                    addr, entry_number);
+         }
+
+         platform_free(platform_get_heap_id(), encrypted_buffer);
+         r = trunk_hmac(entry->page.data + HASH_SIZE + IV_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
+         platform_default_log("Calculating hash after, entry %lu, addr %lu, page type: %d, hash: %s\n",
+                              entry_number, addr, type, print_hash(entry->sig));
       } else {
          r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
                      if (cc->cfg->authentication_debug_mode) {
