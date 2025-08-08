@@ -422,14 +422,8 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
    platform_assert(bytes % page_size == 0);
    platform_assert(addr  % page_size == 0);
 
-   memcpy(ocall_pread_buffers[tid], buf, bytes);
-   int ret = pwrite(g_io->fd, ocall_pread_buffers[tid], bytes, addr);
-   if (ret == -1) {
-      platform_default_log("pwrite failed: errno=%d (%s)\n", errno, strerror(errno));
-      platform_default_log("Failed with: fd=%d, buf=%p, bytes=%lu, addr=%lu\n", 
-                           g_io->fd, ocall_pread_buffers[tid], bytes, addr);
-      platform_assert(0);
-   }
+   int ret = pwrite(g_io->fd, buf, bytes, addr);
+   platform_assert(ret == bytes);
    platform_default_log("%s is done\n", __func__);
    return ret;
 }
