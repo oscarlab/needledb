@@ -400,18 +400,13 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
    uint64 start = host_nanos();
    threadid tid = platform_get_tid();
 
-   // Make sure bytes and adddr are page-aligned
+   // Make sure bytes and addr are page-aligned
    platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
    platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
 
    char *buf = ocall_pread_buffers[tid];
    int ret = pread(g_io->fd, buf, bytes, addr);
-   if (ret == -1) {
-      platform_default_log("pread failed: errno=%d (%s)\n", errno, strerror(errno));
-      platform_default_log("Failed with: fd=%d, buf=%p, bytes=%lu, addr=%lu\n", 
-                           g_io->fd, ocall_pread_buffers[tid], bytes, addr);
-      platform_assert(0);
-   }
+   platform_assert(ret == bytes);
    *untrusted_buf = (void*)buf;
 
    read_time_ns += (host_nanos() - start);
