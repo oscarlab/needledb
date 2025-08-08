@@ -92,7 +92,7 @@ typedef struct {
 
 #define NUM_QUEUE_ENTRIES 1024
 #define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 2
+#define NUM_WORKER_THREADS 1
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
