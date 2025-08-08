@@ -320,10 +320,14 @@ laio_cleanup_all(io_handle *ioh)
    io = (laio_handle *)ioh;
    for (i = 0; i < io->cfg->async_queue_size; i++) {
       req = laio_get_kth_req(io, i);
-      platform_default_log("in shutdown: clearing up request %p\n", req);
+      uint64 wait = 0;
       while (req->busy) {
          authbekv_laio_cleanup(0);
          platform_pause();
+         wait++;
+         if(wait % 100000000 == 0) {
+            platform_default_log("waiting unusually long for request %p in shutdown\n", req);
+         }
       }
    }
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
