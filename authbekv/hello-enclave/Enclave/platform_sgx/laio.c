@@ -103,9 +103,6 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
-   status = authbekv_fs_pread_buffer_setup();
-   platform_assert(status == 0);
-
    authbekv_get_untrusted_ptr((unsigned long *)&untrusted_al,
                               (unsigned long *)&untrusted_ts);
    platform_assert(untrusted_al != NULL && untrusted_ts != NULL);
@@ -116,7 +113,6 @@ io_handle_init(laio_handle          *io,
 void
 io_handle_deinit(laio_handle *io)
 {
-   int status;
 #if 0
    status = authbekv_fs_io_destroy(io->ctx,
                                    io->req->inner_ptr,
@@ -127,8 +123,7 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 #endif
-   status = authbekv_fs_pread_buffer_destroy();
-   platform_assert(status == 0);
+
    platform_free(io->heap_id, io->req);
 }
 
@@ -141,12 +136,15 @@ laio_read(io_handle *ioh,
    laio_handle *io;
    int ret;
    io = (laio_handle *)ioh;
-   threadid tid = platform_get_tid_untrusted();
 
-   ret += authbekv_fs_pread(buf, bytes, addr);
 
-   // platform_assert(ret == bytes); // authbekv_fs_pread already checks if return value is valid
-   return STATUS_OK;
+   platform_default_log("laio_read started with bytes=%lu, addr=%p\n", bytes, (void *)addr);
+   ret = authbekv_fs_pread(buf, bytes, addr);
+   
+   if (ret == bytes) {
+      return STATUS_OK;
+   }
+   return STATUS_IO_ERROR;
 }
 
 platform_status

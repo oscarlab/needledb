@@ -113,25 +113,34 @@ int authbekv_fs_close(int fd) {
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
-   void *untrusted_buf = NULL;
    unsigned long total_read = 0;
    unsigned long current_addr = addr;
    char *dest_buf = (char *)buf;
    const unsigned long CHUNK_SIZE = 4096;
+
+   per_thread_request *req = platform_get_request();
    
    while (total_read < bytes) {
-       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
-                                     CHUNK_SIZE : (bytes - total_read);
-       
-       ret = ocall_pread(&read_bytes, &untrusted_buf, bytes_to_read, current_addr);
-       platform_assert(ret == SGX_SUCCESS);
-       platform_assert(read_bytes == bytes_to_read);
-       platform_assert(untrusted_buf != NULL);
-       
-       memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
-       
-       total_read += read_bytes;
-       current_addr += read_bytes;
+      unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
+                                    CHUNK_SIZE : (bytes - total_read);
+      req->addr = addr;
+      req->bytes_to_read = bytes_to_read;
+
+      // submit request
+      __atomic_store_n(&req->claimed_flag, 0, __ATOMIC_RELAXED);
+      __atomic_store_n(&req->finished_flag, 0, __ATOMIC_RELEASE);
+
+      // wait until finish
+      while (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+         platform_sleep(1);
+      }
+      read_bytes = req->return_code;
+      platform_assert(read_bytes == bytes_to_read);
+
+      // copy into trusted buffer
+      memcpy(dest_buf + total_read, req->page_cache, read_bytes);
+      total_read += read_bytes;
+      current_addr += read_bytes;
    }
    
    return total_read;
@@ -164,19 +173,8 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-int authbekv_fs_pread_buffer_setup() {
-   ocall_pread_buffer_setup();
-   return 0;
-}
-
-int authbekv_fs_pread_buffer_destroy(void) {
-   ocall_pread_buffer_destroy();
-   return 0;
-}
-
 int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, // allocator pointer
                                unsigned long *untrusted_ts) {  // task system pointer 
-
    sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
                     *untrusted_al != 0 && *untrusted_ts != 0);

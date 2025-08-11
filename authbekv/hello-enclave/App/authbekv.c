@@ -100,12 +100,55 @@ static mpmc_queue_t*      free_queue;
 static struct timespec    timeout = {0, 0};
 
 
-#define NUM_ENCLAVE_THREADS 8
+#define NUM_ENCLAVE_THREADS 5
 static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
 
 
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
+
+//////////////////////////////////////
+#define MAX_WORKER_THREADS 64
+#define DEFAULT_WORKER_THREADS 4
+static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
+static per_thread_request *g_slots[NUM_ENCLAVE_THREADS];
+static volatile uint32 g_shutdown_flag;
+static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
+static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
+static uint32 g_slot_count;
+
+static void pool_worker_thread(void *arg) {
+   worker_thread_arg *wta = (worker_thread_arg *)arg;
+   uint32 start_idx = wta->start_index;
+
+   unsigned idle_spins = 0;
+   while (!g_shutdown_flag) {
+      int found_work = 0;
+      int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+
+      for (int n = 0; n < count; ++n) {
+         int idx = (start_idx + n) % count;
+         per_thread_request *req = g_slots[idx];
+         if (!req) continue;
+
+         if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+            int expected = 0;
+            if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+            {
+               // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
+               req->return_code = pread(g_io->fd, req->page_cache, req->bytes_to_read, req->addr);
+
+               __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
+               found_work = 1;
+            }
+         }
+      }
+
+      if (!found_work)
+         platform_sleep(1);
+   }
+}
+//////////////////////////////////////
 
 /////////////////////////////////////////////
 //////////////////// Time Device ////////////
@@ -240,6 +283,27 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    bool                  benchmark = FALSE, async = FALSE;
    uint64                seed;
 
+   for (int i = 1; i < argc; i++) {
+      if (strcmp(argv[i], "-p") == 0) {
+         if (i + 2 < argc) {
+            if (strcmp(argv[i + 1], "authbekv.untrusted_worker_threads") == 0) {
+               g_num_worker_threads = atoi(argv[i + 2]);
+               if (g_num_worker_threads == 0 || g_num_worker_threads > MAX_WORKER_THREADS) {
+                  platform_default_log("Warning: Invalid worker thread count for '%s'. Using default %d.\n", argv[i + 1], DEFAULT_WORKER_THREADS);
+                  g_num_worker_threads = DEFAULT_WORKER_THREADS;
+               }
+
+               for (int j = i; j < argc - 3; j++) {
+                     argv[j] = argv[j + 3];
+               }
+               argc -= 3;
+               i--;
+            }
+         }
+      }
+   }
+
+   platform_default_log("Set g_num_worker to %u\n", g_num_worker_threads);
    if (argc > 1) {
       if (strncmp(argv[1], "--perf", sizeof("--perf")) == 0) {
          benchmark = TRUE;
@@ -291,6 +355,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    rc_allocator_init(&g_al, &g_al_cfg, (io_handle *)g_io, g_hh, g_hid,
                      platform_get_module_id());
 
+
    // g_cc = TYPED_MALLOC(g_hid, g_cc);
    // rc = clockcache_init(g_cc, &g_cache_cfg, (io_handle *)g_io, (allocator *)&g_al,
    //                      "test", g_ts, g_hh, g_hid, platform_get_module_id());
@@ -322,6 +387,11 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
+   for (uint32 i = 0; i < g_num_worker_threads; i++) {
+      g_untrusted_worker_args[i].start_index = i;
+      platform_default_log("Creating thread\n");
+      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
+
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
       platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread, 
@@ -348,6 +418,23 @@ void authbekv_deinit_untrusted_cache() {
    for(int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       platform_free(g_hid, queue_entries[i].iovec);
    }
+
+
+   if (!g_shutdown_flag) {
+      g_shutdown_flag = 1;
+      for (uint32 i = 0; i < g_num_worker_threads; i++) {
+         platform_thread_join(g_untrusted_workers[i]);
+      }
+   }
+
+   for (uint32 i = 0; i < g_slot_count; i++) {
+      if (g_slots[i]) {
+         platform_free(g_hid, g_slots[i]);
+         g_slots[i] = NULL;
+      }
+   }
+   g_slot_count = 0;
+
    mpmc_queue_destroy(g_hid, submission_queue);
    mpmc_queue_destroy(g_hid, response_queue);
    mpmc_queue_destroy(g_hid, free_queue);
@@ -389,20 +476,9 @@ uint64 ocall_host_nanos() {
 
 unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
-   uint64 start = host_nanos();
-   threadid tid = platform_get_tid();
-
-   // Make sure bytes and addr are page-aligned
-   platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
-   platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
-
-   char *buf = ocall_pread_buffers[tid];
-   int ret = pread(g_io->fd, buf, bytes, addr);
-   platform_assert(ret == bytes);
-   *untrusted_buf = (void*)buf;
-
-   read_time_ns += (host_nanos() - start);
-   return ret;
+   // This code is unreachable
+   platform_assert(FALSE);
+   return bytes;
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
@@ -448,23 +524,6 @@ int ocall_io_setup(unsigned long *cc_ptr, unsigned long *laioh_ptr, int *fd)
 int ocall_io_destroy(void)
 {
    return 0;
-}
-
-void ocall_pread_buffer_setup(void) {
-   platform_default_log("Setting up ocall buffers for pread\n");
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-       ocall_pread_buffers[i] = platform_aligned_zalloc(platform_get_heap_id(), g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);
-       platform_assert(ocall_pread_buffers[i] != NULL);
-   }
-}
-
-void ocall_pread_buffer_destroy(void) {
-   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
-      if (ocall_pread_buffers[i]) {
-          platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
-          ocall_pread_buffers[i] = NULL;
-      }
-  }
 }
 
 void ocall_get_untrusted_ptr(unsigned long *untrusted_al, unsigned long *untrusted_ts, 
@@ -842,14 +901,57 @@ void ocall_laio_cleanup_all(void)
   //io_cleanup_all(g_cc->io);
 }
 
-uint64 ocall_register_thread() {
+void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
-   return platform_get_tid();
+
+   per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
+   platform_assert(slot);
+
+   __atomic_store_n(&slot->finished_flag, 1, __ATOMIC_RELAXED);
+   __atomic_store_n(&slot->claimed_flag, 0, __ATOMIC_RELAXED);
+   slot->tid = platform_get_tid();
+
+   int slot_found_idx = -1;
+
+   int current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+   for (uint32 i = 0; i < current_count; i++) {
+      per_thread_request *expected_null = NULL;
+      if (__atomic_compare_exchange_n(&g_slots[i], &expected_null, slot, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+         slot_found_idx = i;
+         break;
+      }
+   }
+
+   if (slot_found_idx == -1) {
+      int new_idx = __atomic_fetch_add(&g_slot_count, 1, __ATOMIC_RELEASE);
+      platform_assert(new_idx < NUM_ENCLAVE_THREADS);
+      slot_found_idx = new_idx;
+      g_slots[new_idx] = slot;
+   }
+
+   g_slots[slot_found_idx]->page_cache = TYPED_MALLOC_MANUAL(platform_get_heap_id(), g_slots[slot_found_idx]->page_cache, g_al.cfg->io_cfg->page_size);
+
+   return slot;
 }
 
-void ocall_deregister_thread() {
+void ocall_deregister_thread(void *slot_ptr) {
    task_deregister_this_thread(g_ts);
+
+   per_thread_request *slot = (per_thread_request *)slot_ptr;
+   if (slot) {
+      uint32 current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+      for (uint32 i = 0; i < current_count; i++) {
+         if (g_slots[i] == slot) {
+            per_thread_request *expected = slot;
+
+            if (__atomic_compare_exchange_n(&g_slots[i], &expected, NULL, FALSE, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {
+               platform_free(platform_get_heap_id(), expected->page_cache);
+               break;
+            }
+         }
+      }
+   }
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)
