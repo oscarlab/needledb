@@ -153,8 +153,7 @@ void destroy_timer_task() {
    timer_dev_mem = NULL;
 }
 
-void
-async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
+static inline void async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
    async_write_param   *param;
    platform_status status = STATUS_OK;
@@ -170,8 +169,7 @@ async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
    }
 }
 
-void
-async_cleanup(io_handle *ioh, uint64 count)
+static inline void async_cleanup(io_handle *ioh, uint64 count)
 {
    laio_handle    *io;
    struct io_event event = {0};
@@ -192,45 +190,41 @@ async_cleanup(io_handle *ioh, uint64 count)
    }
 }
 
-static void pool_worker_thread(void *arg) {
+static void sync_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_set_producer_id(producer_id);
    platform_default_log("pool worker thread activated with id %lu\n", producer_id);
    uint64 result;
-   uint64 mask = 3;
    uint64 alternate = 0;
-   double rate;
-   uint64 start = _rdtsc();
+
    while(!g_shutdown_flag) {
-      if(alternate & mask) {
-         bool ret = mpmc_dequeue(submission_queue, alternate, &result);
-         if(ret) {
-            int          status;
-            queue_entry* entry = &queue_entries[result];
-            // platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
-            laio_handle* io = (laio_handle *)g_io;
+      bool ret = mpmc_dequeue(submission_queue, alternate, &result);
+      if(ret) {
+         int          status;
+         queue_entry* entry = &queue_entries[result];
+         // platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
+         laio_handle* io = (laio_handle *)g_io;
             
-            if(entry->is_read) {
-               io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
-               io_set_callback(&async_write_params[result].iocb, async_callback);
-               do {
-                  status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
-                  if (status < 0) {
-                     platform_error_log("io_submit error %s\n", strerror(-status));
-                  }
-                  async_cleanup((io_handle*)g_io, 0);
-               } while (status != 1);
-            } else {
-               io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
-               io_set_callback(&async_write_params[result].iocb, async_callback);
-               do {
-                  status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
-                  if (status < 0) {
-                     platform_error_log("io_submit error %s\n", strerror(-status));
-                  }
-                  async_cleanup((io_handle*)g_io, 0);
-               } while (status != 1);
-            }
+         if(entry->is_read) {
+            io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params[result].iocb, async_callback);
+            do {
+               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+               if (status < 0) {
+                  platform_error_log("io_submit error %s\n", strerror(-status));
+               }
+               async_cleanup((io_handle*)g_io, 0);
+            } while (status != 1);
+         } else {
+            io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params[result].iocb, async_callback);
+            do {
+               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+               if (status < 0) {
+                  platform_error_log("io_submit error %s\n", strerror(-status));
+               }
+               async_cleanup((io_handle*)g_io, 0);
+            } while (status != 1);
          }
       } else {
          async_cleanup((io_handle*)g_io, 0);
@@ -330,7 +324,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_async_workers[i], TRUE, pool_worker_thread, 
+      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread, 
                        (void*)(uint64)i, g_hid);
    }
 }
