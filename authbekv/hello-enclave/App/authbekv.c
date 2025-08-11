@@ -391,7 +391,8 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       g_untrusted_worker_args[i].start_index = i;
       platform_default_log("Creating thread\n");
       platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
-
+   }
+   
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
       platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread, 

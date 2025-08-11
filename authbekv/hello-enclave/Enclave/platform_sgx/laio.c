@@ -137,8 +137,6 @@ laio_read(io_handle *ioh,
    int ret;
    io = (laio_handle *)ioh;
 
-
-   platform_default_log("laio_read started with bytes=%lu, addr=%p\n", bytes, (void *)addr);
    ret = authbekv_fs_pread(buf, bytes, addr);
    
    if (ret == bytes) {
