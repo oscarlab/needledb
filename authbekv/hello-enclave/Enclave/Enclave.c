@@ -107,37 +107,34 @@ int authbekv_fs_close(int fd) {
    return ret;
 }
 
-uint64 submit_and_wait_for_read(unsigned long bytes, unsigned long addr) {
-   per_thread_request *request = platform_get_request();
-   request->addr = addr;
-   request->bytes_to_read = bytes;
-   __atomic_store_n(&request->claimed_flag, 0, __ATOMIC_RELAXED);
-   __atomic_store_n(&request->finished_flag, 0, __ATOMIC_RELEASE);
-
-   while (!__atomic_load_n(&request->finished_flag, __ATOMIC_ACQUIRE)) {
-      platform_sleep(1);
-   }
-
-   return request->return_code;
-}
-
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
-   void *untrusted_buf = NULL;
    unsigned long total_read = 0;
    unsigned long current_addr = addr;
    char *dest_buf = (char *)buf;
    const unsigned long CHUNK_SIZE = 4096;
+   per_thread_request *req = platform_get_request();
    
    while (total_read < bytes) {
       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
                                     CHUNK_SIZE : (bytes - total_read);
-      
-      read_bytes = submit_and_wait_for_read(bytes_to_read, addr);
-      
-      memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
-       
+      req->addr = addr;
+      req->bytes_to_read = bytes_to_read;
+
+      // submit request
+      __atomic_store_n(&req->claimed_flag, 0, __ATOMIC_RELAXED);
+      __atomic_store_n(&req->finished_flag, 0, __ATOMIC_RELEASE);
+
+      // wait until finish
+      while (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+         platform_sleep(1);
+      }
+      read_bytes = req->return_code;
+      platform_assert(read_bytes == bytes_to_read);
+
+      // copy into trusted buffer
+      memcpy(dest_buf + total_read, req->page_cache, read_bytes);
       total_read += read_bytes;
       current_addr += read_bytes;
    }
