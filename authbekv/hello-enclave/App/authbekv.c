@@ -190,7 +190,7 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
    }
 }
 
-static void sync_worker_thread(void *arg) {
+static void async_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_set_producer_id(producer_id);
    platform_default_log("pool worker thread activated with id %lu\n", producer_id);
@@ -324,7 +324,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread, 
+      platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread, 
                        (void*)(uint64)i, g_hid);
    }
 }
