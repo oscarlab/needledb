@@ -91,10 +91,10 @@ typedef struct {
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define NUM_QUEUE_ENTRIES 1024
-#define NUM_ASYNC_THREADS 4
-#define NUM_WORKER_THREADS 1
+#define MAX_CONCURRENT_ENCLAVE_THREADS 4
+#define NUM_ASYNC_WORKER 1
 static volatile uint32    g_shutdown_flag;
-static platform_thread    g_untrusted_workers[NUM_WORKER_THREADS];
+static platform_thread    g_async_workers[NUM_ASYNC_WORKER];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
 static mpmc_queue_t*      submission_queue;
@@ -318,9 +318,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(g_hid, NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
-   submission_queue = mpmc_queue_create(g_hid, NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(g_hid, NUM_WORKER_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   free_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, TRUE);
+   submission_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -328,9 +328,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
-   for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
+   for (uint32 i = 0; i < MAX_CONCURRENT_ENCLAVE_THREADS; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, 
+      platform_thread_create(&g_async_workers[i], TRUE, pool_worker_thread, 
                        (void*)(uint64)i, g_hid);
    }
 }
@@ -338,8 +338,8 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < NUM_WORKER_THREADS; i++) {
-         platform_thread_join(g_untrusted_workers[i]);
+      for (uint32 i = 0; i < MAX_CONCURRENT_ENCLAVE_THREADS; i++) {
+         platform_thread_join(g_async_workers[i]);
       }
    }
 
