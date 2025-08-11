@@ -91,7 +91,7 @@ typedef struct {
 #define MAX_CONCURRENT_ENCLAVE_THREADS 4
 #define NUM_ASYNC_WORKER 1
 static volatile uint32    g_shutdown_flag;
-static platform_thread    g_async_workers[NUM_ASYNC_WORKER];
+static platform_thread    g_async_workers[2];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
 static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
 static mpmc_queue_t*      submission_queue;
@@ -192,7 +192,9 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
 
 static void sync_worker_thread_receive(void *arg) {
    platform_set_producer_id(0);
-   async_cleanup((io_handle*)g_io, 0);
+   while(!g_shutdown_flag) {
+      async_cleanup((io_handle*)g_io, 0);
+   }
 }
 
 
@@ -321,20 +323,17 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
-   for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread_submit, 
-                       (void*)(uint64)i, g_hid);
-      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread_receive, 
-                       (void*)(uint64)i, g_hid);
-   }
+   platform_thread_create(&g_async_workers[0], TRUE, sync_worker_thread_submit, 
+                       (void*)(uint64)0, g_hid);
+   platform_thread_create(&g_async_workers[1], TRUE, sync_worker_thread_receive, 
+                       (void*)(uint64)0, g_hid);
 }
 
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < MAX_CONCURRENT_ENCLAVE_THREADS; i++) {
-         platform_thread_join(g_async_workers[i]);
-      }
+      platform_thread_join(g_async_workers[0]);
+      platform_thread_join(g_async_workers[1]);
    }
 
    platform_status       rc = STATUS_OK;
