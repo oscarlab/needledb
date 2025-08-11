@@ -318,9 +318,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
-   submission_queue = mpmc_queue_create(NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(NUM_WORKER_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   free_queue = mpmc_queue_create(g_hid, NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, TRUE);
+   submission_queue = mpmc_queue_create(g_hid, NUM_ASYNC_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(g_hid, NUM_WORKER_THREADS, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -356,9 +356,9 @@ void authbekv_deinit_untrusted_cache() {
    for(int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       platform_free(g_hid, queue_entries[i].iovec);
    }
-   mpmc_queue_destroy(submission_queue);
-   mpmc_queue_destroy(response_queue);
-   mpmc_queue_destroy(free_queue);
+   mpmc_queue_destroy(g_hid, submission_queue);
+   mpmc_queue_destroy(g_hid, response_queue);
+   mpmc_queue_destroy(g_hid, free_queue);
 }
 
 // OCall implementations
