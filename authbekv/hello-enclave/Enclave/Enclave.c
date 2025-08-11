@@ -40,7 +40,6 @@ struct timer_dev *timer = NULL;
 extern void laio_callback(io_async_req *req);
 
 // Global variables
-static clockcache*           g_untrusted_cc;
 static rc_allocator*         g_untrusted_al;
 
 // For task_system initialization
@@ -175,16 +174,14 @@ int authbekv_fs_pread_buffer_destroy(void) {
    return 0;
 }
 
-int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
-                               unsigned long *untrusted_al, // allocator pointer
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, // allocator pointer
                                unsigned long *untrusted_ts) {  // task system pointer 
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
-                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0);
+                    *untrusted_al != 0 && *untrusted_ts != 0);
    platform_assert(untrusted_submission_queue != NULL && untrusted_response_queue != NULL && untrusted_free_queue != NULL && untrusted_queue_entries != NULL);
 
-   g_untrusted_cc = (clockcache*)(*untrusted_cc);
    g_untrusted_al = (rc_allocator*)(*untrusted_al);
    return 0;
 }
@@ -192,7 +189,7 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointe
 int authbekv_laio_cleanup(unsigned long count) {
    uint64 index;
    uint64 async_id = platform_get_async_id();
-   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
 
    for (int i = 0; ((count == 0) || (i < count)); i++) {
       int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
@@ -230,7 +227,7 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
 
-   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
    entry->is_read = TRUE; 
    entry->count = count;
    entry->addr  = addr;
@@ -280,7 +277,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    queue_entry* entry = &untrusted_queue_entries[index]; 
    io_async_req* req = (io_async_req*) req_ptr;
 
-   uint64 page_size = g_untrusted_cc->cfg->io_cfg->page_size;
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
    entry->is_read = FALSE; 
    entry->count = count;
    entry->addr  = addr;

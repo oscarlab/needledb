@@ -35,9 +35,6 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 #define LAIO_HAND_BATCH_SIZE 32
 
-#define NUM_ENCLAVE_THREADS 8
-static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
-
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
 static rc_allocator_config   g_al_cfg;
@@ -101,6 +98,10 @@ static mpmc_queue_t*      submission_queue;
 static mpmc_queue_t*      response_queue;
 static mpmc_queue_t*      free_queue;
 static struct timespec    timeout = {0, 0};
+
+
+#define NUM_ENCLAVE_THREADS 8
+static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
 
 
 #define ASYNC_OP_READ (1)
@@ -296,14 +297,13 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    rc_allocator_init(&g_al, &g_al_cfg, (io_handle *)g_io, g_hh, g_hid,
                      platform_get_module_id());
 
-   g_cc = TYPED_MALLOC(g_hid, g_cc);
-   rc = clockcache_init(g_cc, &g_cache_cfg, (io_handle *)g_io, (allocator *)&g_al,
-                        "test", g_ts, g_hh, g_hid, platform_get_module_id());
-   platform_assert_status_ok(rc);
+   // g_cc = TYPED_MALLOC(g_hid, g_cc);
+   // rc = clockcache_init(g_cc, &g_cache_cfg, (io_handle *)g_io, (allocator *)&g_al,
+   //                      "test", g_ts, g_hh, g_hid, platform_get_module_id());
+   // platform_assert_status_ok(rc);
 
    // Test Queue Entries Initialization
    uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
-   
 
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       queue_entries[i].iovec = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[i].iovec, iovec_size);
@@ -318,9 +318,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, TRUE);
-   submission_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   free_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE);
+   submission_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
+   response_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE);
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -328,7 +328,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // setup untrusted worker threads
    g_shutdown_flag = 0;
 
-   for (uint32 i = 0; i < MAX_CONCURRENT_ENCLAVE_THREADS; i++) {
+   for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
       platform_default_log("Creating thread, assigning default queue %d\n", i);
       platform_thread_create(&g_async_workers[i], TRUE, pool_worker_thread, 
                        (void*)(uint64)i, g_hid);
@@ -344,8 +344,6 @@ void authbekv_deinit_untrusted_cache() {
    }
 
    platform_status       rc = STATUS_OK;
-   clockcache_deinit(g_cc);
-   platform_free(g_hid, g_cc);
    rc_allocator_deinit(&g_al);
    test_deinit_task_system(g_hid, g_ts);
    io_handle_deinit(g_io);
@@ -475,9 +473,8 @@ void ocall_pread_buffer_destroy(void) {
   }
 }
 
-void ocall_get_untrusted_ptr(unsigned long *untrusted_cc, unsigned long *untrusted_al, unsigned long *untrusted_ts, 
+void ocall_get_untrusted_ptr(unsigned long *untrusted_al, unsigned long *untrusted_ts, 
                               unsigned long* untrusted_submission_queue, unsigned long* untrusted_response_queue, unsigned long* untrusted_free_queue, unsigned long* untrusted_queue_entries) {
-   *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
    *untrusted_submission_queue = (uint64) submission_queue;

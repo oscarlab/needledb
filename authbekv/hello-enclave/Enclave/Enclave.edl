@@ -53,7 +53,7 @@ enclave {
 
         int ocall_io_destroy();
 
-        void ocall_get_untrusted_ptr([out] unsigned long *untrusted_cc, [out] unsigned long *untrusted_al, [out] unsigned long *untrusted_ts,
+        void ocall_get_untrusted_ptr([out] unsigned long *untrusted_al, [out] unsigned long *untrusted_ts,
                                         [out] unsigned long *untrusted_submission_queue, [out] unsigned long *untrusted_response_queue, [out] unsigned long *untrusted_free_queue, [out] unsigned long *untrusted_queue_entries);
 
         void ocall_pread_buffer_setup();
