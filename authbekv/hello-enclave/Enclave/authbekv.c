@@ -28,6 +28,7 @@ data_config               data_cfg;
 splinterdb                *spl; 
 platform_heap_handle      hh;
 platform_heap_id          hid;
+static uint64             assignment_counter;
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
@@ -54,6 +55,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   sgx_status_t status = ocall_register_thread((void**)&ptr);
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
+  
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     
@@ -63,6 +65,8 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
   platform_set_tid_untrusted(ptr->tid);
   platform_set_request(ptr);
+  platform_set_async_id(0);
+
   int r;
   if (preloaded) {
     r = splinterdb_open(&splinterdb_cfg, &spl);
@@ -77,6 +81,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 int authbekv_teardown() {
   splinterdb_close(spl);
   ocall_deregister_thread(platform_get_request());
+
   return 0;
 }
 
@@ -96,15 +101,21 @@ int authbekv_init() {
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
+
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
   platform_set_tid_untrusted(ptr->tid);
   platform_set_request(ptr);
+  uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
+  platform_set_async_id(async_id);
+  platform_default_log("async id is set to be %lu\n", platform_get_async_id());
+
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
   ocall_deregister_thread(platform_get_request());
+  __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
   return 0;
 }
 

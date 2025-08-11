@@ -211,6 +211,20 @@ platform_set_tid(threadid t)
    xxxtid = t;
 }
 
+static inline uint64
+platform_get_producer_id()
+{
+   extern __thread uint64 producer_id;
+   return producer_id;
+}
+
+static inline uint64
+platform_set_producer_id(threadid t)
+{
+   extern __thread uint64 producer_id;
+   producer_id = t;
+}
+
 static inline void
 platform_yield()
 {}

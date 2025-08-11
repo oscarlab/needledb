@@ -50,6 +50,7 @@ App_Include_Paths := -IApp  -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
 			-ICommon/splinterdb/src \
 			-ICommon/splinterdb/include \
 			-ICommon/async \
+			-ICommon/lockfree_queue \
 			-I$(SGX_SDK)/include
 
 # track git ref in the built library. We don't put this into CFLAGS
@@ -59,7 +60,7 @@ GIT_VERSION_CFLAGS += -DGIT_VERSION=\"$(GIT_VERSION)\"
 
 
 App_C_Files := $(wildcard Common/splinterdb/src/*.c) $(wildcard Common/splinterdb/src/platform_linux/*.c) \
-			App/config.c App/util.c App/authbekv.c App/test_data.c App/timer_dev.c
+			App/config.c App/util.c App/authbekv.c App/test_data.c App/timer_dev.c 
 
 App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE \
                          -march=native \
@@ -128,6 +129,7 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
         -IEnclave/sort_r \
         -IInclude \
 	-ICommon/async \
+	-ICommon/lockfree_queue \
 	-IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
@@ -179,7 +181,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
  	Enclave/tests/functional/avlTree.c \
  	Enclave/tests/functional/filter_test.c \
  	Enclave/tests/functional/log_test.c \
- 	Enclave/tests/functional/splinter_test.c
+ 	Enclave/tests/functional/splinter_test.c 
 
 # 	Enclave/tests/functional/cache_test.c
 
@@ -542,4 +544,5 @@ clean:
 		App/Enclave_u.* $(Enclave_Cpp_Objects) Enclave/Enclave_t.* \
 		Enclave/platform_sgx/platform.o Enclave/src/*.o \
 		Enclave/platform_sgx/laio.o Enclave/src/*.o Enclave/xxhash.o Enclave/*.o \
-                Enclave/tests/unit/*.o Enclave/tests/*.o
+                Enclave/tests/unit/*.o Enclave/tests/*.o \
+				Common/lockfree_queue/*.o Enclave/lockfree_queue/*.o
