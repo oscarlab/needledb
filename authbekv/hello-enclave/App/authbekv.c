@@ -179,7 +179,7 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
    io = (laio_handle *)ioh;
 
    // Non-blocking check for events
-   status = io_getevents(io->ctx, 0, 1, &event, &timeout);
+   status = io_getevents(io->ctx, 0, 1, &event, NULL);
 
    if (status < 0) { 
       platform_default_log("io_getevents error: %s\n", strerror(-status));
@@ -190,10 +190,13 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
    }
 }
 
-static void sync_worker_thread(void *arg) {
-   uint64 producer_id = (uint64) arg;
-   platform_set_producer_id(producer_id);
-   platform_default_log("pool worker thread activated with id %lu\n", producer_id);
+static void sync_worker_thread_receive(void *arg) {
+   platform_set_producer_id(0);
+   async_cleanup((io_handle*)g_io, 0);
+}
+
+
+static void sync_worker_thread_submit(void *arg) {
    uint64 result;
    uint64 alternate = 0;
 
@@ -213,7 +216,6 @@ static void sync_worker_thread(void *arg) {
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
-               async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
             io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
@@ -223,12 +225,9 @@ static void sync_worker_thread(void *arg) {
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
-               async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          }
-      } else {
-         async_cleanup((io_handle*)g_io, 0);
-      }
+      } 
       alternate++;
    }
 }
@@ -323,8 +322,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    g_shutdown_flag = 0;
 
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-      platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread, 
+      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread_submit, 
+                       (void*)(uint64)i, g_hid);
+      platform_thread_create(&g_async_workers[i], TRUE, sync_worker_thread_receive, 
                        (void*)(uint64)i, g_hid);
    }
 }
