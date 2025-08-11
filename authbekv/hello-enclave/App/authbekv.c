@@ -332,7 +332,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < MAX_CONCURRENT_ENCLAVE_THREADS; i++) {
+      for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
          platform_thread_join(g_async_workers[i]);
       }
    }
