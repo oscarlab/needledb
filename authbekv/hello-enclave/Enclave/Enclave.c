@@ -113,6 +113,7 @@ int authbekv_fs_close(int fd) {
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
+   unsigned long curr_addr = addr;
    unsigned long total_read = 0;
    char *dest_buf = (char *)buf;
    const unsigned long CHUNK_SIZE = 1024 * 1024;
@@ -122,7 +123,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    while (total_read < bytes) {
       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
                                     CHUNK_SIZE : (bytes - total_read);
-      req->addr = addr;
+      req->addr = curr_addr;
       req->bytes_to_read = bytes_to_read;
 
       // submit request
@@ -138,6 +139,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       // copy into trusted buffer
       memcpy(dest_buf + total_read, req->page_cache, read_bytes);
       total_read += read_bytes;
+      curr_addr += read_bytes;
    }
    
    return total_read;
