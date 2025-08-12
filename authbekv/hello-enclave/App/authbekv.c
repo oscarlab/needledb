@@ -124,21 +124,21 @@ static void pool_worker_thread(void *arg) {
    unsigned idle_spins = 0;
    while (!g_shutdown_flag) {
       int found_work = 0;
-      int count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
+      int count = g_slot_count;
 
       for (int n = 0; n < count; ++n) {
          int idx = (start_idx + n) % count;
          per_thread_request *req = g_slots[idx];
          if (!req) continue;
 
-         if (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
-            int expected = 0;
-            if (__atomic_compare_exchange_n(&req->claimed_flag, &expected, 1, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+         if (__atomic_load_n(&req->state_flag, __ATOMIC_ACQUIRE) == STATE_SUBMITTED) {
+            enum request_state expected = STATE_SUBMITTED;
+            if (__atomic_compare_exchange_n(&req->state_flag, &expected, STATE_RECEIVED, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
             {
                // platform_default_log("Setting tid from %lu to %lu tim %lu\n", platform_get_tid(), req->tid, tim);
                req->return_code = pread(g_io->fd, req->page_cache, req->bytes_to_read, req->addr);
 
-               __atomic_store_n(&req->finished_flag, 1, __ATOMIC_RELEASE);
+               __atomic_store_n(&req->state_flag, STATE_FINISHED, __ATOMIC_RELEASE);
                found_work = 1;
             }
          }
@@ -909,8 +909,7 @@ void* ocall_register_thread() {
    per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
    platform_assert(slot);
 
-   __atomic_store_n(&slot->finished_flag, 1, __ATOMIC_RELAXED);
-   __atomic_store_n(&slot->claimed_flag, 0, __ATOMIC_RELAXED);
+   __atomic_store_n(&slot->state_flag, STATE_FINISHED, __ATOMIC_RELAXED);
    slot->tid = platform_get_tid();
 
    int slot_found_idx = -1;
@@ -931,7 +930,7 @@ void* ocall_register_thread() {
       g_slots[new_idx] = slot;
    }
 
-   g_slots[slot_found_idx]->page_cache = TYPED_MALLOC_MANUAL(platform_get_heap_id(), g_slots[slot_found_idx]->page_cache, g_al.cfg->io_cfg->page_size);
+   g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);
 
    return slot;
 }

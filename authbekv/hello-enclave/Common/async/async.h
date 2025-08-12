@@ -2,16 +2,20 @@
 #include "task.h"
 
 
+enum request_state {
+   STATE_SUBMITTED,
+   STATE_RECEIVED,
+   STATE_FINISHED
+};
+
 typedef struct {
    uint64 tid;
    uint64 addr;
    uint64 bytes_to_read;
    void* page_cache;
    int return_code;
-   volatile uint32 finished_flag;
-   volatile uint32 claimed_flag;
+   enum request_state state_flag;
 } PLATFORM_CACHELINE_ALIGNED per_thread_request;
-
 typedef struct {
    uint32 start_index;
 } worker_thread_arg;

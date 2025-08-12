@@ -114,9 +114,8 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
    unsigned long total_read = 0;
-   unsigned long current_addr = addr;
    char *dest_buf = (char *)buf;
-   const unsigned long CHUNK_SIZE = 4096;
+   const unsigned long CHUNK_SIZE = 1024 * 1024;
 
    per_thread_request *req = platform_get_request();
    
@@ -127,11 +126,10 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       req->bytes_to_read = bytes_to_read;
 
       // submit request
-      __atomic_store_n(&req->claimed_flag, 0, __ATOMIC_RELAXED);
-      __atomic_store_n(&req->finished_flag, 0, __ATOMIC_RELEASE);
+      __atomic_store_n(&req->state_flag, STATE_SUBMITTED, __ATOMIC_RELEASE);
 
       // wait until finish
-      while (!__atomic_load_n(&req->finished_flag, __ATOMIC_ACQUIRE)) {
+      while (__atomic_load_n(&req->state_flag, __ATOMIC_ACQUIRE) != STATE_FINISHED) {
          platform_sleep(1);
       }
       read_bytes = req->return_code;
@@ -140,7 +138,6 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       // copy into trusted buffer
       memcpy(dest_buf + total_read, req->page_cache, read_bytes);
       total_read += read_bytes;
-      current_addr += read_bytes;
    }
    
    return total_read;
