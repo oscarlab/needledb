@@ -11,43 +11,40 @@
 
 The code is tested primarily on:
 
-OS: Ubuntu 18.04
+OS: Ubuntu 24.04
 CPU: SGX1 and SGX2
-Kernel: 4.19.99
+Kernel: 6.8.0
 
 Please install these packages:
 
     sudo apt-get install libxxhash-dev libaio-dev sysstat
 
-## Prerequisite: Node.js version 14
+## Prerequisite: Node.js version 22
 
-The SGX SDK requires Node.js version 14, which does not ship with Ubuntu 18.04.
-The following steps add a repository to your system to pull down a more recent version.
+The SGX SDK requires Node.js version 14 or above.
+The following steps add a repository to your system to pull down a more recent version compatible with Ubuntu 24.04.
 
-    curl -s https://deb.nodesource.com/gpgkey/nodesource.gpg.key | sudo apt-key add -
-    sudo sh -c "echo deb https://deb.nodesource.com/node_14.x bionic main > /etc/apt/sources.list.d/nodesource.list"
-    sudo apt-get update
-    sudo apt-get install nodejs
+    curl -fsSL https://deb.nodesource.com/setup_22.x | sudo bash -
+    sudo apt-get install -y nodejs
 
 # SGX Setup
 
 ## Install SGX SDK
 
-    sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python libssl-dev git cmake perl \
-                         libxxhash-dev libaio-dev libcurl4-openssl-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
-			 reprepro unzip sysstat
+    sudo apt-get install build-essential ocaml ocamlbuild automake autoconf libtool wget python-is-python3 libssl-dev git cmake perl \
+                         libxxhash-dev libaio-dev libcurl4-openssl-dev libgcc-13-dev protobuf-compiler libprotobuf-dev  debhelper cmake \
+                         reprepro unzip sysstat pkgconf libboost-dev  libboost-system-dev libboost-thread-dev \
+                         lsb-release libsystemd0
 
     git clone https://github.com/intel/linux-sgx.git
     cd linux-sgx
-    git checkout sgx_2.18.1
     make preparation
-    sudo cp external/toolset/ubuntu18.04/* /usr/local/bin/
 
-(a) install sdk: builds the Intel(R) SGX SDK with default    configuration firstly and then generates the target SDK Installer
+(a) install sdk: builds the Intel(R) SGX SDK with default configuration firstly and then generates the target SDK Installer
 
     make sdk_install_pkg
     cd linux/installer/bin
-    sudo ./sgx_linux_x64_sdk_2.18.101.1.bin --prefix /opt/intel
+    sudo ./sgx_linux_x64_sdk_*.bin --prefix /opt/intel
     source /opt/intel/sgxsdk/environment
     cd ../../../
 
@@ -72,13 +69,13 @@ You may also need to add an additional repository list file to find the packages
 
     sudo vim /etc/apt/sources.list.d/intel-sgx.list
     # paste the following line into the file:
-    deb [arch=amd64] https://download.01.org/intel-sgx/sgx_repo/ubuntu bionic main
+    deb [arch=amd64] https://download.01.org/intel-sgx/sgx_repo/ubuntu noble main
 
 Then, try
 
     sudo apt-get install *any sgx library that misses debugging symbol*-dbgsym=CORRECT_VERSION
     # example
-    sudo apt-get install libsgx-urts-dbgsym=2.18.101.1-bionic1
+    sudo apt-get install libsgx-urts-dbgsym=2.26.100.0-noble1
 
 if it complains about public key not available, do
 
@@ -99,6 +96,10 @@ To make use of debugging symbols, use sgx-gdb instead of gdb when debugging. Her
 
 
 ## Install Fortanix's Linux SGX Driver
+
+The out-of-tree SGX driver is needed if your platform doesn't support SGX launch configuration.
+
+You can look this up by `cpuid | grep -i sgx` and check `SGX_LC: SGX launch config supported      = `.
 
     git clone https://github.com/fortanix/linux-sgx-driver.git
     cd linux-sgx-driver
