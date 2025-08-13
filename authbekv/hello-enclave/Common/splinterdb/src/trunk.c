@@ -446,6 +446,7 @@ typedef struct ONDISK trunk_super_block {
    uint64      latest_log_gen_id;
    bool        checkpointed;
    bool        dismounted;
+   bool        previous_log_used; // If false, don't validate
    //checksum128 checksum;
    char        hash[HASH_SIZE];
 } trunk_super_block;
@@ -802,6 +803,7 @@ trunk_set_super_block(trunk_handle *spl,
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
       super->previous_log_magic = log_magic(spl->log);
+      super->previous_log_used = log_used(spl->log);
    }
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
@@ -7959,7 +7961,11 @@ trunk_mount(trunk_config     *cfg,
              PAGE_TYPE_TRUNK,
              FALSE);
    if (spl->cfg.use_log) {
-      platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id, super->log_addr, super->previous_log_magic));
+      if (super->previous_log_used) {
+         platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id, super->log_addr, super->previous_log_magic));
+      } else {
+         platform_default_log("Previous log not used, skipping validity check\n");
+      }
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
    }

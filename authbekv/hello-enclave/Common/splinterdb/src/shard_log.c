@@ -32,12 +32,15 @@ uint64
 shard_log_meta_addr(log_handle *log);
 uint64
 shard_log_magic(log_handle *log);
+bool
+shard_log_used(log_handle *log);
 
 static log_ops shard_log_ops = {
    .write     = shard_log_write,
    .addr      = shard_log_addr,
    .meta_addr = shard_log_meta_addr,
    .magic     = shard_log_magic,
+   .used      = shard_log_used,
 };
 
 void
@@ -122,6 +125,7 @@ shard_log_init(shard_log *log, cache *cc, uint64 log_gen_id, shard_log_config *c
                          1,
                          PAGE_TYPE_LOG,
                          FALSE);
+   log->used = FALSE;
    platform_default_log("%s: addr: %lu meta_head: %lu\n", __func__, log->addr,
     log->meta_head);
 
@@ -233,6 +237,7 @@ get_new_page_for_thread(shard_log             *log,
    hdr->num_entries      = 0;
    thread_data->offset   = sizeof(shard_log_hdr);
    thread_data->page     = *page;
+   log->used             = TRUE;
    return 0;
 }
 
@@ -376,6 +381,13 @@ shard_log_magic(log_handle *logh)
 {
    shard_log *log = (shard_log *)logh;
    return log->magic;
+}
+
+bool
+shard_log_used(log_handle *logh)
+{
+   shard_log *log = (shard_log *)logh;
+   return log->used;
 }
 
 bool
