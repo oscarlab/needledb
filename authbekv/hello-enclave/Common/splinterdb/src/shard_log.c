@@ -607,24 +607,13 @@ log_valid(cache *cc, log_config *lcfg, platform_heap_id hid, uint64 addr, uint64
       page      = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
       bool pass_auth = shard_log_page_authenticate(cfg, page);
       if (pass_auth && shard_log_valid(cfg, page, magic)) {
-         // itor->num_entries += ((shard_log_hdr *)page->data)->num_entries;
          next_log_page_addr = shard_log_next_log_page_addr(cfg, page);
-         // platform_default_log("Valid log page at ");
-         // platform_default_log(
-         // " addr: %lu, magic: %lu, pass_auth: %d, next_log_page_addr: %lu\n",
-         // page_addr,
-         // magic,
-         // pass_auth, next_log_page_addr);
       }
       else {
          shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
          hdr->next_log_page_addr = 0;
          
          cache_unget(cc, page);
-         
-         // platform_default_log("Log validation failed: page addr: %lu, page disk addr: %lu\n",
-         //                      page_addr, page->disk_addr);
-         
          platform_free(hid, log);
          platform_assert(0);
          return FALSE;
