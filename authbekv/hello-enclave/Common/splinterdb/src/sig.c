@@ -158,17 +158,18 @@ void generate_page_iv(uint64_t page_addr, uint8_t *iv)
 int encrypt_page_data(const uint8_t *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
+                      const uint8_t *iv,
                       uint8_t *encrypted_page)
 {
     EVP_CIPHER_CTX *ctx;
     int len;
     int ciphertext_len;
     // uint8_t tag[HASH_SIZE];
-    uint8_t iv[IV_SIZE];
-    memset(iv, 0, IV_SIZE);
+    // uint8_t iv[IV_SIZE];
+    // memset(iv, 0, IV_SIZE);
     
     // Generate random non-zero IV
-    generate_page_iv(page_addr, iv);
+    // generate_page_iv(page_addr, iv);
     
     // Create and initialize the context
     if (!(ctx = EVP_CIPHER_CTX_new())) {

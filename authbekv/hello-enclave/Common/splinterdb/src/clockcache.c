@@ -1553,9 +1553,11 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   next_entry_no,
                                   addr);
             iovec[i].iov_base = next_entry->page.data;
+            // memcpy(iovec[i].iv, next_entry->sig+HASH_SIZE, IV_SIZE);
          }
-         // platform_default_log("Io write issued in %s, addr: %lu, type: %d\n", __func__, entry->page.disk_addr,
-         //                   entry->type);
+         platform_default_log("Io write issued in %s, addr: %lu, type: %d, cc: %p\n", __func__, entry->page.disk_addr,
+                           entry->type, cc);
+
          status = io_write_async(
             cc->io, req, clockcache_write_callback, req_count, first_addr, entry->type);
          platform_assert_status_ok(status);
@@ -2145,10 +2147,10 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
                   "alloc: entry %lu addr %lu\n",
                   entry_no,
                   entry->page.disk_addr);
-   if (cc->cfg->authentication_debug_mode)
-      platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
+   // if (cc->cfg->authentication_debug_mode)
+      platform_default_log("allocate at disk_addr %lu, entry %lu with type %d in cc %p\n",
                         entry->page.disk_addr,
-                        entry_no, type);
+                        entry_no, type, cc);
    return &entry->page;
 }
 
@@ -2287,6 +2289,7 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
    // platform_default_log("Authenticating page at disk_addr %lu, entry %p, page type: %d, hash :%s\n",
    //                      handle->disk_addr, entry, type, print_hash(entry->sig));
    if (0 != memcmp(disk_ref->hash, entry->sig, HASH_SIZE)) {
+      platform_default_log("IV: %s\n", print_iv(disk_ref->iv));
       char buf[64] = { 0 };
       snprintf(buf, 64, "disk_ref--%lu\n",  handle->disk_addr);
       print_sig(disk_ref->hash, HASH_SIZE, buf);
@@ -2484,8 +2487,8 @@ clockcache_get_internal(clockcache   *cc,        // IN
          // platform_default_log("We are calculating hash for a prefetch page, entry %lu, addr %lu, page type: %d\n",
          //                      entry_number, addr, type);
          if (need_decrypt && type != PAGE_TYPE_FILTER) {
-            // platform_default_log("Correct Hash for this page %s\n", print_hash(ref->hash));
-            // platform_default_log("Also decrypt the page data here, iv: %s\n", print_iv(ref->iv));
+            platform_default_log("Correct Hash for this page %s\n", print_hash(ref->hash));
+            platform_default_log("Also decrypt the page data here, iv: %s\n", print_iv(ref->iv));
             uint8_t* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
                                                             clockcache_page_size(cc) + HASH_SIZE + IV_SIZE);
             platform_assert(encrypted_buffer != NULL);
@@ -2493,11 +2496,11 @@ clockcache_get_internal(clockcache   *cc,        // IN
             memcpy(encrypted_buffer + clockcache_page_size(cc), entry->sig, HASH_SIZE + IV_SIZE);
             int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, entry->page.data);
             if (ret == 0) {
-               // platform_default_log("Decryption successful for entry %lu, addr %lu\n",
-               //                      entry_number, addr);
+               platform_default_log("Decryption successful for entry %lu, addr %lu\n",
+                                    entry_number, addr);
             } else {
-               // platform_default_log("Decryption failed for entry %lu, addr %lu, size: %lu\n",
-               //                      entry_number, addr, clockcache_page_size(cc));
+               platform_default_log("Decryption failed for entry %lu, addr %lu, size: %lu\n",
+                                    entry_number, addr, clockcache_page_size(cc));
                // fall back
                memcpy(entry->page.data, encrypted_buffer, clockcache_page_size(cc));
             }
@@ -2508,10 +2511,10 @@ clockcache_get_internal(clockcache   *cc,        // IN
                                                             clockcache_page_size(cc));
             platform_assert(encrypted_buffer != NULL);
 
-            // platform_default_log("trying to decrypt filter page at addr %lu, entry %lu\n", addr, entry_number);
+            platform_default_log("trying to decrypt filter page at addr %lu, entry %lu\n", addr, entry_number);
 
-            // platform_default_log("hash of entry->page.data: %s\n", print_hash(entry->page.data));
-            // platform_default_log("iv of entry->page.data: %s\n", print_iv(entry->page.data + HASH_SIZE));
+            platform_default_log("hash of entry->page.data: %s\n", print_hash(entry->page.data));
+            platform_default_log("iv of entry->page.data: %s\n", print_iv(entry->page.data + HASH_SIZE));
             
             // Copy encrypted data and reconstruct buffer with TAG and IV at the end
             memcpy(encrypted_buffer, entry->page.data + HASH_SIZE + IV_SIZE, 
@@ -2523,13 +2526,13 @@ clockcache_get_internal(clockcache   *cc,        // IN
             
             int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, 
                                       addr, (uint8_t *)(entry->page.data + HASH_SIZE + IV_SIZE));
-            // if (ret == 0) {
-            //    platform_default_log("Filter page decryption successful for entry %lu, addr %lu\n",
-            //                         entry_number, addr);
-            // } else {
-            //    platform_default_log("Filter page decryption failed for entry %lu, addr %lu\n",
-            //                         entry_number, addr);
-            // }
+            if (ret == 0) {
+               platform_default_log("Filter page decryption successful for entry %lu, addr %lu\n",
+                                    entry_number, addr);
+            } else {
+               platform_default_log("Filter page decryption failed for entry %lu, addr %lu\n",
+                                    entry_number, addr);
+            }
             platform_free(platform_get_heap_id(), encrypted_buffer);
          }
          if (type == PAGE_TYPE_FILTER) {
@@ -2603,7 +2606,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       // calculate the hash
       if (type == PAGE_TYPE_FILTER) {
          // decrypt filter pages (after TAG and IV)
-         // platform_default_log("Decrypting filter page at addr %lu, entry %lu\n", addr, entry_number);
+         platform_default_log("Decrypting filter page at addr %lu, entry %lu\n", addr, entry_number);
          uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
                                                    clockcache_page_size(cc));
          memcpy(encrypted_buffer, entry->page.data + HASH_SIZE + IV_SIZE, 
@@ -2613,16 +2616,19 @@ clockcache_get_internal(clockcache   *cc,        // IN
 
          int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, addr, 
                                       (uint8_t *)(entry->page.data + HASH_SIZE + IV_SIZE));
-         // if (ret != 0) {
-         //    platform_default_log("Decryption failed for filter page at addr %lu, entry %lu\n",
-         //                            addr, entry_number);
-         // }
+         if (ret != 0) {
+            platform_default_log("Decryption failed for filter page at addr %lu, entry %lu\n",
+                                    addr, entry_number);
+         }
 
          platform_free(platform_get_heap_id(), encrypted_buffer);
          r = trunk_hmac(entry->page.data + HASH_SIZE + IV_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
-         // platform_default_log("Calculating hash after, entry %lu, addr %lu, page type: %d, hash: %s\n",
-         //                      entry_number, addr, type, print_hash(entry->sig));
+         platform_default_log("Calculating hash after, entry %lu, addr %lu, page type: %d, hash: %s\n",
+                              entry_number, addr, type, print_hash(entry->sig));
       } else {
+         platform_default_log("cc: %p\n", cc);
+         platform_default_log("Calculating hash for page at addr %lu, entry %lu, page type: %d, iv: %s, ref iv: %s\n",
+                              addr, entry_number, type, print_iv(entry->sig + HASH_SIZE), print_iv(ref->iv));
          r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
                      if (cc->cfg->authentication_debug_mode) {
                platform_default_log("Hashing in clockcache_get_internal, filling sig after prefetch: type %d, entry %lu addr %lu, sig %s\n",
@@ -3211,6 +3217,8 @@ clockcache_page_sync(clockcache  *cc,
       req->bytes        = clockcache_multiply_by_page_size(cc, req_count);
       iovec             = io_get_iovec(cc->io, req);
       iovec[0].iov_base = page->data;
+      clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+      memcpy(iovec[0].iv, entry->sig + HASH_SIZE, IV_SIZE);
       // platform_default_log("Io write issued in %s, addr: %lu, type: %d\n", __func__, page->disk_addr,
       //                      type);
       status            = io_write_async(
@@ -3787,7 +3795,9 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
    r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
-
+   uint8_t iv[IV_SIZE];
+   generate_page_iv(page->disk_addr, iv);
+   memcpy(entry->sig + HASH_SIZE, iv, IV_SIZE);
    if (cc->cfg->authentication_debug_mode) {
       platform_default_log("Hashing page %lu with addr %lu, entry %lu, hash: %s\n",
             page->disk_addr, addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
@@ -3941,8 +3951,12 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
    if (entry_number != CC_UNMAPPED_ENTRY) {
          switch (clockcache_try_get_read_from_enclave(untrusted_cc, entry_number, TRUE, tid)) {
             case GET_RC_CONFLICT:
+               platform_default_log("in %s, addr %lu get RC_CONFLICT, entry %lu\n",
+                                    __func__, addr, entry_number);
                return 0;
             case GET_RC_EVICTED:
+               platform_default_log("in %s, addr %lu get RC_EVICTED, entry %lu\n",
+                                    __func__, addr, entry_number);
                return 0;
             case GET_RC_SUCCESS:
                if (clockcache_get_entry(untrusted_cc, entry_number)->page.disk_addr
@@ -3986,12 +4000,12 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
             platform_free(hid, encrypted_buffer);
             
             if (ret == 0) {
-               // platform_default_log("Decrypted page at addr %lu for read, iv: %s, type: %d\n", addr, print_iv(entry->sig + HASH_SIZE),entry->type);
+               platform_default_log("Decrypted page at addr %lu for read, iv: %s, type: %d\n", addr, print_iv(entry->sig + HASH_SIZE),entry->type);
             } else {
-               // platform_default_log("Decryption failed for page addr %lu, copying unencrypted, iv: %s\n", addr, print_iv(entry->sig + HASH_SIZE));
+               platform_default_log("Decryption failed for page addr %lu, copying unencrypted, iv: %s\n", addr, print_iv(entry->sig + HASH_SIZE));
                // Fallback: copy unencrypted data directly
                clockcache_entry* entry_handle = clockcache_get_entry(untrusted_cc, entry_number);
-               // platform_default_log("page info: page type: %d, status: %u\n", entry_handle->type, entry_handle->status);
+               platform_default_log("page info: page type: %d, status: %u\n", entry_handle->type, entry_handle->status);
                memcpy(buffer, entry->page.data, page_size);
             }
          } else {
@@ -4004,6 +4018,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
          clockcache_dec_ref(untrusted_cc, entry_number, tid);
          return page_size; 
    } else {
+      platform_default_log("in %s, addr %lu not found in untrusted cache, lookup_no: %lu, entry_no: %lu\n", __func__, addr, lookup_no, entry_number);
       return 0;
    }
 
@@ -4086,14 +4101,19 @@ void
 clockcache_store_encryption_tag(clockcache *cc, page_handle *page, const uint8_t *signature)
 {
    platform_assert(page != NULL);
-   uint64 entry_number = clockcache_page_to_entry_number(cc, page);
+   uint64 entry_number = clockcache_lookup(cc, page->disk_addr);
+   assert(entry_number != CC_UNMAPPED_ENTRY);
    clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+   // platform_default_log("Store encryption tag for addr %lu, entry %lu\n",
+   //                      page->disk_addr, entry_number);
       // print the last 12 byte of signature
+   // platform_default_log("Page signature for addr %lu:, iv: %s, hash: %s, type: %d\n", 
+   //                      entry->page.disk_addr, 
+   //                      print_iv((const char *)entry->sig + HASH_SIZE), print_hash((const char *)entry->sig), entry->type);
+   // platform_default_log("Page signature for addr %lu:\n", 
+   //                      entry->page.disk_addr);
 
    // only store the iv
    // memcpy(entry->sig, signature, HASH_SIZE + IV_SIZE);
    memcpy(entry->sig + HASH_SIZE, (const char*)signature + HASH_SIZE, IV_SIZE);
-   // platform_default_log("Page signature for addr %lu:, iv: %s, hash: %s, type: %d\n", 
-   //                      entry->page.disk_addr, 
-   //                      print_iv((const char *)entry->sig + HASH_SIZE), print_hash((const char *)entry->sig), entry->type);
 }

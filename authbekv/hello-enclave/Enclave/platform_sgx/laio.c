@@ -159,7 +159,7 @@ laio_read(io_handle *ioh,
    }
    if (bytes != untrusted_cc->cfg->io_cfg->page_size || ret != bytes) {
       // Simple disk read without encryption
-      platform_default_log("laio sync read called at %d, addr=%p\n", __LINE__, addr);
+      platform_default_log("laio sync read called at %d, addr=%lu, read bytes: %lu\n", __LINE__, addr, bytes);
       ret = authbekv_fs_pread(buf, bytes, addr);
    }
    

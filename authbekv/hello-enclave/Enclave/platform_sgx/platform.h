@@ -178,6 +178,9 @@ extern bool platform_use_mlock;
 
 #include <stdlib.h> /* for size_t */
 /* Structure for scatter/gather I/O.  */
+#ifndef IV_SIZE
+#define IV_SIZE 12
+#endif
 struct iovec {
     void *iov_base;        /* Pointer to data.  */
     size_t iov_len;        /* Length of data.  */

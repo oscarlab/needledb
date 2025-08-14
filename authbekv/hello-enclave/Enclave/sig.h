@@ -49,6 +49,7 @@ int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
 int encrypt_page_data(const uint8_t *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation
+                      const uint8_t *iv,
                       uint8_t *encrypted_page);
 
 int decrypt_page_data(const uint8_t *encrypted_page,

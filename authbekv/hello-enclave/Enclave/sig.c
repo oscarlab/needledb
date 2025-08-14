@@ -342,8 +342,10 @@ void encryption_bench() {
    
    // Benchmark encryption
    uint64_t encrypt_start = platform_get_timestamp();
+   uint8_t iv[IV_SIZE];
+    generate_page_iv(test_addr, iv);
    for (int i = 0; i < iterations; i++) {
-      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, encrypted);
+      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, encrypted, iv);
       if (ret != 0) {
          platform_default_log("Encryption failed at iteration %d\n", i);
          return;
@@ -421,15 +423,16 @@ void generate_page_iv(uint64_t page_addr, uint8_t *iv)
 int encrypt_page_data(const uint8_t *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
+                      const uint8_t *iv, 
                       uint8_t *encrypted_page)
 {
     sgx_status_t status;
    //  uint8_t tag[HASH_SIZE];
-    uint8_t iv[IV_SIZE];
+    // uint8_t iv[IV_SIZE];
     int ciphertext_len;
-    memset(iv, 0, IV_SIZE);
+    // memset(iv, 0, IV_SIZE);
     // Generate random non-zero IV
-    generate_page_iv(page_addr, iv);
+    // generate_page_iv(page_addr, iv);
     
     // Encrypt the page data using SGX crypto
     status = symmetric_encrypt_aes_gcm128(
