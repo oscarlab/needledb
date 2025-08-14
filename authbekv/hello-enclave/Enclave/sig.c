@@ -391,7 +391,7 @@ static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
     '8', '9', 'a', 'b',
     'c', 'd', 'e', 'f'
 };
-
+extern char* print_iv(const char* iv);
 void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
 {
     // Generate random non-zero IV using SGX random number generator
@@ -418,6 +418,7 @@ void generate_page_iv(uint64_t page_addr, uint8_t *iv)
         }
         if (!all_zero) break;
     } while (1);
+    platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
 }
 
 int encrypt_page_data(const uint8_t *plaintext_page, 

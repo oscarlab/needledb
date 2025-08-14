@@ -23,6 +23,8 @@ struct io_async_req {
    bool           busy;         // request in-use flag
    uint64         bytes;        // total bytes in the IO request
    uint64         count;        // number of vector elements
+   
+   uint8_t        (*ivvec)[12];
    struct iovec   iovec[];      // vector with IO offsets and size
 };
 

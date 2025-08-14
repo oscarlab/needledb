@@ -11,6 +11,7 @@
 #define __LAIO_H
 
 #include "io.h"
+#include "platform.h"
 #include "task.h"
 
 struct io_async_req {
@@ -22,6 +23,7 @@ struct io_async_req {
    unsigned long   bytes;
    char            metadata[64];
    unsigned long   count;
+   uint8_t        (*ivvec)[IV_SIZE];
    struct iovec    iovec[];
 };
 

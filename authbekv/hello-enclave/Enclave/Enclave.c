@@ -240,13 +240,13 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                platform_assert(0);
             }
             
-            platform_default_log("Encrypting page data for addr %lu, size %d\n", 
-                                 page_addr, page_size);
+            platform_default_log("Encrypting page data for addr %lu, size %d, iv: %s\n", 
+                                 page_addr, page_size, print_iv2((char*)req->ivvec[i]));
             // Encrypt the page data
             int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base, 
                                                 page_size, 
                                                 addr, 
-                                                req->iovec[i].iv,
+                                                req->ivvec[i],
                                                 encrypted_buffer);
             if (encrypt_result != 0) {
                platform_free(platform_get_heap_id(), encrypted_buffer);
@@ -290,7 +290,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
             int encrypt_result = encrypt_page_data((uint8_t *)req->iovec[i].iov_base + HASH_SIZE + IV_SIZE, 
                                                 page_size - HASH_SIZE - IV_SIZE, 
                                                 addr, 
-                                                (uint8_t*)req->iovec[i].iv,
+                                                (uint8_t*)req->ivvec[i],
                                                 encrypted_buffer);
             if (encrypt_result != 0) {
                platform_free(platform_get_heap_id(), encrypted_buffer);

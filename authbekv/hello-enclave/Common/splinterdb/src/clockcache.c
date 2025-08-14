@@ -1542,7 +1542,8 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
             cc->stats[tid].page_writes[entry->type] += req_count;
             cc->stats[tid].writes_issued++;
          }
-
+         platform_heap_id hid = platform_get_heap_id();
+         req->ivvec = TYPED_MALLOC_MANUAL(hid, req->ivvec, IV_SIZE * req_count);
          for (i = 0; i < req_count; i++) {
             addr       = first_addr + clockcache_multiply_by_page_size(cc, i);
             next_entry = clockcache_lookup_entry(cc, addr);
@@ -1553,6 +1554,11 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   next_entry_no,
                                   addr);
             iovec[i].iov_base = next_entry->page.data;
+            uint8_t zero_iv[IV_SIZE] = {0};
+            if (memcmp(next_entry->sig + HASH_SIZE, zero_iv, IV_SIZE) == 0) {
+               generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->sig + HASH_SIZE);
+            }
+            memcpy(req->ivvec[i], next_entry->sig + HASH_SIZE, IV_SIZE);
             // memcpy(iovec[i].iv, next_entry->sig+HASH_SIZE, IV_SIZE);
          }
          platform_default_log("Io write issued in %s, addr: %lu, type: %d, cc: %p\n", __func__, entry->page.disk_addr,
@@ -1561,6 +1567,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
          status = io_write_async(
             cc->io, req, clockcache_write_callback, req_count, first_addr, entry->type);
          platform_assert_status_ok(status);
+         // platform_free(hid, req->ivvec);
       }
    }
 #ifndef SGX_TEST
@@ -3218,7 +3225,13 @@ clockcache_page_sync(clockcache  *cc,
       iovec             = io_get_iovec(cc->io, req);
       iovec[0].iov_base = page->data;
       clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-      memcpy(iovec[0].iv, entry->sig + HASH_SIZE, IV_SIZE);
+      req->ivvec = TYPED_MALLOC_MANUAL(
+         platform_get_heap_id(), req->ivvec, IV_SIZE);
+      uint8_t* zero_iv[IV_SIZE] = {0};
+      if (memcmp(entry->sig + HASH_SIZE, zero_iv, IV_SIZE) == 0) {
+         generate_page_iv(entry->page.disk_addr, entry->sig + HASH_SIZE);
+      }
+      memcpy(req->ivvec[0], entry->sig + HASH_SIZE, IV_SIZE);
       // platform_default_log("Io write issued in %s, addr: %lu, type: %d\n", __func__, page->disk_addr,
       //                      type);
       status            = io_write_async(
@@ -3309,9 +3322,18 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             cc_req->cc                = cc;
             cc_req->pages_outstanding = pages_outstanding;
             iovec                     = io_get_iovec(cc->io, io_req);
+            io_req->ivvec = TYPED_MALLOC_MANUAL(
+               platform_get_heap_id(), io_req->ivvec, IV_SIZE * cc->cfg->pages_per_extent);
          }
          iovec[req_count++].iov_base =
             clockcache_get_entry(cc, entry_number)->page.data;
+         uint8_t zero_iv[IV_SIZE] = {0};
+         if (memcmp(clockcache_get_entry(cc, entry_number)->sig + HASH_SIZE, zero_iv, IV_SIZE) == 0) {
+            generate_page_iv(page_addr, clockcache_get_entry(cc, entry_number)->sig + HASH_SIZE);
+         }
+         memcpy(io_req->ivvec[req_count - 1],
+                clockcache_get_entry(cc, entry_number)->sig + HASH_SIZE,
+                IV_SIZE);
       } else {
          // ALEX: There is maybe a race with eviction with this assertion
          debug_assert(entry_number == CC_UNMAPPED_ENTRY
@@ -3795,9 +3817,12 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
    r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
-   uint8_t iv[IV_SIZE];
-   generate_page_iv(page->disk_addr, iv);
-   memcpy(entry->sig + HASH_SIZE, iv, IV_SIZE);
+   uint8_t zero_iv[IV_SIZE] = {0};
+   if (memcmp(entry->sig + HASH_SIZE, zero_iv, IV_SIZE) != 0) {
+      uint8_t iv[IV_SIZE];
+      generate_page_iv(page->disk_addr, iv);
+      memcpy(entry->sig + HASH_SIZE, iv, IV_SIZE);
+   }
    if (cc->cfg->authentication_debug_mode) {
       platform_default_log("Hashing page %lu with addr %lu, entry %lu, hash: %s\n",
             page->disk_addr, addr, clockcache_page_to_entry_number(cc, page), print_hash(entry->sig));
