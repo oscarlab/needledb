@@ -545,4 +545,3 @@ clean:
 		Enclave/platform_sgx/platform.o Enclave/src/*.o \
 		Enclave/platform_sgx/laio.o Enclave/src/*.o Enclave/xxhash.o Enclave/*.o \
                 Enclave/tests/unit/*.o Enclave/tests/*.o \
-				Common/lockfree_queue/*.o Enclave/lockfree_queue/*.o
