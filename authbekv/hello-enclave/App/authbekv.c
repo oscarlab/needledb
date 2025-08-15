@@ -254,7 +254,7 @@ static void async_worker_thread(void *arg) {
          laio_handle* io = (laio_handle *)g_io;
             
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[index].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -264,7 +264,7 @@ static void async_worker_thread(void *arg) {
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[index].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -367,16 +367,11 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // platform_assert_status_ok(rc);
 
    // Test Queue Entries Initialization
-   uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
 
    // initialize queue entries 
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
-      queue_entries[i].iovec = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[i].iovec, iovec_size);
-      queue_entries[i].iovec_size = iovec_size;
       // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].number = i;
-      for (int j = 0; j < g_io->cfg->async_max_pages; j++)
-         queue_entries[i].iovec[j].iov_len = g_io->cfg->page_size;
    
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
@@ -421,11 +416,6 @@ void authbekv_deinit_untrusted_cache() {
    platform_free(g_hid, g_io);
    platform_free(g_hid, g_splinter_cfg);
    platform_heap_destroy(&g_hh);
-
-   for(int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
-      platform_free(g_hid, queue_entries[i].iovec);
-   }
-
 
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;

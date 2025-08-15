@@ -183,12 +183,14 @@ int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, // allocator pointer
    return 0;
 }
 
+// equivalent to io_cleanup, clockcache_wait, etc.
 int authbekv_laio_cleanup(unsigned long count) {
    uint64 index;
    uint64 async_id = platform_get_async_id();
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
 
    for (int i = 0; ((count == 0) || (i < count)); i++) {
+      // process response
       int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
       if(ret) {
          queue_entry* entry = &untrusted_queue_entries[index]; 
@@ -201,6 +203,7 @@ int authbekv_laio_cleanup(unsigned long count) {
          }
          laio_callback(req);
          __sync_synchronize();
+         // readd entry into free list
          mpmc_enqueue(untrusted_free_queue, async_id, index);
       } else {
          break;
@@ -225,14 +228,15 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    io_async_req* req = (io_async_req*) req_ptr;
 
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
+   // update metadata
    entry->is_read = TRUE; 
    entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
    entry->bytes = req->bytes;
-   for (int i = 0; i < count; i++) {
-      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
-   }
+   entry->iovec.iov_base = &entry->buffer[0]; 
+   entry->iovec.iov_len = req->bytes;
+   platform_assert(count * page_size == req->bytes);
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
@@ -280,9 +284,11 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
    entry->bytes = req->bytes;
+   entry->iovec.iov_base = &entry->buffer[0]; 
+   entry->iovec.iov_len = req->bytes;
+   platform_assert(count * page_size == req->bytes);
    for (int i = 0; i < count; i++) {
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
-      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();

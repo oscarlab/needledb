@@ -27,7 +27,7 @@ typedef struct {
    uint64              number;       // just to keep track which entry it is
    uint64              trusted_req_ptr;         // For trusted callback
    uint64              iovec_size;
-   struct iovec*       iovec;
+   struct iovec        iovec;
    platform_heap_id    hid;                     // Not used but put it here just in case
    uint32              is_read;
    char                buffer[1024 * 1024] __attribute__((aligned(4096)));;
