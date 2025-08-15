@@ -181,7 +181,4 @@ clockcache_init(clockcache          *cc,   // OUT
 void
 clockcache_deinit(clockcache *cc); // IN
 
-uint64
-clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr);
-
 #endif // __CLOCKCACHE_H

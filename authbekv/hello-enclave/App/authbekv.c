@@ -88,6 +88,8 @@ typedef struct {
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define NUM_QUEUE_ENTRIES 1024
+// These are currently hardcoded
+#define NUM_ENCLAVE_THREADS 5
 #define MAX_CONCURRENT_ENCLAVE_THREADS 4
 #define NUM_ASYNC_WORKER 1
 static volatile uint32    g_shutdown_flag;
@@ -99,8 +101,6 @@ static mpmc_queue_t*      response_queue;
 static mpmc_queue_t*      free_queue;
 static struct timespec    timeout = {0, 0};
 
-
-#define NUM_ENCLAVE_THREADS 5
 static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
 
 
@@ -117,7 +117,8 @@ static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
 static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
 static uint32 g_slot_count;
 
-static void pool_worker_thread(void *arg) {
+// Polling worker for synchronous read. 
+static void sync_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
 
@@ -131,6 +132,7 @@ static void pool_worker_thread(void *arg) {
          per_thread_request *req = g_slots[idx];
          if (!req) continue;
 
+         // Test Test and Set
          if (__atomic_load_n(&req->state_flag, __ATOMIC_ACQUIRE) == STATE_SUBMITTED) {
             enum request_state expected = STATE_SUBMITTED;
             if (__atomic_compare_exchange_n(&req->state_flag, &expected, STATE_RECEIVED, FALSE, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
@@ -196,6 +198,7 @@ void destroy_timer_task() {
    timer_dev_mem = NULL;
 }
 
+// callback to enqueue into response queue
 static inline void async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
    async_write_param   *param;
@@ -212,6 +215,7 @@ static inline void async_callback(io_context_t ctx, struct iocb *iocb, long res,
    }
 }
 
+// process IO completion 
 static inline void async_cleanup(io_handle *ioh, uint64 count)
 {
    laio_handle    *io;
@@ -233,36 +237,37 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
    }
 }
 
+// Worker thread that handles asynchronous IO
 static void async_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_set_producer_id(producer_id);
-   platform_default_log("pool worker thread activated with id %lu\n", producer_id);
-   uint64 result;
+   platform_default_log("async worker thread activated with id %lu\n", producer_id);
+   uint64 index;
    uint64 alternate = 0;
 
    while(!g_shutdown_flag) {
-      bool ret = mpmc_dequeue(submission_queue, alternate, &result);
+      bool ret = mpmc_dequeue(submission_queue, alternate, &index);
       if(ret) {
          int          status;
-         queue_entry* entry = &queue_entries[result];
-         // platform_default_log("dequeue from submission queue, index %lu, request %p\n", result, (void*)entry->trusted_req_ptr);
+         queue_entry* entry = &queue_entries[index];
+         // platform_default_log("dequeue from submission queue, index %lu, request %p\n", index, (void*)entry->trusted_req_ptr);
          laio_handle* io = (laio_handle *)g_io;
             
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
-            io_set_callback(&async_write_params[result].iocb, async_callback);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
-               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+               status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[result].iocb, io->fd, entry->iovec, entry->count, entry->addr);
-            io_set_callback(&async_write_params[result].iocb, async_callback);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, entry->iovec, entry->count, entry->addr);
+            io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
-               status = io_submit(io->ctx, 1, &async_write_params[result].iocb_p);
+               status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
                if (status < 0) {
                   platform_error_log("io_submit error %s\n", strerror(-status));
                }
@@ -272,7 +277,7 @@ static void async_worker_thread(void *arg) {
       } else {
          async_cleanup((io_handle*)g_io, 0);
       }
-      alternate++;
+      alternate++; // This allows threads to start at different sub-queue for fairness. 
    }
 }
 
@@ -364,6 +369,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // Test Queue Entries Initialization
    uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
 
+   // initialize queue entries 
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       queue_entries[i].iovec = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[i].iovec, iovec_size);
       queue_entries[i].iovec_size = iovec_size;
@@ -377,9 +383,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE);
-   submission_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE);
-   response_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE);
+   free_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE); // initialized with entries
+   submission_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE); // initially empty
+   response_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE); // also empty
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -390,7 +396,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    for (uint32 i = 0; i < g_num_worker_threads; i++) {
       g_untrusted_worker_args[i].start_index = i;
       platform_default_log("Creating thread\n");
-      platform_thread_create(&g_untrusted_workers[i], TRUE, pool_worker_thread, &g_untrusted_worker_args[i], g_hid);
+      platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
    
    for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
@@ -906,9 +912,11 @@ void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
 
+   // untrusted worker polls from "slot" to see if there is any pending sync read request
    per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
    platform_assert(slot);
 
+   // slot starts with "finished" state.
    __atomic_store_n(&slot->state_flag, STATE_FINISHED, __ATOMIC_RELAXED);
    slot->tid = platform_get_tid();
 
