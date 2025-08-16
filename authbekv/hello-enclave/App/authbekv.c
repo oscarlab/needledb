@@ -87,22 +87,24 @@ typedef struct {
    uint64         number;       // The index - enqueue this into response queue
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
-#define NUM_QUEUE_ENTRIES 1024
+#define DEFAULT_NUM_QUEUE_ENTRIES 1024
 // These are currently hardcoded
 #define NUM_ENCLAVE_THREADS 5
-#define MAX_CONCURRENT_ENCLAVE_THREADS 4
-#define NUM_ASYNC_WORKER 1
-static volatile uint32    g_shutdown_flag;
-static platform_thread    g_async_workers[NUM_ASYNC_WORKER];
-static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
-static char*              queue_buffer;
-static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
-static mpmc_queue_t*      submission_queue;
-static mpmc_queue_t*      response_queue;
-static mpmc_queue_t*      free_queue;
-static struct timespec    timeout = {0, 0};
+#define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
+#define DEFAULT_NUM_ASYNC_WORKER 1
 
-static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
+static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT_ENCLAVE_THREADS;
+static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
+static uint32              g_num_queue_entries = DEFAULT_NUM_QUEUE_ENTRIES;
+static volatile uint32     g_shutdown_flag;
+static platform_thread     g_async_worker;
+static queue_entry         queue_entries[DEFAULT_NUM_QUEUE_ENTRIES];
+static char*               queue_buffer;
+static async_write_param   async_write_params[DEFAULT_NUM_QUEUE_ENTRIES];
+static mpmc_queue_t*       submission_queue;
+static mpmc_queue_t*       response_queue;
+static mpmc_queue_t*       free_queue;
+static struct timespec     timeout = {0, 0};
 
 
 #define ASYNC_OP_READ (1)
@@ -370,10 +372,11 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // Test Queue Entries Initialization
    uint64 page_size = g_al.cfg->io_cfg->page_size;
    uint64 extent_size = g_al.cfg->io_cfg->extent_size;
-   queue_buffer = platform_aligned_malloc(g_hid, page_size, NUM_QUEUE_ENTRIES * extent_size);
+   queue_buffer = platform_aligned_malloc(g_hid, page_size, DEFAULT_NUM_QUEUE_ENTRIES * extent_size);
 
+   platform_default_log("size of queue entry is currently %d\n", (int)sizeof(queue_entry));
    // initialize queue entries 
-   for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
+   for (int i = 0; i < DEFAULT_NUM_QUEUE_ENTRIES; i++) {
       // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].number = i;
       queue_entries[i].buffer = &queue_buffer[i * extent_size];
@@ -383,9 +386,9 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE); // initialized with entries
-   submission_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE); // initially empty
-   response_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE); // also empty
+   free_queue = mpmc_queue_create(g_hid, g_num_concurrent_enclave_threads, DEFAULT_NUM_QUEUE_ENTRIES, TRUE); // initialized with entries
+   submission_queue = mpmc_queue_create(g_hid, g_num_concurrent_enclave_threads, DEFAULT_NUM_QUEUE_ENTRIES, FALSE); // initially empty
+   response_queue = mpmc_queue_create(g_hid, g_num_async_worker, DEFAULT_NUM_QUEUE_ENTRIES, FALSE); // also empty
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -399,19 +402,14 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
    
-   for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-      platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread, 
-                       (void*)(uint64)i, g_hid);
-   }
+   platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
+                       0, g_hid);
 }
 
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-         platform_thread_join(g_async_workers[i]);
-      }
+      platform_thread_join(g_async_worker);
    }
 
    platform_status       rc = STATUS_OK;
