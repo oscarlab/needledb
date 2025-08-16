@@ -95,6 +95,7 @@ typedef struct {
 static volatile uint32    g_shutdown_flag;
 static platform_thread    g_async_workers[NUM_ASYNC_WORKER];
 static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
+static char*              queue_buffer;
 static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
 static mpmc_queue_t*      submission_queue;
 static mpmc_queue_t*      response_queue;
@@ -254,7 +255,7 @@ static void async_worker_thread(void *arg) {
          laio_handle* io = (laio_handle *)g_io;
             
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -264,7 +265,7 @@ static void async_worker_thread(void *arg) {
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -367,11 +368,15 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // platform_assert_status_ok(rc);
 
    // Test Queue Entries Initialization
+   uint64 page_size = g_al.cfg->io_cfg->page_size;
+   uint64 extent_size = g_al.cfg->io_cfg->extent_size;
+   queue_buffer = platform_aligned_malloc(g_hid, page_size, NUM_QUEUE_ENTRIES * extent_size);
 
    // initialize queue entries 
    for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
       // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].number = i;
+      queue_entries[i].buffer = &queue_buffer[i * extent_size];
    
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
