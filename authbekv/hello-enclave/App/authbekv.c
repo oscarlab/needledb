@@ -93,6 +93,10 @@ typedef struct {
 #define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
 #define DEFAULT_NUM_ASYNC_WORKER 1
 
+#define ENCLAVE_CPUID_START 2
+#define ASYNC_WORKER_CPUID_START 16
+#define SYNC_WORKER_CPUID_START 20
+
 static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT_ENCLAVE_THREADS;
 static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
 static uint32              g_num_queue_entries = DEFAULT_NUM_QUEUE_ENTRIES;
@@ -120,10 +124,23 @@ static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
 static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
 static uint32 g_slot_count;
 
+void pin_thread_to_cpu(int cpu_id) {
+    cpu_set_t cpuset;
+    pthread_t thread = pthread_self();
+    
+    CPU_ZERO(&cpuset);
+    CPU_SET(cpu_id, &cpuset);
+    
+    int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+    platform_assert(result == 0);
+}
+
 // Polling worker for synchronous read. 
 static void sync_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
+   pin_thread_to_cpu(SYNC_WORKER_CPUID_START + start_idx);
+   platform_default_log("pinned sync worker to CPU: %u\n", SYNC_WORKER_CPUID_START + start_idx);
 
    unsigned idle_spins = 0;
    while (!g_shutdown_flag) {
@@ -245,6 +262,8 @@ static void async_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_set_producer_id(producer_id);
    platform_default_log("async worker thread activated with id %lu\n", producer_id);
+   pin_thread_to_cpu(ASYNC_WORKER_CPUID_START + producer_id);
+   platform_default_log("pinned async worker to CPU: %lu\n", ASYNC_WORKER_CPUID_START + producer_id);
    uint64 index;
    uint64 alternate = 0;
 
@@ -929,6 +948,11 @@ void* ocall_register_thread() {
       platform_assert(new_idx < NUM_ENCLAVE_THREADS);
       slot_found_idx = new_idx;
       g_slots[new_idx] = slot;
+      pin_thread_to_cpu(ENCLAVE_CPUID_START + new_idx);
+      platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + new_idx);
+   } else {
+      pin_thread_to_cpu(ENCLAVE_CPUID_START + slot_found_idx);
+      platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
    g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);
