@@ -1403,6 +1403,7 @@ clockcache_write_callback(void           *metadata,
       platform_default_log("%s is called\n", __func__);
    }
    // free the encrypted buffer
+   platform_default_log("freeing encrypted buffer %p\n", encrypted_buffer);
    platform_free(platform_get_heap_id(), encrypted_buffer);
    for (i = 0; i < count; i++) {
       entry_number =
@@ -2699,10 +2700,11 @@ clockcache_read_async_callback(void           *metadata,
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
       platform_assert(0);
    }
+   platform_default_log("Freeing ref_iv %p\n", ref_iv);
    platform_free(platform_get_heap_id(), ref_iv);
    // copy decrypted data to the page
    memcpy(entry->page.data, decrypted_buffer, clockcache_page_size(cc));
-
+   platform_free(platform_get_heap_id(), decrypted_buffer);
    if (cc->cfg->use_stats) {
       threadid tid = platform_get_tid();
       cc->stats[tid].page_reads[entry->type]++;

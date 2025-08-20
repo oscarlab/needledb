@@ -78,7 +78,7 @@ struct clockcache_entry {
    volatile entry_status status;
    page_type             type;
    // point to the signatue in the page
-   char                  sig[HASH_SIZE];
+   char                  sig[ENCRYPTION_META_SIZE];
 #ifdef RECORD_ACQUISITION_STACKS
    int            next_history_record;
    history_record history[NUM_HISTORY_RECORDS];
