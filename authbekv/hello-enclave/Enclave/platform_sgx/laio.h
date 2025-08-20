@@ -11,7 +11,6 @@
 #define __LAIO_H
 
 #include "io.h"
-#include "ref.h"
 #include "task.h"
 
 struct io_async_req {

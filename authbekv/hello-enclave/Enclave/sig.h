@@ -2,7 +2,6 @@
 #define _SIG_H_
 
 #include "allocator.h"
-#include "ref.h"
 
 extern const char secret_key[10];
 

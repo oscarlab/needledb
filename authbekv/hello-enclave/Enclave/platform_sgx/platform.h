@@ -658,7 +658,7 @@ max_size_t(size_t a, size_t b) {
     return a > b ? a : b;
 }
 
-inline bool
+static inline bool
 SUCCESS(const platform_status s)
 {
     return STATUS_IS_EQ(s, STATUS_OK);
