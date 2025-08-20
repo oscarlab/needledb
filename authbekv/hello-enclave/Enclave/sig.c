@@ -438,13 +438,7 @@ int encrypt_page_data(const char *plaintext_page,
                       char *encrypted_page)
 {
     sgx_status_t status;
-   //  uint8_t tag[HASH_SIZE];
-    // uint8_t iv[IV_SIZE];
     int ciphertext_len;
-    // memset(iv, 0, IV_SIZE);
-    // Generate random non-zero IV
-    // generate_page_iv(page_addr, iv);
-    
     // Encrypt the page data using SGX crypto
     status = symmetric_encrypt_aes_gcm128(
         plaintext_page,
@@ -460,10 +454,6 @@ int encrypt_page_data(const char *plaintext_page,
     if (status != SGX_SUCCESS) {
         return -1;
     }
-    
-    // Append tag and IV to the encrypted page
-   //  memcpy(encrypted_page + page_size, tag, HASH_SIZE);
-    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
     
     return 0;
 }

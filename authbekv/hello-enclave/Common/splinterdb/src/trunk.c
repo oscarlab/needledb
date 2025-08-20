@@ -1035,7 +1035,7 @@ trunk_node_unlock(trunk_handle *spl, page_handle *node, page_reference *ref, int
 {
    if (ref != NULL) {
       cache_hash(spl->cc, node, node->disk_addr);
-      memcpy(ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
+      memcpy(ref->hash, cache_get_page_hash(spl->cc, node), ENCRYPTION_META_SIZE);
       trunk_default_log_if_enabled(spl, "%s pid=%lu: unlock node addr=%ld\n", __func__, platform_get_tid(), ref->addr);
       print_sig_if_enabled(spl, ref->hash, "unlock node sig");
    }
@@ -3491,7 +3491,7 @@ trunk_node_pre_unlock(trunk_handle *spl, page_handle *node,
    } else {
       trunk_update_ancestor_hash(spl, node, ref_array, new_root_ref, idx, node_height, root_height);
    }
-   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
+   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node), ENCRYPTION_META_SIZE);
 }
 
 /*
@@ -3551,7 +3551,7 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
 
    // TODO(yizheng.jiao): maybe use a function to do this
    new_branch->root_addr = req.root_ref.addr;
-   memcpy(&new_branch->sig, req.root_ref.hash, HASH_SIZE);
+   memcpy(&new_branch->sig, req.root_ref.hash, ENCRYPTION_META_SIZE);
    trunk_default_log_if_enabled(spl, "%s pid=%lu: generation=%ld\n", __func__, platform_get_tid(), generation);
    print_sig_if_enabled(spl, req.root_ref.hash, "compacted memtable hash:");
 
@@ -4754,7 +4754,7 @@ trunk_flush(trunk_handle     *spl,
    pdata->ref.addr = cow_node->disk_addr;
    page_reference tmp_ref = pdata->ref;
    trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
-   memcpy(pdata->ref.hash, tmp_ref.hash, HASH_SIZE);
+   memcpy(pdata->ref.hash, tmp_ref.hash, ENCRYPTION_META_SIZE);
    trunk_node_unget(spl, &child);
 
    if (!trunk_room_to_flush(spl, parent, cow_node, pdata)) {
@@ -4852,7 +4852,7 @@ trunk_flush(trunk_handle     *spl,
    }
    tmp_ref = pdata->ref;
    trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
-   memcpy(pdata->ref.hash, tmp_ref.hash, HASH_SIZE);
+   memcpy(pdata->ref.hash, tmp_ref.hash, ENCRYPTION_META_SIZE);
    trunk_node_unclaim(spl, cow_node);
    trunk_node_unget(spl, &cow_node);
 
@@ -5442,7 +5442,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
 
    trunk_branch new_branch;
    new_branch.root_addr = pack_req.root_ref.addr;
-   memcpy(new_branch.sig, pack_req.root_ref.hash, HASH_SIZE);
+   memcpy(new_branch.sig, pack_req.root_ref.hash, ENCRYPTION_META_SIZE);
    req->fp_arr = pack_req.fingerprint_arr;
 
    trunk_log_stream_if_enabled(
@@ -6029,7 +6029,7 @@ trunk_split_leaf(trunk_handle *spl,
          //branches[branch_offset] = *branch;
          // Copy addr and signature
          page_reference root_ref = { .addr = branch->root_addr };
-         memcpy(root_ref.hash, branch->sig, HASH_SIZE);
+         memcpy(root_ref.hash, branch->sig, ENCRYPTION_META_SIZE);
          btree_iterator_init(spl->cc,
                              &spl->cfg.btree_cfg,
                              &rough_btree_itor[branch_offset],
@@ -6427,7 +6427,7 @@ trunk_range_iterator_init(trunk_handle         *spl,
          // We need to pass page reference for compacted memtable
          // fill the page reference with previously calculated hash
          //    otherwise will fail at authentication
-         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE);
+         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, ENCRYPTION_META_SIZE);
          btree_block_dec_ref(spl->cc, &spl->cfg.btree_cfg, root_addr);
       } else {
          trunk_memtable_inc_ref(spl, mt_gen);
@@ -7852,7 +7852,7 @@ trunk_create(trunk_config     *cfg,
 
    // compute the hash of the root node
    cache_hash(spl->cc, root, root->disk_addr);
-   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root), HASH_SIZE);
+   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root), ENCRYPTION_META_SIZE);
 
    trunk_node_unlock(spl, leaf, NULL, __LINE__);
    trunk_node_unclaim(spl, leaf);
