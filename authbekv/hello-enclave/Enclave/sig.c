@@ -429,11 +429,12 @@ bool is_zero_iv(const uint8_t *iv) {
       return TRUE;
 }
 
-int encrypt_page_data(const uint8_t *plaintext_page, 
+int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
-                      const uint8_t *iv, 
-                      uint8_t *encrypted_page)
+                      const char *iv, 
+                      page_type type,
+                      char *encrypted_page)
 {
     sgx_status_t status;
    //  uint8_t tag[HASH_SIZE];
@@ -466,10 +467,11 @@ int encrypt_page_data(const uint8_t *plaintext_page,
     return 0;
 }
 
-int decrypt_page_data(const uint8_t *encrypted_page,
+int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
-                      uint8_t *plaintext_page)
+                      page_type type,
+                      char *plaintext_page)
 {
     sgx_status_t status;
     //  uint8_t tag[HASH_SIZE];

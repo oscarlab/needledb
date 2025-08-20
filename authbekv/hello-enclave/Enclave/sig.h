@@ -45,16 +45,18 @@ int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
                                    int *plaintext_len);
 
 // Page-level encryption/decryption helpers
-int encrypt_page_data(const uint8_t *plaintext_page, 
+int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation
-                      const uint8_t *iv,
-                      uint8_t *encrypted_page);
+                      const char *iv,
+                      page_type type,
+                      char *encrypted_page);
 
-int decrypt_page_data(const uint8_t *encrypted_page,
+int decrypt_page_data(const char *encrypted_page,
                       int page_size, 
                       uint64_t page_addr,  // Used for IV generation
-                      uint8_t *plaintext_page);
+                      page_type type,
+                      char *plaintext_page);
 
 // Generate deterministic IV from page address
 void generate_page_iv(uint64_t page_addr, uint8_t *iv);
