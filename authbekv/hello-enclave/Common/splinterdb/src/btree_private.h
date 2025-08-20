@@ -64,7 +64,7 @@ typedef struct ONDISK index_entry {
 } index_entry;
 
 _Static_assert(sizeof(index_entry)
-                  == sizeof(uint64) + HASH_SIZE * sizeof(char) + 3 * sizeof(uint32)
+                  == sizeof(uint64) + ENCRYPTION_META_SIZE * sizeof(char) + 3 * sizeof(uint32)
                         + sizeof(inline_key_size),
                "index_entry has wrong size");
 _Static_assert(offsetof(index_entry, key) == sizeof(index_entry),

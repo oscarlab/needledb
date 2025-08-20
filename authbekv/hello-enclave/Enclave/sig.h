@@ -54,18 +54,10 @@ int decrypt_page_data(const char *encrypted_page,
                       int page_size, 
                       uint64_t page_addr,  // Used for IV generation
                       page_type type,
+                      const char* iv,
                       char *plaintext_page);
 
 // Generate deterministic IV from page address
 void generate_page_iv(uint64_t page_addr, uint8_t *iv);
 bool is_zero_iv(const uint8_t *iv);
-// Extract authentication tag from encrypted page data
-int extract_page_tag(const uint8_t *encrypted_page_with_tag,
-                     int page_size,
-                     uint8_t *tag);
-
-// New function declarations for IV and full signature extraction
-int extract_page_iv(const uint8_t *encrypted_page_with_tag, int page_size, uint8_t *iv);
-int extract_page_signature(const uint8_t *encrypted_page_with_tag, int page_size, uint8_t *signature);
-
 #endif //_SIG_H_
