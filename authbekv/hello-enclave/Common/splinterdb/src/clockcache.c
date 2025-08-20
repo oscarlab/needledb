@@ -3715,6 +3715,10 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
+   if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
+      generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
+   }
+
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
    r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
@@ -3727,7 +3731,7 @@ void clockcache_fill_page_reference(cache *c, char *ref,  page_handle *page)
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
    memcpy(ref, &page->disk_addr, sizeof(page->disk_addr));
-   memcpy(ref + sizeof(page->disk_addr), entry->sig, HASH_SIZE);
+   memcpy(ref + sizeof(page->disk_addr), entry->sig, ENCRYPTION_META_SIZE);
 }
 
 char* clockcache_get_page_hash(cache *c, page_handle *page)

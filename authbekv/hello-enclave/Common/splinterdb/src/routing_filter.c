@@ -40,7 +40,7 @@ typedef struct ONDISK routing_bucket_hdr {
 #define MAX_BUCKETS_PER_PAGE (11)
 
 typedef struct filter_page_hdr {
-   char   sig[HASH_SIZE];
+   char   sig[HASH_SIZE + IV_SIZE];
    uint64 filter_id;
    uint64 bucket_id;
    uint8  num_buckets_in_page;
@@ -192,7 +192,7 @@ routing_get_header(cache          *cc,
       filter_addr
       + cache_config_page_size(cfg->cache_cfg) * (index / addrs_per_page);
    page_reference ref = {.addr = index_addr};
-   page_handle *index_page = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+   page_handle *index_page = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
    uint64 hdr_raw_addr = ((uint64 *)index_page->data)[index % addrs_per_page];
 
    platform_assert(hdr_raw_addr != 0);
@@ -260,7 +260,7 @@ routing_unlock_and_unget_page(cache *cc, page_handle *page, bool is_filter_page)
 {
    if (is_filter_page) {
       // copy the signature from the page to clockcache_entry
-      memcpy(cache_get_page_hash(cc, page), page->data, HASH_SIZE);
+      memcpy(cache_get_page_hash(cc, page), page->data, ENCRYPTION_META_SIZE);
    }
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
@@ -477,23 +477,23 @@ routing_filter_add(cache           *cc,
    // we use a mini_allocator to obtain pages
    allocator      *al = cache_allocator(cc);
    uint64          meta_head;
-   platform_status rc = allocator_alloc(al, &meta_head, PAGE_TYPE_FILTER);
+   platform_status rc = allocator_alloc(al, &meta_head, PAGE_TYPE_INDEX);
    platform_assert_status_ok(rc);
    filter->meta_head = meta_head;
    // filters use an unkeyed mini allocator
    mini_allocator mini;
-   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_FILTER, FALSE);
+   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_INDEX, FALSE);
 
    // set up the index pages
    uint64       addrs_per_page = page_size / sizeof(uint64);
    page_handle *index_page[MAX_PAGES_PER_EXTENT];
    uint64       index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
    platform_assert(index_addr % extent_size == 0);
-   index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_FILTER);
+   index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_INDEX);
    for (uint64 i = 1; i < pages_per_extent; i++) {
       uint64 next_index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
       platform_assert(next_index_addr == index_addr + i * page_size);
-      index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_FILTER);
+      index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_INDEX);
    }
    filter->addr = index_addr;
 
@@ -643,8 +643,8 @@ routing_filter_add(cache           *cc,
          uint64 encoding_size = (fps_added + index_size - 1) / 8 + 4;
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
-            trunk_hmac(filter_page->data + HASH_SIZE,
-                       cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+            trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
+                       cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
@@ -698,8 +698,8 @@ routing_filter_add(cache           *cc,
       }
    }
    debug_assert(fp_no == num_new_unique_fp);
-   trunk_hmac(filter_page->data + HASH_SIZE,
-              cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+   trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
+              cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
               filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
@@ -731,7 +731,7 @@ routing_filter_prefetch(cache          *cc,
       uint64       index_addr = filter->addr + index_page_no;
       page_reference ref = {.addr = index_addr};
       page_handle *index_page =
-         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
       platform_assert(index_no < num_indices);
 
       uint64 max_index_no;
@@ -751,7 +751,7 @@ routing_filter_prefetch(cache          *cc,
             hdr_raw_addr
             - (hdr_raw_addr % cache_config_extent_size(cfg->cache_cfg));
          if (extent_addr != last_extent_addr) {
-            cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
+            cache_prefetch(cc, extent_addr, PAGE_TYPE_INDEX);
             last_extent_addr = extent_addr;
          }
       }
@@ -1356,7 +1356,7 @@ routing_filter_print_index(cache          *cc,
          + cache_config_page_size(cfg->cache_cfg) * (i / addrs_per_page);
       page_reference ref = { .addr = index_addr };
       page_handle *index_page =
-         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_FILTER);
+         cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_INDEX);
       platform_default_log("index 0x%lx: %lu\n",
                            i,
                            ((uint64 *)index_page->data)[i % addrs_per_page]);

@@ -158,7 +158,7 @@ typedef struct trunk_stats {
 // splinter refers to btrees as branches
 typedef struct trunk_branch {
    uint64 root_addr; // root address of point btree
-   char   sig[HASH_SIZE];
+   char   sig[ENCRYPTION_META_SIZE];
 } trunk_branch;
 
 typedef struct trunk_handle             trunk_handle;
