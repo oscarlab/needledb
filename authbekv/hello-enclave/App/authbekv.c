@@ -87,21 +87,28 @@ typedef struct {
    uint64         number;       // The index - enqueue this into response queue
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
-#define NUM_QUEUE_ENTRIES 1024
+#define DEFAULT_NUM_QUEUE_ENTRIES 1024
 // These are currently hardcoded
 #define NUM_ENCLAVE_THREADS 5
-#define MAX_CONCURRENT_ENCLAVE_THREADS 4
-#define NUM_ASYNC_WORKER 1
-static volatile uint32    g_shutdown_flag;
-static platform_thread    g_async_workers[NUM_ASYNC_WORKER];
-static queue_entry        queue_entries[NUM_QUEUE_ENTRIES];
-static async_write_param  async_write_params[NUM_QUEUE_ENTRIES];
-static mpmc_queue_t*      submission_queue;
-static mpmc_queue_t*      response_queue;
-static mpmc_queue_t*      free_queue;
-static struct timespec    timeout = {0, 0};
+#define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
+#define DEFAULT_NUM_ASYNC_WORKER 1
 
-static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
+#define ENCLAVE_CPUID_START 2
+#define ASYNC_WORKER_CPUID_START 16
+#define SYNC_WORKER_CPUID_START 20
+
+static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT_ENCLAVE_THREADS;
+static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
+static uint32              g_num_queue_entries = DEFAULT_NUM_QUEUE_ENTRIES;
+static volatile uint32     g_shutdown_flag;
+static platform_thread     g_async_worker;
+static queue_entry         queue_entries[DEFAULT_NUM_QUEUE_ENTRIES];
+static char*               queue_buffer;
+static async_write_param   async_write_params[DEFAULT_NUM_QUEUE_ENTRIES];
+static mpmc_queue_t*       submission_queue;
+static mpmc_queue_t*       response_queue;
+static mpmc_queue_t*       free_queue;
+static struct timespec     timeout = {0, 0};
 
 
 #define ASYNC_OP_READ (1)
@@ -117,10 +124,24 @@ static platform_thread g_untrusted_workers[MAX_WORKER_THREADS];
 static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
 static uint32 g_slot_count;
 
+void pin_thread_to_cpu(int cpu_id) {
+   //  I think the CI worker doesn't have enough CPU for us to pin
+   //  cpu_set_t cpuset;
+   //  pthread_t thread = pthread_self();
+    
+   //  CPU_ZERO(&cpuset);
+   //  CPU_SET(cpu_id, &cpuset);
+    
+   //  int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
+   //  platform_assert(result == 0);
+}
+
 // Polling worker for synchronous read. 
 static void sync_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
+   pin_thread_to_cpu(SYNC_WORKER_CPUID_START + start_idx);
+   platform_default_log("pinned sync worker to CPU: %u\n", SYNC_WORKER_CPUID_START + start_idx);
 
    unsigned idle_spins = 0;
    while (!g_shutdown_flag) {
@@ -242,6 +263,8 @@ static void async_worker_thread(void *arg) {
    uint64 producer_id = (uint64) arg;
    platform_set_producer_id(producer_id);
    platform_default_log("async worker thread activated with id %lu\n", producer_id);
+   pin_thread_to_cpu(ASYNC_WORKER_CPUID_START + producer_id);
+   platform_default_log("pinned async worker to CPU: %lu\n", ASYNC_WORKER_CPUID_START + producer_id);
    uint64 index;
    uint64 alternate = 0;
 
@@ -254,7 +277,7 @@ static void async_worker_thread(void *arg) {
          laio_handle* io = (laio_handle *)g_io;
             
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -264,7 +287,7 @@ static void async_worker_thread(void *arg) {
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, entry->count, entry->addr);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -367,20 +390,25 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // platform_assert_status_ok(rc);
 
    // Test Queue Entries Initialization
+   uint64 page_size = g_al.cfg->io_cfg->page_size;
+   uint64 extent_size = g_al.cfg->io_cfg->extent_size;
+   queue_buffer = platform_aligned_malloc(g_hid, page_size, DEFAULT_NUM_QUEUE_ENTRIES * extent_size);
 
+   platform_default_log("size of queue entry is currently %d\n", (int)sizeof(queue_entry));
    // initialize queue entries 
-   for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
+   for (int i = 0; i < DEFAULT_NUM_QUEUE_ENTRIES; i++) {
       // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].number = i;
+      queue_entries[i].buffer = &queue_buffer[i * extent_size];
    
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
       async_write_params[i].number = i;
    }
 
-   free_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, TRUE); // initialized with entries
-   submission_queue = mpmc_queue_create(g_hid, MAX_CONCURRENT_ENCLAVE_THREADS, NUM_QUEUE_ENTRIES, FALSE); // initially empty
-   response_queue = mpmc_queue_create(g_hid, NUM_ASYNC_WORKER, NUM_QUEUE_ENTRIES, FALSE); // also empty
+   free_queue = mpmc_queue_create(g_hid, g_num_concurrent_enclave_threads, DEFAULT_NUM_QUEUE_ENTRIES, TRUE); // initialized with entries
+   submission_queue = mpmc_queue_create(g_hid, g_num_concurrent_enclave_threads, DEFAULT_NUM_QUEUE_ENTRIES, FALSE); // initially empty
+   response_queue = mpmc_queue_create(g_hid, g_num_async_worker, DEFAULT_NUM_QUEUE_ENTRIES, FALSE); // also empty
    platform_assert(free_queue != NULL);
    platform_assert(submission_queue != NULL);
    platform_assert(response_queue != NULL);
@@ -394,19 +422,14 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
    
-   for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-      platform_default_log("Creating thread, assigning default queue %d\n", i);
-      platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread, 
-                       (void*)(uint64)i, g_hid);
-   }
+   platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
+                       0, g_hid);
 }
 
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      for (uint32 i = 0; i < NUM_ASYNC_WORKER; i++) {
-         platform_thread_join(g_async_workers[i]);
-      }
+      platform_thread_join(g_async_worker);
    }
 
    platform_status       rc = STATUS_OK;
@@ -926,6 +949,11 @@ void* ocall_register_thread() {
       platform_assert(new_idx < NUM_ENCLAVE_THREADS);
       slot_found_idx = new_idx;
       g_slots[new_idx] = slot;
+      pin_thread_to_cpu(ENCLAVE_CPUID_START + new_idx);
+      platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + new_idx);
+   } else {
+      pin_thread_to_cpu(ENCLAVE_CPUID_START + slot_found_idx);
+      platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
    g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);

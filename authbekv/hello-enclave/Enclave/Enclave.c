@@ -197,7 +197,7 @@ int authbekv_laio_cleanup(unsigned long count) {
          io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
 
          if(entry->is_read) {
-            for(int i = 0; i < entry->count; i++) {
+            for(int i = 0; i < req->count; i++) {
                memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
             }
          }
@@ -230,10 +230,8 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
    // update metadata
    entry->is_read = TRUE; 
-   entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
-   entry->bytes = req->bytes;
    entry->iovec.iov_base = &entry->buffer[0]; 
    entry->iovec.iov_len = req->bytes;
    platform_assert(count * page_size == req->bytes);
@@ -280,10 +278,8 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
    entry->is_read = FALSE; 
-   entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
-   entry->bytes = req->bytes;
    entry->iovec.iov_base = &entry->buffer[0]; 
    entry->iovec.iov_len = req->bytes;
    platform_assert(count * page_size == req->bytes);
