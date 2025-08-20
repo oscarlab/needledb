@@ -23,6 +23,7 @@ struct io_async_req {
    unsigned long   bytes;
    char            metadata[64];
    unsigned long   count;
+   char*           encrypted_buffer;
    struct iovec    iovec[];
 };
 

@@ -337,6 +337,7 @@ void encryption_bench() {
    // Initialize test data
    memset(plaintext, 0xAB, page_size);
    uint64_t test_addr = 0x12345000;  // Test page address
+   page_type test_type = PAGE_TYPE_BRANCH;  // Example page type
    
    platform_default_log("Starting encryption benchmark with %d iterations...\n", iterations);
    
@@ -345,7 +346,7 @@ void encryption_bench() {
    uint8_t iv[IV_SIZE];
     generate_page_iv(test_addr, iv);
    for (int i = 0; i < iterations; i++) {
-      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, encrypted, iv);
+      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, iv, test_type, encrypted);
       if (ret != 0) {
          platform_default_log("Encryption failed at iteration %d\n", i);
          return;
@@ -356,7 +357,7 @@ void encryption_bench() {
    // Benchmark decryption  
    uint64_t decrypt_start = platform_get_timestamp();
    for (int i = 0; i < iterations; i++) {
-      int ret = decrypt_page_data(encrypted, page_size, test_addr, decrypted);
+      int ret = decrypt_page_data(encrypted, page_size, test_addr, test_type, iv, decrypted);
       if (ret != 0) {
          platform_default_log("Decryption failed at iteration %d\n", i);
          return;
@@ -391,7 +392,7 @@ static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
     '8', '9', 'a', 'b',
     'c', 'd', 'e', 'f'
 };
-extern char* print_iv(const char* iv);
+// extern char* print_iv(const char* iv);
 void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
 {
     // Generate random non-zero IV using SGX random number generator
@@ -418,7 +419,7 @@ void generate_page_iv(uint64_t page_addr, uint8_t *iv)
         }
         if (!all_zero) break;
     } while (1);
-    platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
+   //  platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
 }
 
 bool is_zero_iv(const uint8_t *iv) {
@@ -471,26 +472,24 @@ int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
                       page_type type,
+                      const char* iv,
                       char *plaintext_page)
 {
     sgx_status_t status;
-    //  uint8_t tag[HASH_SIZE];
-    uint8_t iv[IV_SIZE];
     int plaintext_len;
     
     // Extract tag and IV from the encrypted page
     //  memcpy(tag, encrypted_page + page_size, HASH_SIZE);
-    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
     //  we return -1 if iv is zero
-    uint8_t zero_iv[IV_SIZE];
-    memset(zero_iv, 0, IV_SIZE);
-    if (memcmp(iv, zero_iv, IV_SIZE) == 0) 
-        return -1; // Invalid IV
+    if (is_zero_iv((const uint8_t*)iv)) {
+        platform_default_log("Decrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
+        return -1;
+    }
     // Decrypt the page data using SGX crypto
     status = symmetric_decrypt_aes_gcm128(
         encrypted_page,
         page_size,
-        iv,
+        (const uint8_t*)iv,
         IV_SIZE,
         NULL,
         HASH_SIZE,
@@ -502,31 +501,5 @@ int decrypt_page_data(const char *encrypted_page,
         return -1;
     }
     
-    return 0;
-}
-
-int extract_page_tag(const uint8_t *encrypted_page_with_tag,
-                     int page_size,
-                     uint8_t *tag)
-{
-    memcpy(tag, encrypted_page_with_tag + page_size, HASH_SIZE);
-    return 0;
-}
-
-// New function to extract IV
-int extract_page_iv(const uint8_t *encrypted_page_with_tag,
-                    int page_size,
-                    uint8_t *iv)
-{
-    memcpy(iv, encrypted_page_with_tag + page_size + HASH_SIZE, IV_SIZE);
-    return 0;
-}
-
-// New function to extract both tag and IV (full signature)
-int extract_page_signature(const uint8_t *encrypted_page_with_tag,
-                          int page_size,
-                          uint8_t *signature)
-{
-    memcpy(signature, encrypted_page_with_tag + page_size, HASH_SIZE + IV_SIZE);
     return 0;
 }

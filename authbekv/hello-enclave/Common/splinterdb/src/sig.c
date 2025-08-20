@@ -134,3 +134,40 @@ int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type 
   }
   return ret;
 }
+
+int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,
+                                   int plaintext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   uint8_t *ciphertext,
+                                   int *ciphertext_len,
+                                   uint8_t *tag,
+                                   int tag_len) {return 0;}
+int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
+                                   int ciphertext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   const uint8_t *tag,
+                                   int tag_len,
+                                   uint8_t *plaintext,
+                                   int *plaintext_len) {return 0;}
+
+// Page-level encryption/decryption helpers
+int encrypt_page_data(const char *plaintext_page, 
+                      int page_size,
+                      uint64_t page_addr,  // Used for IV generation
+                      const char *iv,
+                      page_type type,
+                      char *encrypted_page){return -1;}
+
+int decrypt_page_data(const char *encrypted_page,
+                      int page_size, 
+                      uint64_t page_addr,  // Used for IV generation
+                      page_type type,
+                      const char* iv,
+                      char *plaintext_page) {return -1;}
+
+// Generate deterministic IV from page address
+void generate_page_iv(uint64_t page_addr, uint8_t *iv) {return;}
+bool is_zero_iv(const uint8_t *iv) {return TRUE;}
+
