@@ -1509,6 +1509,10 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
          // we allocate encrypted buffer here
          char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
                                                       req->bytes);
+         if (encrypted_buffer == NULL) {
+            platform_default_log("Error allocating encrypted buffer for writeback\n");
+            platform_assert(0);
+         }
          req->encrypted_buffer = encrypted_buffer;
          platform_assert(encrypted_buffer != NULL);
          if (cc->cfg->use_stats) {
@@ -2361,6 +2365,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
                         page_reference *ref,     // IN
                         bool          blocking,  // IN
                         bool          skip_auth, // IN
+                        bool          need_decrypt, // IN
                         page_type     type,      // IN
                         page_handle **page)      // OUT
 {
@@ -2438,24 +2443,24 @@ clockcache_get_internal(clockcache   *cc,        // IN
       if (!skip_auth && clockcache_sig_is_zero(&entry->sig[0])) {
          // calculate the hash
          // this is a prefetch page, decrypt
+         if (need_decrypt) {
+            char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
+                                                   clockcache_page_size(cc));
+            if (!encrypted_buffer) {
+               platform_default_log("Failed to allocate memory in %s\n", __func__);
+               platform_assert(0);
+            }
+            int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
 
-         char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
-                                                clockcache_page_size(cc));
-         if (!encrypted_buffer) {
-            platform_default_log("Failed to allocate memory in %s\n", __func__);
-            platform_assert(0);
+            if (ret != 0) {
+               platform_default_log("Failed to decrypt page data in %s\n", __func__);
+               platform_assert(0);
+            }
+
+            platform_free(platform_get_heap_id(), encrypted_buffer);
          }
-         int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
-
-         if (ret != 0) {
-            platform_default_log("Failed to decrypt page data in %s\n", __func__);
-            platform_assert(0);
-         }
-
-         platform_free(platform_get_heap_id(), encrypted_buffer);
-
          if (type == PAGE_TYPE_FILTER) {
-            r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+            r = trunk_hmac(entry->page.data + ENCRYPTION_META_SIZE, (int)clockcache_page_size(cc) - ENCRYPTION_META_SIZE, &entry->sig[0], HASH_SIZE, type);
             platform_assert(r == 0);
          } else if (!clockcache_page_skip_check(type)) {
             platform_assert(type != PAGE_TYPE_MEMTABLE);
@@ -2577,7 +2582,7 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
-      retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
+      retry = clockcache_get_internal(cc, ref, blocking, FALSE, !clockcache_page_skip_check(type), type, &handle);
       if (!retry) {
          if (!clockcache_page_skip_check(type)) {
             clockcache_authenticate_page(cc, handle, ref, type, succeed);
@@ -2610,7 +2615,7 @@ clockcache_get_self_auth(clockcache *cc, page_reference *ref, bool blocking, pag
 
    platform_assert(type == PAGE_TYPE_FILTER);
    while (1) {
-      retry = clockcache_get_internal(cc, ref, blocking, FALSE, type, &handle);
+      retry = clockcache_get_internal(cc, ref, blocking, FALSE, TRUE, type, &handle);
       if (!retry) {
          clockcache_self_authenticate_page(cc, handle, succeed);
          if (cc->cfg->authentication_debug_mode) 
@@ -2644,7 +2649,7 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
-      retry = clockcache_get_internal(cc, ref, blocking, TRUE, type, &handle);
+      retry = clockcache_get_internal(cc, ref, blocking, TRUE, FALSE, type, &handle);
       if (!retry) {
          if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
@@ -2684,6 +2689,10 @@ clockcache_read_async_callback(void           *metadata,
    // decrypt here
    char *decrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), decrypted_buffer,
                                                 clockcache_page_size(cc));
+   if (!decrypted_buffer) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
    int ret = decrypt_page_data(entry->page.data, clockcache_page_size(cc), entry->page.disk_addr, entry->type, ref_iv, decrypted_buffer);
 
    if (ret != 0) {
@@ -2865,6 +2874,10 @@ clockcache_get_async(clockcache       *cc,   // IN
    void *req_metadata                 = io_get_metadata(cc->io, req);
    *(cache_async_ctxt **)req_metadata = ctxt;
    char* req_iv = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_iv, IV_SIZE);
+   if (!req_iv) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
    req->encrypted_buffer = req_iv;
    status = io_read_async(cc->io, req, clockcache_read_async_callback, 1, addr);
    platform_assert_status_ok(status);
@@ -3101,7 +3114,10 @@ clockcache_page_sync(clockcache  *cc,
    clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
    char* encrypt_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypt_buffer,
                                                 clockcache_page_size(cc));
-   platform_assert(encrypt_buffer != NULL);
+   if (!encrypt_buffer) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
    if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
       generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
    }
@@ -3200,6 +3216,10 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
    char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
                                                  clockcache_page_size(cc) * cc->cfg->pages_per_extent);
+   if (!encrypted_buffer) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
    io_req->encrypted_buffer = encrypted_buffer;
    platform_assert(encrypted_buffer != NULL);
    for (i = 0; i < cc->cfg->pages_per_extent; i++) {

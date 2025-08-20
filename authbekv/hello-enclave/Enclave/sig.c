@@ -392,7 +392,15 @@ static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
     '8', '9', 'a', 'b',
     'c', 'd', 'e', 'f'
 };
-// extern char* print_iv(const char* iv);
+char* print_iv(const char* iv) {
+   #include <stdio.h>
+  char buffer[IV_SIZE * 2 + 1];
+  for (int i = 0; i < IV_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)iv[i]);
+  }
+  buffer[IV_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
 void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
 {
     // Generate random non-zero IV using SGX random number generator
@@ -437,6 +445,12 @@ int encrypt_page_data(const char *plaintext_page,
                       page_type type,
                       char *encrypted_page)
 {
+   if (page_addr == 0 || page_addr == 4096) {
+      platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      return 0;
+   }
+
+   platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
     sgx_status_t status;
     int ciphertext_len;
     // Encrypt the page data using SGX crypto
@@ -465,6 +479,12 @@ int decrypt_page_data(const char *encrypted_page,
                       const char* iv,
                       char *plaintext_page)
 {
+   if (page_addr == 0 || page_addr == 4096) {
+      platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      return 0;
+   }
+
+   platform_default_log("Decrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
     sgx_status_t status;
     int plaintext_len;
     
