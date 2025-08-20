@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <sgx_trts.h>
 
 uint64 hash_compute_count;
 uint64 hash_compute_branch_count;
@@ -100,6 +101,110 @@ int ghash(char *data, int data_len, char *sig, int sig_len) {
   EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, sig);
   EVP_CIPHER_CTX_free(ctx);
   return 0;
+}
+
+int symmetric_encrypt_aes_gcm128(const uint8_t *plaintext,
+                                   int plaintext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   uint8_t *ciphertext,
+                                   int *ciphertext_len,
+                                   uint8_t *tag,
+                                   int tag_len)
+{
+   sgx_status_t se_ret = SGX_SUCCESS;
+   sgx_key_128bit_t key;
+   memcpy(&key, aes_key, sizeof(key));
+
+   if (tag_len != SGX_AESGCM_MAC_SIZE) {
+      return -1;
+   }
+
+   // se_ret = sgx_rijndael128GCM_encrypt(
+   //    &key,
+   //    plaintext,
+   //    plaintext_len,
+   //    ciphertext,
+   //    (uint8_t*)iv,
+   //    iv_len,
+   //    NULL,
+   //    0,
+   //    (sgx_aes_gcm_128bit_tag_t *)tag
+   // );
+   uint8_t counter[16];
+   memset(counter, 0, 16);
+   
+   if (iv_len == 12) {
+       // Common case: 12-byte IV + 4-byte counter (starting at 1)
+       memcpy(counter, iv, 12);
+       counter[15] = 1;  // Initialize counter to 1
+   } else if (iv_len == 16) {
+       // Use IV directly as counter block
+       memcpy(counter, iv, 16);
+   } else {
+       return -1;  // Unsupported IV length
+   }
+   se_ret = sgx_aes_ctr_encrypt(
+       &key,
+       plaintext,
+       plaintext_len,
+       counter,        // 16-byte counter block
+       32,            // Increment lower 32 bits (or 128 for full counter)
+       ciphertext
+   );
+
+
+   if (SGX_SUCCESS != se_ret) {
+      return -1;
+   }
+   *ciphertext_len = plaintext_len;
+
+   return 0;
+}
+
+int symmetric_decrypt_aes_gcm128(const uint8_t *ciphertext,
+                                   int ciphertext_len,
+                                   const uint8_t *iv,
+                                   int iv_len,
+                                   const uint8_t *tag,
+                                   int tag_len,
+                                   uint8_t *plaintext,
+                                   int *plaintext_len)
+{
+   sgx_status_t se_ret = SGX_SUCCESS;
+   sgx_key_128bit_t key;
+   memcpy(&key, aes_key, sizeof(key));
+
+   // Construct same 16-byte counter block from IV
+   uint8_t counter[16];
+   memset(counter, 0, 16);
+   
+   if (iv_len == 12) {
+      // Common case: 12-byte IV + 4-byte counter (starting at 1)
+      memcpy(counter, iv, 12);
+      counter[15] = 1;  // Initialize counter to 1
+   } else if (iv_len == 16) {
+      // Use IV directly as counter block
+      memcpy(counter, iv, 16);
+   } else {
+      return -1;  // Unsupported IV length
+   }
+
+   se_ret = sgx_aes_ctr_decrypt(
+      &key,
+      ciphertext,
+      ciphertext_len,
+      counter,        // Same 16-byte counter block
+      32,            // Increment lower 32 bits (or 128 for full counter)
+      plaintext
+   );
+
+   if (SGX_SUCCESS != se_ret) {
+      return -1;
+   }
+   *plaintext_len = ciphertext_len;
+
+   return 0;
 }
 
 ////////////////////////////////////////////////////////////////////
@@ -198,10 +303,228 @@ void print_sig(char *data, int data_len, char *info)
 }
 
 void hash_bench() {
-   int i;
-   char buf[4096];
-   for (i = 0; i < 3000000; i++) {
-      char sig[16];
-      int ret = trunk_hmac(buf, 4096, sig, 16, PAGE_TYPE_LOG);
+   char data[4096];
+   char sig[16];
+   memset(data, 1, 4096);
+   
+   uint64_t start = platform_get_timestamp();
+   for (int i = 0; i < 100000; i++) {
+      opaque_ghash_4kib(data, 4096, sig);
    }
+   uint64_t end = platform_get_timestamp();
+   uint64_t duration = end - start;
+   platform_default_log("hash_bench: %lu ns for 100000 hashes\n", duration);
+   platform_default_log("hash_bench: %lu ns per hash\n", duration / 100000);
+}
+
+void encryption_bench() {
+    
+   const int page_size = 4096;
+   const int iterations = 100000;  // Fewer iterations since encryption is more expensive
+   
+   platform_heap_handle g_hh;
+   platform_heap_id g_hid;
+   platform_status rc = platform_heap_create(platform_get_module_id(), 2 * GiB, &g_hh, &g_hid);
+   platform_assert_status_ok(rc);
+   platform_buffer_create(page_size + ENCRYPTION_META_SIZE, g_hh, g_hid);
+
+   uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(g_hid, encrypted_buffer, page_size * 3 + ENCRYPTION_META_SIZE);
+
+   uint8_t *plaintext = encrypted_buffer;
+   uint8_t *encrypted = encrypted_buffer + page_size;
+   uint8_t *decrypted = encrypted_buffer + 2 * page_size + ENCRYPTION_META_SIZE;
+   
+   // Initialize test data
+   memset(plaintext, 0xAB, page_size);
+   uint64_t test_addr = 0x12345000;  // Test page address
+   
+   platform_default_log("Starting encryption benchmark with %d iterations...\n", iterations);
+   
+   // Benchmark encryption
+   uint64_t encrypt_start = platform_get_timestamp();
+   uint8_t iv[IV_SIZE];
+    generate_page_iv(test_addr, iv);
+   for (int i = 0; i < iterations; i++) {
+      int ret = encrypt_page_data(plaintext, page_size, test_addr + i * page_size, encrypted, iv);
+      if (ret != 0) {
+         platform_default_log("Encryption failed at iteration %d\n", i);
+         return;
+      }
+   }
+   uint64_t encrypt_end = platform_get_timestamp();
+   
+   // Benchmark decryption  
+   uint64_t decrypt_start = platform_get_timestamp();
+   for (int i = 0; i < iterations; i++) {
+      int ret = decrypt_page_data(encrypted, page_size, test_addr, decrypted);
+      if (ret != 0) {
+         platform_default_log("Decryption failed at iteration %d\n", i);
+         return;
+      }
+   }
+   uint64_t decrypt_end = platform_get_timestamp();
+   
+   // Verify correctness
+   if (memcmp(plaintext, decrypted, page_size) != 0) {
+      platform_default_log("ERROR: Decrypted data doesn't match original!\n");
+      return;
+   }
+   
+   uint64_t encrypt_time = encrypt_end - encrypt_start;
+   uint64_t decrypt_time = decrypt_end - decrypt_start;
+   
+   platform_default_log("encryption_bench results:\n");
+   platform_default_log("Iterations: %d\n", iterations);
+   platform_default_log("Encryption: %lu ns total, %lu ns per 4KB page\n", 
+                         encrypt_time, encrypt_time / iterations);
+   platform_default_log("Decryption: %lu ns total, %lu ns per 4KB page\n", 
+                         decrypt_time, decrypt_time / iterations);
+   platform_default_log("Total crypto: %lu ns per page (encrypt+decrypt)\n", 
+                         (encrypt_time + decrypt_time) / iterations);
+}
+
+// Page-level encryption/decryption implementations
+
+static uint8_t page_aes_key[QE_AES_KEY_SIZE] = {
+    '0', '1', '2', '3',
+    '4', '5', '6', '7', 
+    '8', '9', 'a', 'b',
+    'c', 'd', 'e', 'f'
+};
+extern char* print_iv(const char* iv);
+void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
+{
+    // Generate random non-zero IV using SGX random number generator
+    sgx_status_t status;
+    do {
+        status = sgx_read_rand(iv, IV_SIZE);
+        if (status != SGX_SUCCESS) {
+            // Fallback to deterministic IV if random generation fails
+            memset(iv, 0, IV_SIZE);
+            memcpy(iv, &page_addr, sizeof(page_addr));
+            iv[8] = 0xAB;
+            iv[9] = 0xCD; 
+            iv[10] = 0xEF;
+            iv[11] = 0x01;
+            return;
+        }
+        // Check if any byte is zero and regenerate if needed
+        int all_zero = 1;
+        for (int i = 0; i < IV_SIZE; i++) {
+            if (iv[i] != 0) {
+                all_zero = 0;
+                break;
+            }
+        }
+        if (!all_zero) break;
+    } while (1);
+    platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
+}
+
+bool is_zero_iv(const uint8_t *iv) {
+      // Check if the IV is all zeros
+      for (int i = 0; i < IV_SIZE; i++) {
+         if (iv[i] != 0) return FALSE;
+      }
+      return TRUE;
+}
+
+int encrypt_page_data(const uint8_t *plaintext_page, 
+                      int page_size,
+                      uint64_t page_addr,
+                      const uint8_t *iv, 
+                      uint8_t *encrypted_page)
+{
+    sgx_status_t status;
+   //  uint8_t tag[HASH_SIZE];
+    // uint8_t iv[IV_SIZE];
+    int ciphertext_len;
+    // memset(iv, 0, IV_SIZE);
+    // Generate random non-zero IV
+    // generate_page_iv(page_addr, iv);
+    
+    // Encrypt the page data using SGX crypto
+    status = symmetric_encrypt_aes_gcm128(
+        plaintext_page,
+        page_size,
+        iv,
+        IV_SIZE,
+        encrypted_page,
+        &ciphertext_len,
+        NULL,
+        HASH_SIZE
+    );
+    
+    if (status != SGX_SUCCESS) {
+        return -1;
+    }
+    
+    // Append tag and IV to the encrypted page
+   //  memcpy(encrypted_page + page_size, tag, HASH_SIZE);
+    memcpy(encrypted_page + page_size + HASH_SIZE, iv, IV_SIZE);
+    
+    return 0;
+}
+
+int decrypt_page_data(const uint8_t *encrypted_page,
+                      int page_size,
+                      uint64_t page_addr, 
+                      uint8_t *plaintext_page)
+{
+    sgx_status_t status;
+    //  uint8_t tag[HASH_SIZE];
+    uint8_t iv[IV_SIZE];
+    int plaintext_len;
+    
+    // Extract tag and IV from the encrypted page
+    //  memcpy(tag, encrypted_page + page_size, HASH_SIZE);
+    memcpy(iv, encrypted_page + page_size + HASH_SIZE, IV_SIZE);
+    //  we return -1 if iv is zero
+    uint8_t zero_iv[IV_SIZE];
+    memset(zero_iv, 0, IV_SIZE);
+    if (memcmp(iv, zero_iv, IV_SIZE) == 0) 
+        return -1; // Invalid IV
+    // Decrypt the page data using SGX crypto
+    status = symmetric_decrypt_aes_gcm128(
+        encrypted_page,
+        page_size,
+        iv,
+        IV_SIZE,
+        NULL,
+        HASH_SIZE,
+        plaintext_page,
+        &plaintext_len
+    );
+    
+    if (status != SGX_SUCCESS) {
+        return -1;
+    }
+    
+    return 0;
+}
+
+int extract_page_tag(const uint8_t *encrypted_page_with_tag,
+                     int page_size,
+                     uint8_t *tag)
+{
+    memcpy(tag, encrypted_page_with_tag + page_size, HASH_SIZE);
+    return 0;
+}
+
+// New function to extract IV
+int extract_page_iv(const uint8_t *encrypted_page_with_tag,
+                    int page_size,
+                    uint8_t *iv)
+{
+    memcpy(iv, encrypted_page_with_tag + page_size + HASH_SIZE, IV_SIZE);
+    return 0;
+}
+
+// New function to extract both tag and IV (full signature)
+int extract_page_signature(const uint8_t *encrypted_page_with_tag,
+                          int page_size,
+                          uint8_t *signature)
+{
+    memcpy(signature, encrypted_page_with_tag + page_size, HASH_SIZE + IV_SIZE);
+    return 0;
 }
