@@ -23,7 +23,8 @@ struct io_async_req {
    bool           busy;         // request in-use flag
    uint64         bytes;        // total bytes in the IO request
    uint64         count;        // number of vector elements
-   char*           encrypted_buffer;
+   char*          encrypted_buffer;
+   char**         req_data_ptr_arr; // array of pointers to data in clockcache
    struct iovec   iovec[];      // vector with IO offsets and size
 };
 

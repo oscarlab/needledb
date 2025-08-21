@@ -242,7 +242,7 @@ void laio_callback(io_async_req *req)
    //platform_default_log("%s is called\n", __func__);
    platform_status status = STATUS_OK;
    platform_assert(req->callback != NULL);
-   req->callback(req->metadata, req->iovec, req->count, req->encrypted_buffer, status);
+   req->callback(req->metadata, req->iovec, req->count, req->encrypted_buffer, req->req_data_ptr_arr, status);
    req->busy = FALSE;
 }
 
