@@ -1542,9 +1542,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                               next_entry->sig + HASH_SIZE,
                               next_entry->type,
                               encrypted_buffer_start);
-            platform_default_log("Encrypt page %lu in %s\n",
-                                 next_entry->page.disk_addr,
-                                 __func__);
+            // platform_default_log("Encrypt page %lu in %s\n", next_entry->page.disk_addr, __func__);
             if (ret != 0) {
                platform_default_log("Error encrypting page %lu\n", next_entry->page.disk_addr);
                platform_assert(0);
@@ -2457,7 +2455,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
             memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
 
             int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
-            platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
+            // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
             if (ret != 0) {
                platform_default_log("Failed to decrypt page data in %s\n", __func__);
                platform_assert(0);
@@ -2530,7 +2528,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       platform_assert_status_ok(status);
 
       int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
-      platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
+      // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
       if (ret != 0) {
          platform_default_log("Failed to decrypt page data in %s\n", __func__);
          platform_assert(0);
@@ -2707,7 +2705,7 @@ clockcache_read_async_callback(void           *metadata,
    memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
    
    int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), entry->page.disk_addr, entry->type, ref_iv, entry->page.data);
-   platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
+   // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
    if (ret != 0) {
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
       platform_assert(0);
@@ -3134,11 +3132,9 @@ clockcache_page_sync(clockcache  *cc,
       generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
    }
    int ret = encrypt_page_data(page->data,clockcache_page_size(cc), page->disk_addr, entry->sig+HASH_SIZE, type, encrypt_buffer);
-   platform_default_log("Encrypt page %lu in %s\n",
-                                 page->disk_addr,
-                                 __func__);
+   // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
    if (ret != 0) {
-      platform_default_log("encrypt_page_data failed for addr %lu, type %u\n",
+      platform_default_log("encrypt page data failed for addr %lu, type %u\n",
                            page->disk_addr, type);
       platform_assert(0);
    }
@@ -3260,11 +3256,9 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr, entry->sig + HASH_SIZE,
                                      entry->type, encrypted_buffer_start);
-         platform_default_log("Encrypt page %lu in %s\n",
-                                 page_addr,
-                                 __func__);
+         // platform_default_log("Encrypt page %lu in %s\n", page_addr, __func__);
          if (ret != 0) {
-            platform_default_log("encrypt_page_data failed for addr %lu, type %u\n",
+            platform_default_log("encrypt page data failed for addr %lu, type %u\n",
                                  page_addr, entry->type);
             platform_assert(0);
          }
