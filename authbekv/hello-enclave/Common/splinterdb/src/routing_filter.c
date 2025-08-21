@@ -271,7 +271,7 @@ routing_unlock_and_unget_page(cache *cc, page_handle *page, bool is_filter_page)
 {
    if (is_filter_page) {
       // copy the signature from the page to clockcache_entry
-      memcpy(cache_get_page_hash(cc, page), page->data, ENCRYPTION_META_SIZE);
+      memcpy(cache_get_page_hash(cc, page), page->data, HASH_SIZE);
    }
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
@@ -768,7 +768,7 @@ routing_filter_prefetch(cache          *cc,
             hdr_raw_addr
             - (hdr_raw_addr % cache_config_extent_size(cfg->cache_cfg));
          if (extent_addr != last_extent_addr) {
-            cache_prefetch(cc, extent_addr, PAGE_TYPE_INDEX);
+            cache_prefetch(cc, extent_addr, PAGE_TYPE_FILTER);
             last_extent_addr = extent_addr;
          }
       }
@@ -1266,7 +1266,7 @@ routing_filter_zap(cache *cc, routing_filter *filter)
    }
 
    uint64 meta_head = filter->meta_head;
-   mini_unkeyed_dec_ref(cc, meta_head, PAGE_TYPE_FILTER, FALSE);
+   mini_unkeyed_dec_ref(cc, meta_head, PAGE_TYPE_INDEX, FALSE);
 }
 
 /*

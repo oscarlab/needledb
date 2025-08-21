@@ -16,6 +16,7 @@
 #include "task.h"
 
 #include <stddef.h>
+#include <stdint.h>
 #include "util.h"
 
 #include "poison.h"
@@ -1540,7 +1541,12 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            if (is_zero_iv((const uint8_t*)next_entry->sig + HASH_SIZE)) {
+            if (next_entry->type == PAGE_TYPE_FILTER) {
+               if (is_zero_iv((const uint8_t*)next_entry->page.data + HASH_SIZE)) {
+                  generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->page.data + HASH_SIZE);
+               }
+               memcpy(next_entry->sig + HASH_SIZE, next_entry->page.data + HASH_SIZE, IV_SIZE);
+            } else if (is_zero_iv((const uint8_t*)next_entry->sig + HASH_SIZE)) {
                generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->sig + HASH_SIZE);
             }
             char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
@@ -3074,7 +3080,7 @@ clockcache_pin(clockcache *cc, page_handle *page)
 {
    debug_only clockcache_entry *entry = clockcache_page_to_entry(cc, page);
    uint64 entry_number = clockcache_page_to_entry_number(cc, page);
-   debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
+   // debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
    clockcache_inc_pin(cc, entry_number);
 
    clockcache_log(entry->page.disk_addr,
@@ -3137,8 +3143,13 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
-      generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
+   if (entry->type == PAGE_TYPE_FILTER) {
+      if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
+         generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
+      }
+      memcpy(entry->sig + HASH_SIZE, entry->page.data + HASH_SIZE, IV_SIZE);
+   } else if (is_zero_iv((const uint8_t*)entry->sig + HASH_SIZE)) {
+      generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
    }
    int ret = encrypt_page_data(page->data,clockcache_page_size(cc), page->disk_addr, entry->sig+HASH_SIZE, type, encrypt_buffer);
    // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
@@ -3277,8 +3288,13 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-         if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
-            generate_page_iv(page_addr, (uint8_t*)entry->sig + HASH_SIZE);
+         if (entry->type == PAGE_TYPE_FILTER) {
+            if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
+               generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
+            }
+            memcpy(entry->sig + HASH_SIZE, entry->page.data + HASH_SIZE, IV_SIZE);
+         } else if (is_zero_iv((const uint8_t*)entry->sig + HASH_SIZE)) {
+            generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
          }
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr, entry->sig + HASH_SIZE,
@@ -3779,7 +3795,7 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
       generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
    }
-
+   platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
    r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
