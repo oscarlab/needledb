@@ -342,6 +342,13 @@ int encrypt_page_data(const char *plaintext_page,
 {
    if (page_addr == 0 || page_addr == 4096) {
       platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_INDEX || type == PAGE_TYPE_FILTER) {
+      platform_default_log("We don't encrypt index or filter page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
       return 0;
    }
 
@@ -376,6 +383,13 @@ int decrypt_page_data(const char *encrypted_page,
 {
    if (page_addr == 0 || page_addr == 4096) {
       platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      memcpy(plaintext_page, encrypted_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_INDEX || type == PAGE_TYPE_FILTER) {
+      platform_default_log("We don't decrypt index or filter page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(plaintext_page, encrypted_page, page_size);
       return 0;
    }
 

@@ -1542,6 +1542,9 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                               next_entry->sig + HASH_SIZE,
                               next_entry->type,
                               encrypted_buffer_start);
+            platform_default_log("Encrypt page %lu in %s\n",
+                                 next_entry->page.disk_addr,
+                                 __func__);
             if (ret != 0) {
                platform_default_log("Error encrypting page %lu\n", next_entry->page.disk_addr);
                platform_assert(0);
@@ -2315,7 +2318,7 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
+      trunk_hmac(entry->page.data + ENCRYPTION_META_SIZE, (int)clockcache_page_size(cc) - ENCRYPTION_META_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2451,8 +2454,10 @@ clockcache_get_internal(clockcache   *cc,        // IN
                platform_default_log("Failed to allocate memory in %s\n", __func__);
                platform_assert(0);
             }
-            int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
+            memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
 
+            int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
+            platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
             if (ret != 0) {
                platform_default_log("Failed to decrypt page data in %s\n", __func__);
                platform_assert(0);
@@ -2513,29 +2518,33 @@ clockcache_get_internal(clockcache   *cc,        // IN
    if (cc->cfg->use_stats) {
       start = platform_get_timestamp();
    }
+   if (need_decrypt) {
+      char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
+                                                   clockcache_page_size(cc));
 
-   char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
-                                                clockcache_page_size(cc));
+      if (!encrypted_buffer) {
+         platform_default_log("Faile to allocate memory in %s\n", __func__);
+         platform_assert(0);
+      }
+      status = io_read(cc->io, encrypted_buffer, clockcache_page_size(cc), addr);
+      platform_assert_status_ok(status);
 
-   if (!encrypted_buffer) {
-      platform_default_log("Faile to allocate memory in %s\n", __func__);
-      platform_assert(0);
+      int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
+      platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
+      if (ret != 0) {
+         platform_default_log("Failed to decrypt page data in %s\n", __func__);
+         platform_assert(0);
+      }
+      platform_free(platform_get_heap_id(), encrypted_buffer);
+   } else {
+      status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
+      platform_assert_status_ok(status);
    }
-   status = io_read(cc->io, encrypted_buffer, clockcache_page_size(cc), addr);
-   // status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
-   platform_assert_status_ok(status);
-
-   int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data);
-   if (ret != 0) {
-      platform_default_log("Failed to decrypt page data in %s\n", __func__);
-      platform_assert(0);
-   }
-   platform_free(platform_get_heap_id(), encrypted_buffer);
    platform_assert(type != PAGE_TYPE_MEMTABLE);
    if (!skip_auth) {
       // calculate the hash
       if (type == PAGE_TYPE_FILTER) {
-         r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+         r = trunk_hmac(entry->page.data + ENCRYPTION_META_SIZE, (int)clockcache_page_size(cc) - ENCRYPTION_META_SIZE, &entry->sig[0], HASH_SIZE, type);
       } else {
          r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
       }
@@ -2688,23 +2697,24 @@ clockcache_read_async_callback(void           *metadata,
 
 
    // decrypt here
-   char *decrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), decrypted_buffer,
+   char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
                                                 clockcache_page_size(cc));
-   if (!decrypted_buffer) {
+   if (!encrypted_buffer) {
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   int ret = decrypt_page_data(entry->page.data, clockcache_page_size(cc), entry->page.disk_addr, entry->type, ref_iv, decrypted_buffer);
 
+   memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
+   
+   int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), entry->page.disk_addr, entry->type, ref_iv, entry->page.data);
+   platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
    if (ret != 0) {
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
       platform_assert(0);
    }
    platform_default_log("Freeing ref_iv %p\n", ref_iv);
    platform_free(platform_get_heap_id(), ref_iv);
-   // copy decrypted data to the page
-   memcpy(entry->page.data, decrypted_buffer, clockcache_page_size(cc));
-   platform_free(platform_get_heap_id(), decrypted_buffer);
+   platform_free(platform_get_heap_id(), encrypted_buffer);
    if (cc->cfg->use_stats) {
       threadid tid = platform_get_tid();
       cc->stats[tid].page_reads[entry->type]++;
@@ -3124,7 +3134,9 @@ clockcache_page_sync(clockcache  *cc,
       generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
    }
    int ret = encrypt_page_data(page->data,clockcache_page_size(cc), page->disk_addr, entry->sig+HASH_SIZE, type, encrypt_buffer);
-
+   platform_default_log("Encrypt page %lu in %s\n",
+                                 page->disk_addr,
+                                 __func__);
    if (ret != 0) {
       platform_default_log("encrypt_page_data failed for addr %lu, type %u\n",
                            page->disk_addr, type);
@@ -3248,6 +3260,9 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr, entry->sig + HASH_SIZE,
                                      entry->type, encrypted_buffer_start);
+         platform_default_log("Encrypt page %lu in %s\n",
+                                 page_addr,
+                                 __func__);
          if (ret != 0) {
             platform_default_log("encrypt_page_data failed for addr %lu, type %u\n",
                                  page_addr, entry->type);
