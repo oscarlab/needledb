@@ -3943,7 +3943,7 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
       trunk_compacted_memtable *cmt =
          trunk_get_compacted_memtable(spl, generation);
       // copy the signature from the cmt to `sig`
-      memcpy(sig, cmt->branch.sig, HASH_SIZE);
+      memcpy(sig, cmt->branch.sig, ENCRYPTION_META_SIZE);
       return cmt->branch.root_addr;
    } else {
       *is_compacted = FALSE;
