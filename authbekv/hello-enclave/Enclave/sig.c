@@ -31,6 +31,13 @@ static uint8_t aes_iv[QE_AES_IV_SIZE] = {
     'l', 'd', '0', '1'
 };
 
+static uint8_t hmac_key[16] = {
+   '0', '1', '2', '3', 
+   '4', '5', '6', '7',
+   '8', '9', 'a', 'b',
+   'c', 'd', 'e', 'f'
+};
+
 sgx_status_t sign_kv_aes_gcm128(
     const char *kv_addr,
     int kv_size,
@@ -151,8 +158,29 @@ void print_hash_counters() {
    init_hash_counters();
 }
 
-int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type)
-{
+void sgx_hmac(const unsigned char *data, int data_len, char *sig, int sig_len) {
+   platform_assert(sig_len <= 32);
+   unsigned char hmac_output[32];
+
+   sgx_status_t ret = sgx_hmac_sha256_msg(
+       data,
+       data_len,
+       hmac_key,
+       sizeof(hmac_key),
+       hmac_output,
+       32
+   );
+
+   if (ret == SGX_SUCCESS) {
+      // truncate the first sig_len bytes
+      memcpy(sig, hmac_output, sig_len);
+   } else {
+      // zero out the signature on error
+      memset(sig, 0, sig_len);
+   }
+}
+
+int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type) {
   hash_compute_count += 1;
   if (type == PAGE_TYPE_BRANCH) {
      hash_compute_branch_count += 1;
@@ -165,11 +193,7 @@ int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type)
      hash_compute_cow_btree_pack_count += 1;
   }
 #if 1
-  //int ret = ghash(data, data_len, sig, sig_len);
-  //return ret;
-  platform_assert(data_len <= 4096);
-  platform_assert(sig_len == 16);
-  opaque_ghash_4kib(data, data_len, sig);
+  sgx_hmac(data, data_len, sig, sig_len);
   return 0;
 #else
   char buf[16] ={1};
