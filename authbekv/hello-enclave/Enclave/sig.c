@@ -457,6 +457,11 @@ int encrypt_page_data(const char *plaintext_page,
       return 0;
    }
 
+   if (is_zero_iv((const uint8_t*)iv)) {
+      platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
+      return -1;
+   }
+
    platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
     sgx_status_t status;
     int ciphertext_len;
