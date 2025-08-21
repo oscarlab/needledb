@@ -1384,6 +1384,7 @@ clockcache_write_callback(void           *metadata,
                           struct iovec   *iovec,
                           uint64          count,
                           char           *encrypted_buffer,
+                          char           **req_data_ptr_arr,
                           platform_status status)
 {
    clockcache       *cc = *(clockcache **)metadata;
@@ -1403,11 +1404,10 @@ clockcache_write_callback(void           *metadata,
       platform_default_log("%s is called\n", __func__);
    }
    // free the encrypted buffer
-   platform_default_log("freeing encrypted buffer %p\n", encrypted_buffer);
    platform_free(platform_get_heap_id(), encrypted_buffer);
    for (i = 0; i < count; i++) {
       entry_number =
-         clockcache_data_to_entry_number(cc, (char *)iovec[i].iov_base);
+         clockcache_data_to_entry_number(cc, req_data_ptr_arr[i]);
       entry = clockcache_get_entry(cc, entry_number);
       addr  = entry->page.disk_addr;
       clockcache_log(addr,
@@ -1422,6 +1422,7 @@ clockcache_write_callback(void           *metadata,
       debug_status = clockcache_clear_flag(cc, entry_number, CC_WRITEBACK);
       debug_assert(debug_status);
    }
+   platform_free(platform_get_heap_id(), req_data_ptr_arr);
 }
 
 /*
@@ -1506,7 +1507,14 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
          uint64        req_count =
             clockcache_divide_by_page_size(cc, end_addr - first_addr);
          req->bytes = clockcache_multiply_by_page_size(cc, req_count);
-
+         // allocate req data pointer arr
+         char **req_data_ptr_arr = TYPED_MALLOC_MANUAL(
+            platform_get_heap_id(), req_data_ptr_arr, req_count * sizeof(char *));
+         if (req_data_ptr_arr == NULL) {
+            platform_default_log("Error allocating req data pointer arr for writeback\n");
+            platform_assert(0);
+         }
+         req->req_data_ptr_arr = req_data_ptr_arr;
          // we allocate encrypted buffer here
          char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
                                                       req->bytes);
@@ -1548,6 +1556,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                platform_assert(0);
             }
             iovec[i].iov_base = encrypted_buffer_start;
+            req->req_data_ptr_arr[i] = next_entry->page.data;
          }
 
          status = io_write_async(
@@ -2679,6 +2688,7 @@ clockcache_read_async_callback(void           *metadata,
                                struct iovec   *iovec,
                                uint64          count,
                                char           *ref_iv,
+                               char           **req_data_ptr_arr,
                                platform_status status)
 {
    cache_async_ctxt *ctxt = *(cache_async_ctxt **)metadata;
@@ -2710,7 +2720,6 @@ clockcache_read_async_callback(void           *metadata,
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
       platform_assert(0);
    }
-   platform_default_log("Freeing ref_iv %p\n", ref_iv);
    platform_free(platform_get_heap_id(), ref_iv);
    platform_free(platform_get_heap_id(), encrypted_buffer);
    if (cc->cfg->use_stats) {
@@ -3139,6 +3148,14 @@ clockcache_page_sync(clockcache  *cc,
       platform_assert(0);
    }
 
+   char** req_data_ptr_arr = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_data_ptr_arr,
+                                                sizeof(char*));
+   if (!req_data_ptr_arr) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
+   req_data_ptr_arr[0] = page->data;
+
    if (!is_blocking) {
       req                          = io_get_async_req(cc->io, TRUE);
       void *req_metadata           = io_get_metadata(cc->io, req);
@@ -3147,6 +3164,7 @@ clockcache_page_sync(clockcache  *cc,
       req->bytes        = clockcache_multiply_by_page_size(cc, req_count);
       iovec             = io_get_iovec(cc->io, req);
       req->encrypted_buffer = encrypt_buffer;
+      req->req_data_ptr_arr = req_data_ptr_arr;
       iovec[0].iov_base = encrypt_buffer;
       status            = io_write_async(
          cc->io, req, clockcache_write_callback, req_count, addr);
@@ -3160,6 +3178,7 @@ clockcache_page_sync(clockcache  *cc,
                      entry_number,
                      addr);
       platform_free(platform_get_heap_id(), encrypt_buffer);
+      platform_free(platform_get_heap_id(), req_data_ptr_arr);
       debug_only uint8 rc;
       rc = clockcache_set_flag(cc, entry_number, CC_CLEAN);
       debug_assert(!rc);
@@ -3191,11 +3210,12 @@ clockcache_sync_callback(void           *arg,
                          struct iovec   *iovec,
                          uint64          count,
                          char           *encrypted_buffer,
+                         char           **req_data_ptr_arr,
                          platform_status status)
 {
    clockcache_sync_callback_req *req = (clockcache_sync_callback_req *)arg;
    uint64 pages_written = clockcache_divide_by_page_size(req->cc, count);
-   clockcache_write_callback(req->cc, iovec, count, encrypted_buffer, status);
+   clockcache_write_callback(req->cc, iovec, count, encrypted_buffer, req_data_ptr_arr, status);
    __sync_fetch_and_sub(req->pages_outstanding, pages_written);
 }
 
@@ -3232,6 +3252,13 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
    }
    io_req->encrypted_buffer = encrypted_buffer;
    platform_assert(encrypted_buffer != NULL);
+   char** req_data_ptr_arr = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_data_ptr_arr,
+                                                sizeof(char*) * cc->cfg->pages_per_extent);
+   if (!req_data_ptr_arr) {
+      platform_default_log("Failed to allocate memory in %s\n", __func__);
+      platform_assert(0);
+   }
+   io_req->req_data_ptr_arr = req_data_ptr_arr;
    for (i = 0; i < cc->cfg->pages_per_extent; i++) {
       page_addr    = addr + clockcache_multiply_by_page_size(cc, i);
       entry_number = clockcache_lookup(cc, page_addr);
@@ -3263,6 +3290,8 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             platform_assert(0);
          }
          iovec[req_count].iov_base = encrypted_buffer_start;
+         io_req->req_data_ptr_arr[req_count] =
+            clockcache_get_entry(cc, entry_number)->page.data;
          // iovec[req_count++].iov_base =
          //    clockcache_get_entry(cc, entry_number)->page.data;
       } else {
@@ -3305,6 +3334,7 @@ clockcache_prefetch_callback(void           *metadata,
                              struct iovec   *iovec,
                              uint64          count,
                              char           *ref_iv,
+                             char           **req_data_ptr_arr,
                              platform_status status)
 {
    clockcache       *cc        = *(clockcache **)metadata;
