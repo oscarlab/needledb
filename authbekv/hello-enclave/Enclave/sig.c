@@ -534,6 +534,13 @@ int decrypt_page_data(const char *encrypted_page,
       return 0;
    }
 
+   if (type == PAGE_TYPE_BRANCH) {
+      if (is_zero_iv((const uint8_t*)iv)) {
+         platform_default_log("Decrypt meta page unencrypted: IV is zero for page_addr: %lu\n", page_addr);
+         return 0;
+     }
+   }
+
    if (type == PAGE_TYPE_FILTER) {
       char *decrypt_iv = encrypted_page + HASH_SIZE;
       // for filter page, we only decrypt the data starting from offset ENCRYPTION_META_SIZE
