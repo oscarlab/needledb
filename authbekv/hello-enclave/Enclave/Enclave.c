@@ -151,6 +151,13 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
 
    unsigned long written_bytes;
    platform_default_log("%s is called\n", __func__);
+   
+   char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, bytes);
+   memcpy(encrypted_buf, buf, bytes);
+   for(int i = 0; i < bytes; i += 4096) {
+      encrypted_buf[i] += 1;
+   }
+
    ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(written_bytes == bytes);
@@ -283,8 +290,13 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    entry->iovec.iov_base = &entry->buffer[0]; 
    entry->iovec.iov_len = req->bytes;
    platform_assert(count * page_size == req->bytes);
+
+   char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, 4096);
+
    for (int i = 0; i < count; i++) {
-      memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      memcpy(encrypted_buf, req->iovec[i].iov_base, page_size);
+      encrypted_buf[0] += 1;
+      memcpy(&entry->buffer[i * page_size], encrypted_buf, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
