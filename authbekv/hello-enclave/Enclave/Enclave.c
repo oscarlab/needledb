@@ -137,8 +137,8 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       platform_assert(read_bytes == bytes_to_read);
 
       // decrypt and copy
-      for(int i = 0; i < bytes; i += 4096) {
-         opaque_ghash_4kib_decrypt(((unsigned char*)buf) + i, 4096, &req->page_cache[i]);
+      for(int i = 0; i < bytes_to_read; i += 4096) {
+         opaque_ghash_4kib_decrypt(&req->page_cache[i], 4096, dest_buf + total_read);
       }
       // copy into trusted buffer
       // memcpy(dest_buf + total_read, req->page_cache, read_bytes);
