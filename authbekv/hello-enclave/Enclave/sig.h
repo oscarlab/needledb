@@ -25,7 +25,7 @@ int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type 
 void print_sig(char *data, int data_len, char *info);
 void hash_bench();
 void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig);
-void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* ciper);
+void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* cipher);
 void opaque_ghash_4kib_decrypt(const unsigned char* cipher, int cipher_len, unsigned char* plain) ;
 
 #endif //_SIG_H_

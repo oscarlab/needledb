@@ -136,8 +136,13 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       read_bytes = req->return_code;
       platform_assert(read_bytes == bytes_to_read);
 
+      // decrypt and copy
+      for(int i = 0; i < bytes; i += 4096) {
+         opaque_ghash_4kib_decrypt(&buf[i], 4096, &req->page_cache[i]);
+      }
       // copy into trusted buffer
-      memcpy(dest_buf + total_read, req->page_cache, read_bytes);
+      // memcpy(dest_buf + total_read, req->page_cache, read_bytes);
+
       total_read += read_bytes;
       curr_addr += read_bytes;
    }
@@ -155,7 +160,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, bytes);
    memcpy(encrypted_buf, buf, bytes);
    for(int i = 0; i < bytes; i += 4096) {
-     opaque_ghash_4kib_copy_cipher(buf, 4096, &encrypted_buf[i])
+     opaque_ghash_4kib_copy_cipher(&buf[i], 4096, &encrypted_buf[i])
    }
 
    ret = ocall_pwrite(&written_bytes, encrypted_buf, bytes, addr);
@@ -205,7 +210,7 @@ int authbekv_laio_cleanup(unsigned long count) {
 
          if(entry->is_read) {
             for(int i = 0; i < req->count; i++) {
-               memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
+               opaque_ghash_4kib_decrypt(&entry->buffer[i * page_size], page_size, req->iovec[i].iov_base);
             }
          }
          laio_callback(req);
@@ -292,10 +297,9 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    platform_assert(count * page_size == req->bytes);
 
    char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, 4096);
-
    for (int i = 0; i < count; i++) {
       memcpy(encrypted_buf, req->iovec[i].iov_base, page_size);
-      opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size, encrypted_buf)
+      opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size, encrypted_buf);
       memcpy(&entry->buffer[i * page_size], encrypted_buf, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);

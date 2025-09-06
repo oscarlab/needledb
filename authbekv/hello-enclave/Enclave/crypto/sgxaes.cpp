@@ -154,16 +154,16 @@ static uint8_t aes_iv[12] = {
 extern "C" void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig) {
    KeySchedule ks = KeySchedule(aes_key, 16);
    AesGcm gcm = AesGcm(&ks, aes_iv, 12);
-   unsigned char ciper[4096];
-   gcm.encrypt(data, data_len, &ciper[0], data_len);
+   unsigned char cipher[4096];
+   gcm.encrypt(data, data_len, &cipher[0], data_len);
    Tag t = gcm.tag();
    memcpy(sig, t.t, 16);
 }
 
-extern "C" void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* ciper) {
+extern "C" void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* cipher) {
    KeySchedule ks = KeySchedule(aes_key, 16);
    AesGcm gcm = AesGcm(&ks, aes_iv, 12);
-   gcm.encrypt(data, data_len, ciper, data_len);
+   gcm.encrypt(data, data_len, cipher, data_len);
   //  Tag t = gcm.tag();
   //  memcpy(sig, t.t, 16);
 }
