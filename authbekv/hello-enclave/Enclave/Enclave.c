@@ -155,10 +155,10 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, bytes);
    memcpy(encrypted_buf, buf, bytes);
    for(int i = 0; i < bytes; i += 4096) {
-      encrypted_buf[i] += 1;
+     opaque_ghash_4kib_copy_cipher(buf, 4096, &encrypted_buf[i])
    }
 
-   ret = ocall_pwrite(&written_bytes, buf, bytes, addr);
+   ret = ocall_pwrite(&written_bytes, encrypted_buf, bytes, addr);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(written_bytes == bytes);
    return bytes;
@@ -295,7 +295,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    for (int i = 0; i < count; i++) {
       memcpy(encrypted_buf, req->iovec[i].iov_base, page_size);
-      encrypted_buf[0] += 1;
+      opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size, encrypted_buf)
       memcpy(&entry->buffer[i * page_size], encrypted_buf, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
