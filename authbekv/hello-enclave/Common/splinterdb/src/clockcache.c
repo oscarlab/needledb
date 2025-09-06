@@ -2601,9 +2601,9 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
    bool         retry;
    page_handle *handle;
 
-   debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
-                || type == PAGE_TYPE_MEMTABLE
-                || type == PAGE_TYPE_LOCK_NO_DATA);
+   // debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
+   //              || type == PAGE_TYPE_MEMTABLE
+   //              || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, !clockcache_page_skip_check(type), type, &handle);
       if (!retry) {

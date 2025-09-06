@@ -208,7 +208,8 @@ mini_get_claim_meta_page(cache *cc, uint64 meta_addr, page_type type)
    uint64       wait = 1;
    while (1) {
       page_reference ref = { .addr = meta_addr };
-      meta_page = cache_get_no_auth(cc, &ref, TRUE, type);
+      bool succeed;
+      meta_page = cache_get(cc, &ref, TRUE, type, &succeed);
       if (cache_claim(cc, meta_page)) {
          break;
       }
