@@ -138,7 +138,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
 
       // decrypt and copy
       for(int i = 0; i < bytes; i += 4096) {
-         opaque_ghash_4kib_decrypt(&buf[i], 4096, &req->page_cache[i]);
+         opaque_ghash_4kib_decrypt(((unsigned char*)buf) + i, 4096, &req->page_cache[i]);
       }
       // copy into trusted buffer
       // memcpy(dest_buf + total_read, req->page_cache, read_bytes);
@@ -160,7 +160,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, bytes);
    memcpy(encrypted_buf, buf, bytes);
    for(int i = 0; i < bytes; i += 4096) {
-     opaque_ghash_4kib_copy_cipher(&buf[i], 4096, &encrypted_buf[i])
+     opaque_ghash_4kib_copy_cipher(((unsigned char*)buf) + i, 4096, &encrypted_buf[i]);
    }
 
    ret = ocall_pwrite(&written_bytes, encrypted_buf, bytes, addr);
