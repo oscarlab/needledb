@@ -164,7 +164,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    }
 
    ret = ocall_pwrite(&written_bytes, encrypted_buf, bytes, addr);
-   platform_free(hid, encrypted_buf);
+   platform_free(NULL, encrypted_buf);
    platform_assert(ret == SGX_SUCCESS);
    platform_assert(written_bytes == bytes);
    return bytes;
