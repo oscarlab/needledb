@@ -3604,7 +3604,7 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
 
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
+   r = trunk_hmac(page->data, (int)clockcache_page_size(cc) - IV_SIZE, entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
    return r;
 }
 
