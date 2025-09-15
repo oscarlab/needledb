@@ -116,6 +116,7 @@
 #define SEC_TO_NSEC(x)  ((x)*BILLION)
 
 #define MAX_STRING_LENGTH 256
+#define IV_SIZE 12
 
 typedef void (*platform_thread_worker)(void *);
 
