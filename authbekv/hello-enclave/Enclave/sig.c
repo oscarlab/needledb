@@ -351,13 +351,19 @@ int encrypt_page_data(const char *plaintext_page,
                       char *encrypted_page)
 {
    if (page_addr == 0 || page_addr == 4096) {
-      platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      // platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
       memcpy(encrypted_page, plaintext_page, page_size);
       return 0;
    }
 
    if (type == PAGE_TYPE_INDEX) {
-      platform_default_log("We don't encrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
+      // platform_default_log("We don't encrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_LOG) {
+      // platform_default_log("We don't encrypt log page, page_addr: %lu, type: %d\n", page_addr, type);
       memcpy(encrypted_page, plaintext_page, page_size);
       return 0;
    }
@@ -372,7 +378,7 @@ int encrypt_page_data(const char *plaintext_page,
          }
          encrypt_iv = iv;
       }
-      platform_default_log("Encrypt filter page, page_addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(encrypt_iv), type);
+      // platform_default_log("Encrypt filter page, page_addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(encrypt_iv), type);
       int cypher_text_len;
       sgx_status_t status = symmetric_encrypt_aes_gcm128(
           (const uint8_t*)plaintext_page + ENCRYPTION_META_SIZE,
@@ -398,7 +404,7 @@ int encrypt_page_data(const char *plaintext_page,
       return -1;
    }
 
-   platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
+   // platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
     sgx_status_t status;
     int ciphertext_len;
     // Encrypt the page data using SGX crypto
@@ -428,13 +434,13 @@ int decrypt_page_data(const char *encrypted_page,
                       char *plaintext_page)
 {
    if (page_addr == 0 || page_addr == 4096) {
-      platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      // platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
       memcpy(plaintext_page, encrypted_page, page_size);
       return 0;
    }
 
    if (type == PAGE_TYPE_INDEX) {
-      platform_default_log("We don't decrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
+      // platform_default_log("We don't decrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
       memcpy(plaintext_page, encrypted_page, page_size);
       return 0;
    }
@@ -450,7 +456,7 @@ int decrypt_page_data(const char *encrypted_page,
          decrypt_iv = iv;
       }
       
-      platform_default_log("Decrypt filter page, page_addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(decrypt_iv), type);
+      // platform_default_log("Decrypt filter page, page_addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(decrypt_iv), type);
       int plaintext_len;
       sgx_status_t status = symmetric_decrypt_aes_gcm128(
           (const uint8_t*)encrypted_page + ENCRYPTION_META_SIZE,
@@ -471,7 +477,7 @@ int decrypt_page_data(const char *encrypted_page,
       return 0;
    }
 
-   platform_default_log("Decrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
+   // platform_default_log("Decrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
     sgx_status_t status;
     int plaintext_len;
     
