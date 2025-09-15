@@ -160,17 +160,17 @@ extern "C" void opaque_ghash_4kib(const unsigned char*data, int data_len, char *
    memcpy(sig, t.t, 16);
 }
 
-extern "C" void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* cipher) {
+extern "C" void opaque_ghash_4kib_copy_cipher(const unsigned char*data, int data_len, unsigned char* cipher, unsigned char* iv) {
    KeySchedule ks = KeySchedule(aes_key, 16);
-   AesGcm gcm = AesGcm(&ks, aes_iv, 12);
+   AesGcm gcm = AesGcm(&ks, iv, 12);
    gcm.encrypt(data, data_len, cipher, data_len);
   //  Tag t = gcm.tag();
   //  memcpy(sig, t.t, 16);
 }
 
-extern "C" void opaque_ghash_4kib_decrypt(const unsigned char* cipher, int cipher_len, unsigned char* plain) {
+extern "C" void opaque_ghash_4kib_decrypt(const unsigned char* cipher, int cipher_len, unsigned char* plain, unsigned char* iv) {
     KeySchedule ks = KeySchedule(aes_key, 16);
-    AesGcm gcm = AesGcm(&ks, aes_iv, 12);
+    AesGcm gcm = AesGcm(&ks, iv, 12);
     gcm.decrypt(cipher, cipher_len, plain, cipher_len);
 }
 
