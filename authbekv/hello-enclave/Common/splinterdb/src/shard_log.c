@@ -71,7 +71,7 @@ shard_log_checksum(shard_log_config *cfg, page_handle *page)
    //return platform_checksum128(
    //   page->data + 16, shard_log_page_size(cfg) - 16, cfg->seed);
    checksum128 sig;
-   trunk_hmac(page->data + HASH_SIZE, shard_log_page_size(cfg) - HASH_SIZE, (char*)&sig, HASH_SIZE, PAGE_TYPE_LOG);
+   trunk_hmac(page->data + HASH_SIZE, shard_log_page_size(cfg) - HASH_SIZE - IV_SIZE, (char*)&sig, HASH_SIZE, PAGE_TYPE_LOG);
    return sig;
 }
 

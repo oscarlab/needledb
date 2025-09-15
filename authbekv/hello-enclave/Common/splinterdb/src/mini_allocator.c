@@ -381,7 +381,7 @@ mini_keyed_append_entry(mini_allocator *mini,
 
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
-   if (!entry_fits_in_page(cache_page_size(mini->cc),
+   if (!entry_fits_in_page(cache_page_size(mini->cc) - IV_SIZE,
                            hdr->pos,
                            keyed_meta_entry_size(start_key)))
    {
@@ -412,7 +412,7 @@ mini_unkeyed_append_entry(mini_allocator *mini,
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
    if (!entry_fits_in_page(
-          cache_page_size(mini->cc), hdr->pos, sizeof(unkeyed_meta_entry)))
+          cache_page_size(mini->cc) - IV_SIZE, hdr->pos, sizeof(unkeyed_meta_entry)))
    {
       return FALSE;
    }
