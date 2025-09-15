@@ -2258,7 +2258,7 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), buf, HASH_SIZE, type);
+      trunk_hmac(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, buf, HASH_SIZE, type);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2287,7 +2287,7 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
+      trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, buf, HASH_SIZE, PAGE_TYPE_FILTER);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2415,11 +2415,11 @@ clockcache_get_internal(clockcache   *cc,        // IN
       if (!skip_auth && clockcache_sig_is_zero(&entry->sig[0])) {
          // calculate the hash
          if (type == PAGE_TYPE_FILTER) {
-            r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+            r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
             platform_assert(r == 0);
          } else if (!clockcache_page_skip_check(type)) {
             platform_assert(type != PAGE_TYPE_MEMTABLE);
-            r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
+            r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
             platform_assert(r == 0);
          }
       }
@@ -2474,9 +2474,9 @@ clockcache_get_internal(clockcache   *cc,        // IN
    if (!skip_auth) {
       // calculate the hash
       if (type == PAGE_TYPE_FILTER) {
-         r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE, &entry->sig[0], HASH_SIZE, type);
+         r = trunk_hmac(entry->page.data + HASH_SIZE, (int)clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
       } else {
-         r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc), &entry->sig[0], HASH_SIZE, type);
+         r = trunk_hmac(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, &entry->sig[0], HASH_SIZE, type);
       }
       platform_assert(r == 0);
    }
@@ -3604,7 +3604,7 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
 
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = trunk_hmac(page->data, (int)clockcache_page_size(cc), entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
+   r = trunk_hmac(page->data, (int)clockcache_page_size(cc) - IV_SIZE, entry->sig, HASH_SIZE, PAGE_TYPE_INVALID);
    return r;
 }
 

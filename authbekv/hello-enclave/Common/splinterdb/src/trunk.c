@@ -788,6 +788,7 @@ trunk_set_super_block(trunk_handle *spl,
    cache_lock(spl->cc, super_page);
 
    super            = (trunk_super_block *)super_page->data;
+   platform_assert(sizeof(trunk_super_block) < trunk_page_size(&spl->cfg) - IV_SIZE); // Make sure the ending bytes are reserved
    super->root_ref = spl->root_ref;
    super->latest_filter_id = spl->filter_id;
    super->latest_log_gen_id = spl->log_gen_id;
@@ -4750,7 +4751,7 @@ trunk_flush(trunk_handle     *spl,
 
    // only copy the target child
    page_handle *cow_node = trunk_alloc(spl, node_height);
-   memcpy(cow_node->data, child->data, trunk_page_size(&spl->cfg));
+   memcpy(cow_node->data, child->data, trunk_page_size(&spl->cfg) - IV_SIZE);
    pdata->ref.addr = cow_node->disk_addr;
    page_reference tmp_ref = pdata->ref;
    trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
@@ -5768,7 +5769,7 @@ trunk_split_index(trunk_handle *spl,
    uint64       right_addr = right_node->disk_addr;
 
    // ALEX: Maybe worth figuring out the real page size
-   memmove(right_node->data, left_node->data, trunk_page_size(&spl->cfg));
+   memmove(right_node->data, left_node->data, trunk_page_size(&spl->cfg) - IV_SIZE);
    char *right_start_pivot = trunk_get_pivot(spl, right_node, 0);
    char *left_split_pivot =
       trunk_get_pivot(spl, left_node, target_num_children);
@@ -6148,7 +6149,7 @@ trunk_split_leaf(trunk_handle *spl,
          new_leaf = trunk_alloc(spl, 0);
 
          // copy leaf to new leaf
-         memmove(new_leaf->data, leaf->data, trunk_page_size(&spl->cfg));
+         memmove(new_leaf->data, leaf->data, trunk_page_size(&spl->cfg) - IV_SIZE);
       } else {
          // just going to edit the min/max keys, etc. of original leaf
          new_leaf = leaf;
@@ -6306,7 +6307,7 @@ trunk_split_root(trunk_handle *spl, page_handle *root)
    trunk_hdr   *child_hdr = (trunk_hdr *)child->data;
 
    // copy root to child, fix up root, then split
-   memmove(child_hdr, root_hdr, trunk_page_size(&spl->cfg));
+   memmove(child_hdr, root_hdr, trunk_page_size(&spl->cfg) - IV_SIZE);
    // num_pivot_keys is changed by add_pivot_new_root below
    root_hdr->height++;
    // leave generation and pivot_generation
@@ -7833,7 +7834,7 @@ trunk_create(trunk_config     *cfg,
    // set up the initial leaf
    page_handle *leaf     = trunk_alloc(spl, 0);
    trunk_hdr   *leaf_hdr = (trunk_hdr *)leaf->data;
-   memset(leaf_hdr, 0, trunk_page_size(&spl->cfg));
+   memset(leaf_hdr, 0, trunk_page_size(&spl->cfg) - IV_SIZE);
    const char *min_key = spl->cfg.data_cfg->min_key;
    const char *max_key = spl->cfg.data_cfg->max_key;
    trunk_set_initial_pivots(spl, leaf, min_key, max_key);
@@ -9641,12 +9642,12 @@ trunk_config_init(trunk_config        *trunk_cfg,
       trunk_cfg->max_branches_per_node * sizeof(trunk_branch);
    uint64 trunk_node_min_size = header_bytes + pivot_bytes + branch_bytes;
    uint64 available_pivot_bytes =
-      cache_config_page_size(cache_cfg) - header_bytes - branch_bytes;
+      cache_config_page_size(cache_cfg) - header_bytes - branch_bytes - IV_SIZE;
    uint64 available_bytes_per_pivot =
       available_pivot_bytes / trunk_cfg->max_pivot_keys;
    uint64 available_bytes_per_pivot_key =
       available_bytes_per_pivot - sizeof(trunk_pivot_data);
-   platform_assert(trunk_node_min_size < cache_config_page_size(cache_cfg),
+   platform_assert(trunk_node_min_size < (cache_config_page_size(cache_cfg) - IV_SIZE),
                    "\nTrunk node does not fit in page size as configured.\n"
                    "hdr: %luB\n"
                    "pivots: %luB (max_pivot=%lu x %luB)\n"
@@ -9661,7 +9662,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
                    sizeof(trunk_branch),
                    available_bytes_per_pivot_key);
 
-   bytes_for_branches = (trunk_page_size(trunk_cfg) - trunk_hdr_size()
+   bytes_for_branches = (trunk_page_size(trunk_cfg) - trunk_hdr_size() - IV_SIZE
                          - trunk_cfg->max_pivot_keys * trunk_pivot_size);
    trunk_cfg->hard_max_branches_per_node =
       bytes_for_branches / sizeof(trunk_branch) - 1;
@@ -9735,7 +9736,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
     *   filter_cfg.index_size > (max_tuples_per_node / (addrs_per_page *
     *   pages_per_extent))
     */
-   uint64 addrs_per_page   = trunk_page_size(trunk_cfg) / sizeof(uint64);
+   uint64 addrs_per_page   = (trunk_page_size(trunk_cfg) - IV_SIZE) / sizeof(uint64);
    uint64 pages_per_extent = trunk_pages_per_extent(trunk_cfg);
    while (filter_cfg->index_size <= (trunk_cfg->max_tuples_per_node
                                      / (addrs_per_page * pages_per_extent)))

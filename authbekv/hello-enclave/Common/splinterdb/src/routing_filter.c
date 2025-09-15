@@ -186,7 +186,7 @@ routing_get_header(cache          *cc,
                    page_handle   **filter_page)
 {
    uint64 addrs_per_page =
-      cache_config_page_size(cfg->cache_cfg) / sizeof(uint64);
+      (cache_config_page_size(cfg->cache_cfg) - IV_SIZE) / sizeof(uint64);
    debug_assert(index / addrs_per_page < 32);
    uint64 index_addr =
       filter_addr
@@ -485,7 +485,7 @@ routing_filter_add(cache           *cc,
    mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_FILTER, FALSE);
 
    // set up the index pages
-   uint64       addrs_per_page = page_size / sizeof(uint64);
+   uint64       addrs_per_page = (page_size - IV_SIZE) / sizeof(uint64);
    page_handle *index_page[MAX_PAGES_PER_EXTENT];
    uint64       index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
    platform_assert(index_addr % extent_size == 0);
@@ -506,7 +506,7 @@ routing_filter_add(cache           *cc,
 
    uint32 filter_page_header_size = sizeof(filter_page_hdr);
    char        *filter_cursor = filter_page->data + filter_page_header_size;
-   uint64       bytes_remaining_on_page = page_size;
+   uint64       bytes_remaining_on_page = page_size - IV_SIZE;
 
    for (uint32 new_fp_no = 0; new_fp_no < num_new_fp; new_fp_no++) {
       new_fp_arr[new_fp_no] >>= 32 - cfg->fingerprint_size;
@@ -644,7 +644,7 @@ routing_filter_add(cache           *cc,
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
             trunk_hmac(filter_page->data + HASH_SIZE,
-                       cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+                       cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
@@ -652,7 +652,7 @@ routing_filter_add(cache           *cc,
             filter_hdr = (filter_page_hdr *)filter_page->data;
             filter_hdr->filter_id       = filter->filter_id;
             init_filter_page_header(filter_hdr, filter->filter_id, num_buckets);
-            bytes_remaining_on_page = page_size;
+            bytes_remaining_on_page = page_size - IV_SIZE;
             filter_cursor           = filter_page->data + filter_page_header_size;
          }
 
@@ -699,7 +699,7 @@ routing_filter_add(cache           *cc,
    }
    debug_assert(fp_no == num_new_unique_fp);
    trunk_hmac(filter_page->data + HASH_SIZE,
-              cache_config_page_size(cfg->cache_cfg) - HASH_SIZE,
+              cache_config_page_size(cfg->cache_cfg) - HASH_SIZE - IV_SIZE,
               filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
@@ -722,7 +722,7 @@ routing_filter_prefetch(cache          *cc,
 {
    uint64 last_extent_addr = 0;
    uint64 addrs_per_page =
-      cache_config_page_size(cfg->cache_cfg) / sizeof(uint64);
+      (cache_config_page_size(cfg->cache_cfg) - IV_SIZE) / sizeof(uint64);
    uint64 num_index_pages = (num_indices - 1) / addrs_per_page + 1;
    uint64 index_no        = 0;
 
@@ -1101,7 +1101,7 @@ routing_filter_lookup_async(cache              *cc,
             ctxt->remainder       = fp & remainder_mask;
 
             uint64 addrs_per_page =
-               cache_config_page_size(cfg->cache_cfg) / sizeof(uint64);
+               (cache_config_page_size(cfg->cache_cfg) - IV_SIZE) / sizeof(uint64);
             ctxt->page_addr = filter->addr
                               + cache_config_page_size(cfg->cache_cfg)
                                    * (ctxt->index / addrs_per_page);
@@ -1169,7 +1169,7 @@ routing_filter_lookup_async(cache              *cc,
             }
             uint64 *index_arr = ((uint64 *)cache_ctxt->page->data);
             uint64  addrs_per_page =
-               cache_config_page_size(cfg->cache_cfg) / sizeof(uint64);
+               (cache_config_page_size(cfg->cache_cfg) - IV_SIZE) / sizeof(uint64);
 
             ctxt->header_addr = index_arr[ctxt->index % addrs_per_page];
             ctxt->page_addr =
@@ -1350,7 +1350,7 @@ routing_filter_print_index(cache          *cc,
                         "--------------------------\n");
    for (i = 0; i < num_indices; i++) {
       uint64 addrs_per_page =
-         cache_config_page_size(cfg->cache_cfg) / sizeof(uint64);
+         (cache_config_page_size(cfg->cache_cfg) - IV_SIZE) / sizeof(uint64);
       uint64 index_addr =
          filter_addr
          + cache_config_page_size(cfg->cache_cfg) * (i / addrs_per_page);

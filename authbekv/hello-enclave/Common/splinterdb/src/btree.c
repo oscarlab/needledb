@@ -104,7 +104,7 @@ static inline void
 btree_reset_node_entries(const btree_config *cfg, btree_hdr *hdr)
 {
    hdr->num_entries = 0;
-   hdr->next_entry  = btree_page_size(cfg);
+   hdr->next_entry  = btree_page_size(cfg) - IV_SIZE;
 }
 
 
@@ -222,7 +222,7 @@ btree_fill_index_entry(const btree_config *cfg,
 {
    debug_assert((void *)hdr <= (void *)entry);
    debug_assert(diff_ptr(hdr, entry) + index_entry_size(new_pivot_key)
-                <= btree_page_size(cfg));
+                <= btree_page_size(cfg) - IV_SIZE);
    memcpy(entry->key, slice_data(new_pivot_key), slice_length(new_pivot_key));
    entry->key_size                            = slice_length(new_pivot_key);
    entry->key_indirect                        = FALSE;
@@ -342,7 +342,7 @@ btree_fill_leaf_entry(const btree_config *cfg,
                       message             msg)
 {
    debug_assert(pointer_byte_offset(entry, leaf_entry_size(key, msg))
-                <= pointer_byte_offset(hdr, btree_page_size(cfg)));
+                <= pointer_byte_offset(hdr, btree_page_size(cfg) - IV_SIZE));
    memcpy(entry->key_and_message, slice_data(key), slice_length(key));
    memcpy(entry->key_and_message + slice_length(key),
           message_data(msg),
@@ -745,7 +745,7 @@ btree_defragment_leaf(const btree_config    *cfg, // IN
                       leaf_incorporate_spec *spec) // IN/OUT
 {
    btree_hdr *scratch_hdr = (btree_hdr *)scratch->defragment_node.scratch_node;
-   memcpy(scratch_hdr, hdr, btree_page_size(cfg));
+   memcpy(scratch_hdr, hdr, btree_page_size(cfg) - IV_SIZE);
    btree_reset_node_entries(cfg, hdr);
    uint64 dst_idx = 0;
    for (int64 i = 0; i < btree_num_entries(scratch_hdr); i++) {
@@ -770,7 +770,7 @@ btree_truncate_leaf(const btree_config *cfg, // IN
                     btree_hdr          *hdr, // IN
                     uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
 
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry)
@@ -1050,7 +1050,7 @@ btree_defragment_index(const btree_config *cfg, // IN
                        btree_hdr          *hdr) // IN
 {
    btree_hdr *scratch_hdr = (btree_hdr *)scratch->defragment_node.scratch_node;
-   memcpy(scratch_hdr, hdr, btree_page_size(cfg));
+   memcpy(scratch_hdr, hdr, btree_page_size(cfg) - IV_SIZE);
    btree_reset_node_entries(cfg, hdr);
    for (uint64 i = 0; i < btree_num_entries(scratch_hdr); i++) {
       index_entry *entry = btree_get_index_entry(cfg, scratch_hdr, i);
@@ -1073,7 +1073,7 @@ btree_truncate_index(const btree_config *cfg, // IN
                      btree_hdr          *hdr, // IN
                      uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry) {
          new_next_entry = hdr->offsets[i];
@@ -1084,7 +1084,7 @@ btree_truncate_index(const btree_config *cfg, // IN
    hdr->next_entry  = new_next_entry;
    hdr->generation++;
 
-   if (new_next_entry < BTREE_DEFRAGMENT_THRESHOLD(btree_page_size(cfg))) {
+   if (new_next_entry < BTREE_DEFRAGMENT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_defragment_index(cfg, scratch, hdr);
    }
 }
@@ -1577,7 +1577,7 @@ btree_defragment_or_split_child_leaf(cache              *cc,
       + (nentries + spec->old_entry_state == ENTRY_STILL_EXISTS ? 0 : 1)
            * sizeof(index_entry);
 
-   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg))) {
+   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_node_unclaim(cc, cfg, parent);
       btree_node_unget(cc, cfg, parent);
       btree_node_lock(cc, cfg, child);
@@ -1724,7 +1724,7 @@ btree_defragment_or_split_child_index(cache              *cc,
    }
    uint64 total_space_required = live_bytes + nentries * sizeof(index_entry);
 
-   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg))) {
+   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_node_full_unlock_dynamic(cc, cfg, parent);
       btree_defragment_index(cfg, scratch, child->hdr);
       *new_child = *child;
@@ -1821,7 +1821,7 @@ btree_grow_root(cache              *cc,   // IN
                &child);
 
    // copy root to child
-   memmove(child.hdr, root_node->hdr, btree_page_size(cfg));
+   memmove(child.hdr, root_node->hdr, btree_page_size(cfg) - IV_SIZE);
    btree_node_unlock_dynamic(cc, cfg, &child);
    btree_node_unclaim(cc, cfg, &child);
 
