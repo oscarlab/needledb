@@ -161,7 +161,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, bytes);
    memcpy(encrypted_buf, buf, bytes);
    for(int i = 0; i < bytes; i += 4096) {
-      unsigned char* iv = (unsigned char*) &encrypted_buf[i] + 4096 - IV_SIZE;
+      unsigned char* iv = (unsigned char*) buf + i + 4096 - IV_SIZE;
       opaque_ghash_4kib_copy_cipher(((unsigned char*)buf) + i, 4096, &encrypted_buf[i], iv);
    }
 
@@ -300,12 +300,9 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    entry->iovec.iov_len = req->bytes;
    platform_assert(count * page_size == req->bytes);
 
-   char* encrypted_buf = TYPED_ARRAY_ZALLOC(NULL, encrypted_buf, 4096);
    for (int i = 0; i < count; i++) {
-      memcpy(encrypted_buf, req->iovec[i].iov_base, page_size);
-      unsigned char* iv = (unsigned char*) encrypted_buf + page_size - IV_SIZE;
-      opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size - IV_SIZE, encrypted_buf, iv);
-      memcpy(&entry->buffer[i * page_size], encrypted_buf, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      unsigned char* iv = (unsigned char*) req->iovec[i].iov_base + page_size - IV_SIZE;
+      opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size - IV_SIZE, &entry->buffer[i * page_size], iv);
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
@@ -323,7 +320,6 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    //    clockcache_unclaim_from_enclave(cc, handles[k]);
    //    clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
    // }
-   platform_free(NULL, encrypted_buf);
    return 0;
 }
 
