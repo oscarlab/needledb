@@ -788,7 +788,7 @@ trunk_set_super_block(trunk_handle *spl,
    cache_lock(spl->cc, super_page);
 
    super            = (trunk_super_block *)super_page->data;
-   platform_assert(sizeof(trunk_super_block) < trunk_page_size(spl->cfg) - IV_SIZE); // Make sure the ending bytes are reserved
+   platform_assert(sizeof(trunk_super_block) < trunk_page_size(&spl->cfg) - IV_SIZE); // Make sure the ending bytes are reserved
    super->root_ref = spl->root_ref;
    super->latest_filter_id = spl->filter_id;
    super->latest_log_gen_id = spl->log_gen_id;
