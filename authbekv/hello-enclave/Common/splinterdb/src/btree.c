@@ -3453,7 +3453,7 @@ btree_pack_post_loop(btree_pack_req *req, slice last_key)
    success = btree_node_claim(cc, cfg, &root);
    debug_assert(success);
    btree_node_lock(cc, cfg, &root);
-   memmove(root.hdr, req->edge[req->height].hdr, btree_page_size(cfg));
+   memmove(root.hdr, req->edge[req->height].hdr, btree_page_size(cfg) - IV_SIZE);
    // fix the root next extent
    root.hdr->next_extent_addr = 0;
    // set the invalid next extent addr to disable prefetch
