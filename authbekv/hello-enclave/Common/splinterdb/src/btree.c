@@ -104,7 +104,7 @@ static inline void
 btree_reset_node_entries(const btree_config *cfg, btree_hdr *hdr)
 {
    hdr->num_entries = 0;
-   hdr->next_entry  = btree_page_size(cfg);
+   hdr->next_entry  = btree_page_size(cfg) - IV_SIZE;
 }
 
 
@@ -770,7 +770,7 @@ btree_truncate_leaf(const btree_config *cfg, // IN
                     btree_hdr          *hdr, // IN
                     uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
 
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry)
@@ -1073,7 +1073,7 @@ btree_truncate_index(const btree_config *cfg, // IN
                      btree_hdr          *hdr, // IN
                      uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry) {
          new_next_entry = hdr->offsets[i];
