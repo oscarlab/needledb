@@ -115,6 +115,11 @@ void print_hash_counters() {
    platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
 }
 
+int trunk_hmac_aad_version(char *data, int data_len, char *sig, int sig_len, page_type type, uint64 version) {
+   // should not arrive here
+   platform_assert(0);
+   return -1;
+}
 
 int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type type) {
   uint64 hash_start = platform_get_timestamp();

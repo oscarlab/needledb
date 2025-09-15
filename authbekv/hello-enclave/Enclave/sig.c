@@ -256,6 +256,16 @@ void print_hash_counters() {
    init_hash_counters();
 }
 
+int trunk_hmac_aad_version(char *data, int data_len, char *sig, int sig_len, page_type type, uint64 version)
+{
+  hash_compute_count += 1;
+  platform_assert(type == PAGE_TYPE_MINI_BRANCH); // only used for mini branch now
+  platform_assert(data_len <= 4096);
+  platform_assert(sig_len == 16);
+  opaque_ghash_4kib(data, data_len, sig, version);
+  return 0;
+}
+
 int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type)
 {
   hash_compute_count += 1;
@@ -274,7 +284,7 @@ int trunk_hmac(char *data, int data_len, char *sig, int sig_len, page_type type)
   //return ret;
   platform_assert(data_len <= 4096);
   platform_assert(sig_len == 16);
-  opaque_ghash_4kib(data, data_len, sig);
+  opaque_ghash_4kib(data, data_len, sig, 0);
   return 0;
 #else
   char buf[16] ={1};
@@ -309,7 +319,7 @@ void hash_bench() {
    
    uint64_t start = platform_get_timestamp();
    for (int i = 0; i < 100000; i++) {
-      opaque_ghash_4kib(data, 4096, sig);
+      opaque_ghash_4kib(data, 4096, sig, 0);
    }
    uint64_t end = platform_get_timestamp();
    uint64_t duration = end - start;
@@ -457,12 +467,12 @@ int encrypt_page_data(const char *plaintext_page,
       return 0;
    }
 
-   if (type == PAGE_TYPE_FILTER) {
+   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_BRANCH) {
       // for filter page, we only encrypt the data starting from offset ENCRYPTION_META_SIZE
       const char* encrypt_iv = plaintext_page + HASH_SIZE;
       if (is_zero_iv(encrypt_iv)) {
          if (is_zero_iv((const uint8_t*)iv)) {
-            platform_default_log("Encrypt filter page failed: plaintext is zero for page_addr: %lu\n", page_addr);
+            platform_default_log("Encrypt filter/mini branch page failed: plaintext is zero for page_addr: %lu type %d\n", page_addr, type);
             return -1;
          }
          encrypt_iv = iv;
@@ -534,12 +544,12 @@ int decrypt_page_data(const char *encrypted_page,
       return 0;
    }
 
-   if (type == PAGE_TYPE_FILTER) {
+   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_BRANCH) {
       char *decrypt_iv = encrypted_page + HASH_SIZE;
       // for filter page, we only decrypt the data starting from offset ENCRYPTION_META_SIZE
       if (is_zero_iv(decrypt_iv)) {
          if (is_zero_iv((const uint8_t*)iv)) {
-            platform_default_log("Decrypt filter page failed: encrypted data is zero for page_addr: %lu\n", page_addr);
+            platform_default_log("Decrypt filter/mini branch page failed: encrypted data is zero for page_addr: %lu type %d\n", page_addr, type);
             return -1;
          }
          decrypt_iv = iv;

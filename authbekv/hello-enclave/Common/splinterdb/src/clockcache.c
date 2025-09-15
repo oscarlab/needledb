@@ -1541,7 +1541,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            if (next_entry->type == PAGE_TYPE_FILTER) {
+            if (next_entry->type == PAGE_TYPE_FILTER || next_entry->type == PAGE_TYPE_MINI_BRANCH) {
                if (is_zero_iv((const uint8_t*)next_entry->page.data + HASH_SIZE)) {
                   generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->page.data + HASH_SIZE);
                }
@@ -2671,8 +2671,9 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
    debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
+   bool need_decrypt = (type == PAGE_TYPE_MINI_BRANCH);
    while (1) {
-      retry = clockcache_get_internal(cc, ref, blocking, TRUE, FALSE, type, &handle);
+      retry = clockcache_get_internal(cc, ref, blocking, TRUE, need_decrypt, type, &handle);
       if (!retry) {
          if (cc->cfg->authentication_debug_mode) 
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
@@ -3143,7 +3144,7 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   if (entry->type == PAGE_TYPE_FILTER) {
+   if (entry->type == PAGE_TYPE_FILTER || entry->type == PAGE_TYPE_MINI_BRANCH) {
       if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
          generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
       }
@@ -3288,7 +3289,7 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-         if (entry->type == PAGE_TYPE_FILTER) {
+         if (entry->type == PAGE_TYPE_FILTER || entry->type == PAGE_TYPE_MINI_BRANCH) {
             if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
                generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
             }

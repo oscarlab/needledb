@@ -17,6 +17,7 @@
 #include "splinterdb/data.h"
 #include "mini_allocator.h"
 #include "util.h"
+#include "sig.h"
 
 #include "poison.h"
 
@@ -35,6 +36,8 @@
  *-----------------------------------------------------------------------------
  */
 typedef struct ONDISK mini_meta_hdr {
+   char hash[HASH_SIZE];
+   char iv[IV_SIZE];
    uint64 next_meta_addr;
    uint64 pos;
    uint32 num_entries;
@@ -71,6 +74,16 @@ typedef struct ONDISK keyed_meta_entry {
 typedef struct ONDISK unkeyed_meta_entry {
    uint64 extent_addr;
 } unkeyed_meta_entry;
+
+static uint64 global_version_counter = 0;
+
+static uint64
+mini_allocate_version_number_atomic(void)
+{
+   if (global_version_counter == 0)
+      global_version_counter = platform_get_timestamp();
+   return __sync_fetch_and_add(&global_version_counter, 1);
+}
 
 static uint64
 sizeof_keyed_meta_entry(const keyed_meta_entry *entry)
@@ -135,6 +148,44 @@ mini_init_meta_page(mini_allocator *mini, page_handle *meta_page)
    hdr->next_meta_addr = 0;
    hdr->pos            = offsetof(typeof(*hdr), entry_buffer);
    hdr->num_entries    = 0;
+   memset(hdr->hash, 0, HASH_SIZE);
+   memset(hdr->iv, 0, IV_SIZE);
+}
+
+static page_handle *
+mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_hash, uint64 version)
+{
+   page_reference ref = { .addr = meta_addr };
+   page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : type;
+   page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, meta_page_type);
+
+   if (meta_page_type == PAGE_TYPE_MINI_BRANCH) {
+      char hash[HASH_SIZE] = {0};
+      // self authenticate with version number
+      trunk_hmac_aad_version(meta_page->data + ENCRYPTION_META_SIZE,
+         4096 - ENCRYPTION_META_SIZE,
+         hash,
+         HASH_SIZE,
+         PAGE_TYPE_MINI_BRANCH,
+         version);
+      if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
+         platform_default_log("calculated hash %s\n", print_hash_mini(hash));
+         platform_default_log("saved hash %s\n", print_hash_mini(meta_page->data));
+         platform_default_log("mini_get_meta_page: self authentication failed\n");
+         platform_default_log("meta_addr %lu version %lu\n", meta_addr, version);
+         platform_assert(0);
+      }
+      mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
+      // for tail page, we also need to check that the hash in the mini_allocator matches
+      if (hdr->next_meta_addr == 0) {
+         if (memcmp(meta_tail_hash, meta_page->data, HASH_SIZE) != 0) {
+            platform_default_log("mini_get_meta_page: tail hash mismatch\n");
+            platform_assert(0);
+         }
+      }
+   }
+
+   return meta_page;
 }
 
 /*
@@ -164,8 +215,7 @@ mini_full_lock_meta_tail(mini_allocator *mini)
    uint64       wait = 1;
    while (1) {
       uint64 meta_tail = mini->meta_tail;
-      page_reference ref = { .addr = meta_tail };
-      meta_page        = cache_get_no_auth(mini->cc, &ref, TRUE, mini->type);
+      meta_page = mini_get_meta_page(mini->cc, meta_tail, mini->type, mini->meta_tail_hash, mini->version);
       if (meta_tail == mini->meta_tail && cache_claim(mini->cc, meta_page)) {
          break;
       }
@@ -181,6 +231,22 @@ mini_full_lock_meta_tail(mini_allocator *mini)
 static void
 mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
 {
+   if (mini->type == PAGE_TYPE_BRANCH) {
+      if (is_zero_iv((const uint8_t*)((mini_meta_hdr *)meta_page->data))) {
+         // platform_default_log("Generate iv for page %lu\n", page->disk_addr);
+         generate_page_iv(meta_page->disk_addr, (uint8_t*)((mini_meta_hdr *)meta_page->data + HASH_SIZE));
+      }
+      trunk_hmac_aad_version(meta_page->data + ENCRYPTION_META_SIZE,
+         4096 - ENCRYPTION_META_SIZE,
+         ((mini_meta_hdr *)meta_page->data)->hash,
+         HASH_SIZE,
+         PAGE_TYPE_MINI_BRANCH,
+         mini->version);
+      // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
+      if (mini->meta_tail == meta_page->disk_addr) {
+         memcpy(mini->meta_tail_hash, ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
+      }
+   }
    cache_mark_dirty(mini->cc, meta_page);
    cache_unlock(mini->cc, meta_page);
    cache_unclaim(mini->cc, meta_page);
@@ -202,14 +268,12 @@ mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
  *-----------------------------------------------------------------------------
  */
 static page_handle *
-mini_get_claim_meta_page(cache *cc, uint64 meta_addr, page_type type)
+mini_get_claim_meta_page(cache *cc, uint64 meta_addr, page_type type, char *meta_tail_hash, uint64 version)
 {
    page_handle *meta_page;
    uint64       wait = 1;
    while (1) {
-      page_reference ref = { .addr = meta_addr };
-      bool succeed;
-      meta_page = cache_get(cc, &ref, TRUE, type, &succeed);
+      meta_page = mini_get_meta_page(cc, meta_addr, type, meta_tail_hash, version);
       if (cache_claim(cc, meta_page)) {
          break;
       }
@@ -270,7 +334,9 @@ mini_init(mini_allocator *mini,
           uint64          meta_tail,
           uint64          num_batches,
           page_type       type,
-          bool            keyed)
+          bool            keyed,
+          uint64          mini_version,
+          char           *meta_tail_hash)
 {
    platform_assert(num_batches <= MINI_MAX_BATCHES);
    platform_assert(num_batches != 0);
@@ -291,9 +357,11 @@ mini_init(mini_allocator *mini,
 
    page_handle *meta_page;
    if (meta_tail == 0) {
+      mini->version = mini_allocate_version_number_atomic();
       // new mini allocator
       mini->meta_tail = meta_head;
-      meta_page       = cache_alloc(cc, mini->meta_head, type);
+      page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : type;
+      meta_page       = cache_alloc(cc, mini->meta_head, meta_page_type);
       mini_init_meta_page(mini, meta_page);
 
       if (!keyed) {
@@ -306,10 +374,13 @@ mini_init(mini_allocator *mini,
       if (mini->pinned) {
          cache_pin(cc, meta_page);
       }
+      mini->version = mini_allocate_version_number_atomic();
       mini_full_unlock_meta_page(mini, meta_page);
    } else {
       // load mini allocator
       mini->meta_tail = meta_tail;
+      mini->version = mini_version;
+      memcpy(mini->meta_tail_hash, meta_tail_hash, HASH_SIZE);
    }
 
    for (uint64 batch = 0; batch < num_batches; batch++) {
@@ -531,7 +602,8 @@ mini_append_entry(mini_allocator *mini,
       mini_set_next_meta_addr(mini, meta_page, new_meta_tail);
 
       page_handle *last_meta_page = meta_page;
-      meta_page       = cache_alloc(mini->cc, new_meta_tail, mini->type);
+      page_type meta_page_type = (mini->type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : mini->type;
+      meta_page       = cache_alloc(mini->cc, new_meta_tail, meta_page_type);
       mini->meta_tail = new_meta_tail;
       mini_full_unlock_meta_page(mini, last_meta_page);
       mini_init_meta_page(mini, meta_page);
@@ -666,8 +738,7 @@ mini_deinit(cache *cc, uint64 meta_head, page_type type, bool pinned)
    allocator *al        = cache_allocator(cc);
    uint64     meta_addr = meta_head;
    do {
-      page_reference ref = { .addr = meta_addr };
-      page_handle *meta_page      = cache_get_no_auth(cc, &ref, TRUE, type);
+      page_handle *meta_page = mini_get_meta_page(cc, meta_addr, type, meta_tail_hash, version);
       uint64       last_meta_addr = meta_addr;
       meta_addr                   = mini_get_next_meta_addr(meta_page);
       cache_unget(cc, meta_page);
@@ -714,7 +785,7 @@ mini_destroy_unused(mini_allocator *mini)
       platform_assert(ref == AL_FREE);
    }
 
-   mini_deinit(mini->cc, mini->meta_head, mini->type, FALSE);
+   mini_deinit(mini->cc, mini->meta_head, mini->type, FALSE, mini->meta_tail_hash, mini->version);
 }
 
 
@@ -754,12 +825,14 @@ mini_unkeyed_for_each(cache           *cc,
                       page_type        type,
                       bool             pinned,
                       mini_for_each_fn func,
-                      void            *out)
+                      void            *out,
+                      char            *meta_tail_hash,
+                      uint64           version)
 {
    uint64 meta_addr = meta_head;
    do {
       page_reference ref = {.addr = meta_addr};
-      page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, type);
+      page_handle *meta_page = mini_get_meta_page(cc, meta_addr, type, meta_tail_hash, version);
 
       uint64              num_meta_entries = mini_num_entries(meta_page);
       unkeyed_meta_entry *entry            = unkeyed_first_entry(meta_page);
@@ -842,7 +915,9 @@ mini_keyed_for_each(cache           *cc,
                     const slice      start_key,
                     const slice      _end_key,
                     mini_for_each_fn func,
-                    void            *out)
+                    void            *out,
+                    char            *meta_tail_hash,
+                    uint64           version)
 {
    slice end_key = _end_key;
    if (slice_is_null(end_key))
@@ -864,8 +939,7 @@ mini_keyed_for_each(cache           *cc,
    }
 
    do {
-      page_reference ref = { .addr = meta_addr };
-      page_handle      *meta_page = cache_get_no_auth(cc, &ref, TRUE, type);
+      page_handle *meta_page = mini_get_meta_page(cc, meta_addr, type, meta_tail_hash, version);
       keyed_meta_entry *entry     = keyed_first_entry(meta_page);
       for (uint64 i = 0; i < mini_num_entries(meta_page); i++) {
          uint64         batch = entry->batch;
@@ -898,7 +972,7 @@ mini_keyed_for_each(cache           *cc,
    } while (meta_addr != 0);
 
 
-   debug_code(if (!did_work) { mini_keyed_print(cc, cfg, meta_head, type); });
+   debug_code(if (!did_work) { mini_keyed_print(cc, cfg, meta_head, type, meta_tail_hash, version); });
    debug_assert(did_work);
    return should_cleanup;
 }
@@ -929,7 +1003,9 @@ mini_keyed_for_each_self_exclusive(cache           *cc,
                                    const slice      start_key,
                                    const slice      _end_key,
                                    mini_for_each_fn func,
-                                   void            *out)
+                                   void            *out,
+                                   char            *meta_tail_hash,
+                                   uint64           version)
 {
    slice end_key = _end_key;
    if (slice_is_null(end_key)) {
@@ -943,10 +1019,10 @@ mini_keyed_for_each_self_exclusive(cache           *cc,
    debug_only bool did_work = FALSE;
 
    uint64       meta_addr = meta_head;
-   page_handle *meta_page = mini_get_claim_meta_page(cc, meta_head, type);
+   page_handle *meta_page = mini_get_claim_meta_page(cc, meta_addr, type, meta_tail_hash, version);
 
    boundary_state current_state[MINI_MAX_BATCHES];
-   uint64         extent_addr[MINI_MAX_BATCHES];
+   uint64         extent_addr[MINI_MAX_BATCHES] = {0};
    for (uint64 i = 0; i < MINI_MAX_BATCHES; i++) {
       current_state[i] = before_start;
       extent_addr[i]   = TERMINAL_EXTENT_ADDR;
@@ -983,7 +1059,7 @@ mini_keyed_for_each_self_exclusive(cache           *cc,
       meta_addr = mini_get_next_meta_addr(meta_page);
       if (meta_addr != 0) {
          page_handle *next_meta_page =
-            mini_get_claim_meta_page(cc, meta_addr, type);
+            mini_get_claim_meta_page(cc, meta_addr, type, meta_tail_hash, version);
          mini_unget_unclaim_meta_page(cc, meta_page);
          meta_page = next_meta_page;
       }
@@ -991,7 +1067,7 @@ mini_keyed_for_each_self_exclusive(cache           *cc,
 
    mini_unget_unclaim_meta_page(cc, meta_page);
 
-   debug_code(if (!did_work) { mini_keyed_print(cc, cfg, meta_head, type); });
+   debug_code(if (!did_work) { mini_keyed_print(cc, cfg, meta_head, type, meta_tail_hash, version); });
    debug_assert(did_work);
    return should_cleanup;
 }
@@ -1034,7 +1110,7 @@ mini_dealloc_extent(cache *cc, page_type type, uint64 base_addr, void *out)
 }
 
 uint8
-mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned)
+mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned, char *meta_tail_hash, uint64 version)
 {
    if (type == PAGE_TYPE_MEMTABLE) {
       platform_assert(pinned);
@@ -1052,8 +1128,8 @@ mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned)
    }
 
    // need to deallocate and clean up the mini allocator
-   mini_unkeyed_for_each(cc, meta_head, type, FALSE, mini_dealloc_extent, NULL);
-   mini_deinit(cc, meta_head, type, pinned);
+   mini_unkeyed_for_each(cc, meta_head, type, FALSE, mini_dealloc_extent, NULL, meta_tail_hash, version);
+   mini_deinit(cc, meta_head, type, pinned, meta_tail_hash, version);
    return 0;
 }
 
@@ -1106,7 +1182,9 @@ mini_keyed_inc_ref(cache       *cc,
                    page_type    type,
                    uint64       meta_head,
                    const slice  start_key,
-                   const slice  end_key)
+                   const slice  end_key,
+                   char        *meta_tail_hash,
+                   uint64       version)
 {
    mini_keyed_for_each(cc,
                        data_cfg,
@@ -1115,7 +1193,9 @@ mini_keyed_inc_ref(cache       *cc,
                        start_key,
                        end_key,
                        mini_keyed_inc_ref_extent,
-                       NULL);
+                       NULL,
+                       meta_tail_hash,
+                       version);
 }
 
 static bool
@@ -1153,7 +1233,9 @@ mini_keyed_dec_ref(cache       *cc,
                    page_type    type,
                    uint64       meta_head,
                    const slice  start_key,
-                   const slice  end_key)
+                   const slice  end_key,
+                   char        *meta_tail_hash,
+                   uint64       version)
 {
    mini_wait_for_blockers(cc, meta_head);
    bool should_cleanup =
@@ -1164,13 +1246,15 @@ mini_keyed_dec_ref(cache       *cc,
                                          start_key,
                                          end_key,
                                          mini_keyed_dec_ref_extent,
-                                         NULL);
+                                         NULL,
+                                         meta_tail_hash,
+                                         version);
    if (should_cleanup) {
       allocator *al        = cache_allocator(cc);
       uint64     base_addr = cache_extent_base_addr(cc, meta_head);
       uint8      ref       = allocator_get_ref(al, base_addr);
       platform_assert(ref == AL_ONE_REF);
-      mini_deinit(cc, meta_head, type, FALSE);
+      mini_deinit(cc, meta_head, type, FALSE, meta_tail_hash, version);
    }
    return should_cleanup;
 }
@@ -1235,7 +1319,9 @@ mini_keyed_extent_count(cache       *cc,
                         page_type    type,
                         uint64       meta_head,
                         const slice  start_key,
-                        const slice  end_key)
+                        const slice  end_key,
+                        char         *meta_tail_hash,
+                        uint64        version)
 {
    uint64 count = 0;
    mini_keyed_for_each(cc,
@@ -1245,7 +1331,9 @@ mini_keyed_extent_count(cache       *cc,
                        start_key,
                        end_key,
                        mini_keyed_count_extents,
-                       &count);
+                       &count,
+                       meta_tail_hash,
+                       version);
    return count;
 }
 
@@ -1270,10 +1358,10 @@ mini_prefetch_extent(cache *cc, page_type type, uint64 base_addr, void *out)
 }
 
 void
-mini_unkeyed_prefetch(cache *cc, page_type type, uint64 meta_head)
+mini_unkeyed_prefetch(cache *cc, page_type type, uint64 meta_head, char *meta_tail_hash, uint64 version)
 {
    mini_unkeyed_for_each(
-      cc, meta_head, type, FALSE, mini_prefetch_extent, NULL);
+      cc, meta_head, type, FALSE, mini_prefetch_extent, NULL, meta_tail_hash, version);
 }
 
 /*
@@ -1329,7 +1417,9 @@ void
 mini_keyed_print(cache       *cc,
                  data_config *data_cfg,
                  uint64       meta_head,
-                 page_type    type)
+                 page_type    type,
+                 char        *meta_tail_hash,
+                 uint64       version)
 {
    allocator *al             = cache_allocator(cc);
    uint64     next_meta_addr = meta_head;
@@ -1350,8 +1440,7 @@ mini_keyed_print(cache       *cc,
                         "--------------|\n");
 
    do {
-      page_reference ref = { .addr = next_meta_addr };
-      page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, type);
+      page_handle *meta_page = mini_get_meta_page(cc, next_meta_addr, type, meta_tail_hash, version);
 
       uint64 base_meta_addr = cache_extent_base_addr(cc, next_meta_addr);
       platform_default_log(

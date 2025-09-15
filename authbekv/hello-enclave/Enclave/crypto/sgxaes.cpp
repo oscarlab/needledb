@@ -151,9 +151,12 @@ static uint8_t aes_iv[12] = {
     'l', 'd', '0', '1'
 };
 
-extern "C" void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig) {
+extern "C" void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig, unsigned long long version) {
    KeySchedule ks = KeySchedule(aes_key, 16);
    AesGcm gcm = AesGcm(&ks, aes_iv, 12);
+   if (version != 0) {
+    gcm.aad(reinterpret_cast<const unsigned char*>(&version), sizeof(version));
+   }
    unsigned char ciper[4096];
    gcm.encrypt(data, data_len, &ciper[0], data_len);
    Tag t = gcm.tag();

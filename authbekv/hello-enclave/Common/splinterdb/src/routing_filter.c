@@ -413,7 +413,7 @@ routing_filter_add(cache           *cc,
    uint32 old_value_mask               = 0;
    size_t old_remainder_and_value_size = 0;
    if (old_filter->addr != 0) {
-      mini_unkeyed_prefetch(cc, PAGE_TYPE_FILTER, old_filter->meta_head);
+      mini_unkeyed_prefetch(cc, PAGE_TYPE_FILTER, old_filter->meta_head, NULL, 0);
       old_log_num_buckets = 31 - __builtin_clz(old_filter->num_fingerprints);
       if (old_log_num_buckets < cfg->log_index_size) {
          old_log_num_buckets = cfg->log_index_size;
@@ -493,7 +493,7 @@ routing_filter_add(cache           *cc,
    filter->meta_head = meta_head;
    // filters use an unkeyed mini allocator
    mini_allocator mini;
-   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_INDEX, FALSE);
+   mini_init(&mini, cc, NULL, filter->meta_head, 0, 1, PAGE_TYPE_INDEX, FALSE, 0, NULL);
 
    // set up the index pages
    uint64       addrs_per_page = page_size / sizeof(uint64);
@@ -1266,7 +1266,7 @@ routing_filter_zap(cache *cc, routing_filter *filter)
    }
 
    uint64 meta_head = filter->meta_head;
-   mini_unkeyed_dec_ref(cc, meta_head, PAGE_TYPE_INDEX, FALSE);
+   mini_unkeyed_dec_ref(cc, meta_head, PAGE_TYPE_INDEX, FALSE, NULL, 0);
 }
 
 /*

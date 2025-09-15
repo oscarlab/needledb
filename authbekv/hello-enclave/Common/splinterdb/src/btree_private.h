@@ -40,6 +40,8 @@ struct ONDISK btree_hdr {
    // Only the root node will persist this information
    uint64      invalid_next_extent_addr[BTREE_MAX_HEIGHT];
    uint64      generation;
+   uint64      mini_version;
+   char        mini_meta_tail_hash[HASH_SIZE];
    uint8       height;
    node_offset next_entry;
    table_index num_entries;
