@@ -27,6 +27,17 @@
 // refs
 #define MINI_NO_REFS 2
 
+char* print_hash_mini(const char* hash) {
+   #include <stdio.h>
+  char buffer[HASH_SIZE * 2 + 1];
+  for (int i = 0; i < HASH_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)hash[i]);
+  }
+  buffer[HASH_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
+
+
 /*
  *-----------------------------------------------------------------------------
  * mini_meta_hdr -- Disk-resident structure
@@ -733,7 +744,7 @@ mini_release(mini_allocator *mini, const slice key)
  */
 
 void
-mini_deinit(cache *cc, uint64 meta_head, page_type type, bool pinned)
+mini_deinit(cache *cc, uint64 meta_head, page_type type, bool pinned, char *meta_tail_hash, uint64 version)
 {
    allocator *al        = cache_allocator(cc);
    uint64     meta_addr = meta_head;
