@@ -140,6 +140,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
       for(int i = 0; i < bytes_to_read; i += 4096) {
          unsigned char* iv = (unsigned char*) &req->page_cache[i] + 4096 - IV_SIZE;
          opaque_ghash_4kib_decrypt(&req->page_cache[i], 4096 - IV_SIZE, dest_buf + total_read + i, iv);
+         memcpy(dest_buf + total_read + i + 4096 - IV_SIZE, iv, IV_SIZE);
       }
       // copy into trusted buffer
       // memcpy(dest_buf + total_read, req->page_cache, read_bytes);
@@ -163,6 +164,7 @@ int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
    for(int i = 0; i < bytes; i += 4096) {
       unsigned char* iv = (unsigned char*) buf + i + 4096 - IV_SIZE;
       opaque_ghash_4kib_copy_cipher(((unsigned char*)buf) + i, 4096 - IV_SIZE, &encrypted_buf[i], iv);
+      memcpy(&encrypted_buf[i] + 4096 - IV_SIZE, iv, IV_SIZE);
    }
 
    ret = ocall_pwrite(&written_bytes, encrypted_buf, bytes, addr);
@@ -215,6 +217,7 @@ int authbekv_laio_cleanup(unsigned long count) {
             for(int i = 0; i < req->count; i++) {
                unsigned char* iv = (unsigned char*) &entry->buffer[i * page_size] + page_size - IV_SIZE;
                opaque_ghash_4kib_decrypt(&entry->buffer[i * page_size], page_size - IV_SIZE, req->iovec[i].iov_base, iv);
+               memcpy((char*)req->iovec[i].iov_base + 4096 - IV_SIZE, iv, IV_SIZE);
             }
          }
          laio_callback(req);
@@ -303,6 +306,7 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    for (int i = 0; i < count; i++) {
       unsigned char* iv = (unsigned char*) req->iovec[i].iov_base + page_size - IV_SIZE;
       opaque_ghash_4kib_copy_cipher(req->iovec[i].iov_base, page_size - IV_SIZE, &entry->buffer[i * page_size], iv);
+      memcpy(&entry->buffer[i * page_size] + page_size - IV_SIZE, iv, IV_SIZE);
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
