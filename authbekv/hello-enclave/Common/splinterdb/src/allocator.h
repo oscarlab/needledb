@@ -59,6 +59,7 @@ typedef enum page_type {
    PAGE_TYPE_META_PAGE,
    PAGE_TYPE_LOCK_NO_DATA,
    PAGE_TYPE_INDEX,
+   PAGE_TYPE_MINI_BRANCH,
    NUM_PAGE_TYPES,
    PAGE_TYPE_INVALID,
 } page_type;
@@ -72,7 +73,8 @@ static const char *const page_type_str[] = {"trunk",
                                             "misc",
                                             "meta",
                                             "lock",
-                                            "index"};
+                                            "index",
+                                            "mini"};
 
 // Ensure that the page-type lookup array is adequately sized.
 _Static_assert(

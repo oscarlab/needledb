@@ -438,6 +438,7 @@ typedef struct ONDISK trunk_super_block {
    page_reference root_ref; // Address of the root of the trunk for the instance
                             // referenced by this superblock.
    uint64      meta_tail;
+   uint64      mini_version;
    uint64      log_addr;
    uint64      log_meta_addr;
    uint64      timestamp;
@@ -445,6 +446,7 @@ typedef struct ONDISK trunk_super_block {
    uint64      latest_log_gen_id;
    bool        checkpointed;
    bool        dismounted;
+   char        meta_tail_hash[HASH_SIZE];
    //checksum128 checksum;
    char        hash[HASH_SIZE];
 } trunk_super_block;
@@ -804,6 +806,8 @@ trunk_set_super_block(trunk_handle *spl,
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
    super->dismounted   = is_dismount;
+   super->mini_version = mini_version(&spl->mini);
+   memcpy(super->meta_tail_hash, spl->mini.meta_tail_hash, HASH_SIZE);
    //super->checksum =
    //   platform_checksum128(super,
    //                        sizeof(trunk_super_block) - sizeof(checksum128),
@@ -2579,7 +2583,7 @@ trunk_bundle_inc_pivot_rc(trunk_handle *spl,
          const char *key = trunk_get_pivot(spl, node, pivot_no);
          btree_inc_ref_range(cc,
                              btree_cfg,
-                             branch->root_addr,
+                             (page_reference *)branch,
                              trunk_key_slice(spl, key),
                              NULL_SLICE);
       }
@@ -2938,7 +2942,7 @@ trunk_inc_branch_range(trunk_handle *spl,
    if (branch->root_addr) {
       btree_inc_ref_range(spl->cc,
                           &spl->cfg.btree_cfg,
-                          branch->root_addr,
+                          (page_reference *)branch,
                           trunk_key_slice(spl, start_key),
                           trunk_key_slice(spl, end_key));
    }
@@ -2973,7 +2977,7 @@ trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
                btree_dec_ref_range(
                   spl->cc,
                   &spl->cfg.btree_cfg,
-                  task->args.btree_dec_ref_range.root_addr,
+                  &task->args.btree_dec_ref_range.root_ref,
                   task->args.btree_dec_ref_range.min_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.min_key.default_buffer),
                   task->args.btree_dec_ref_range.max_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.max_key.default_buffer),
                   PAGE_TYPE_BRANCH);
@@ -3012,10 +3016,10 @@ trunk_enqueue_routing_filter_zap(trunk_handle *spl, routing_filter *filter)
 
 static inline void
 trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
-                                  uint64        btree_root_addr,
-                                  slice           start_key,
-                                  slice           end_key,
-                    page_type           type)
+                                  page_reference *root_ref,
+                                  slice         start_key,
+                                  slice         end_key,
+                                  page_type     type)
 {
    debug_assert(type == PAGE_TYPE_BRANCH);
    trunk_perform_gc_tasks(spl, FALSE);
@@ -3027,7 +3031,7 @@ trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
    platform_assert(task->enqueue_time == 0);
 
    task->type                               = TRUNK_GC_TYPE_BTREE_DEC_REF_RANGE;
-   task->args.btree_dec_ref_range.root_addr = btree_root_addr;
+   task->args.btree_dec_ref_range.root_ref = *root_ref;
    key_buffer_init_from_key(
       &task->args.btree_dec_ref_range.min_key, spl->heap_id, start_key);
    key_buffer_init_from_key(
@@ -3049,7 +3053,7 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    btree_dec_ref_range(spl->cc,
                        &spl->cfg.btree_cfg,
-                       branch->root_addr,
+                       (page_reference *)branch,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
@@ -3057,10 +3061,10 @@ trunk_zap_branch_range(trunk_handle *spl,
 
 static inline void
 trunk_zap_branch_range_async(trunk_handle *spl,
-                       trunk_branch *branch,
-                       const char   *start_key,
-                       const char   *end_key,
-                       page_type     type)
+                             trunk_branch *branch,
+                             const char   *start_key,
+                             const char   *end_key,
+                             page_type     type)
 {
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
@@ -3068,7 +3072,7 @@ trunk_zap_branch_range_async(trunk_handle *spl,
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    trunk_enqueue_btree_dec_ref_range(
-      spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
+      spl, (page_reference *)branch, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -4970,7 +4974,7 @@ trunk_branch_iterator_init(trunk_handle   *spl,
    if (root_addr != 0 && should_inc_ref) {
       btree_inc_ref_range(cc,
                           btree_cfg,
-                          root_addr,
+                          (page_reference *)branch,
                           trunk_key_slice(spl, min_key),
                           trunk_key_slice(spl, max_key));
    }
@@ -5001,7 +5005,7 @@ trunk_branch_iterator_deinit(trunk_handle   *spl,
    btree_iterator_deinit(itor);
    if (should_dec_ref) {
       btree_dec_ref_range(
-         cc, btree_cfg, itor->root_ref.addr, min_key, max_key, PAGE_TYPE_BRANCH);
+         cc, btree_cfg, &itor->root_ref, min_key, max_key, PAGE_TYPE_BRANCH);
    }
 }
 
@@ -7814,7 +7818,9 @@ trunk_create(trunk_config     *cfg,
              0,
              TRUNK_MAX_HEIGHT,
              PAGE_TYPE_TRUNK,
-             FALSE);
+             FALSE,
+             0,
+             NULL);
 
    // set up the memtable context
    memtable_config *mt_cfg = &spl->cfg.mt_cfg;
@@ -7951,7 +7957,9 @@ trunk_mount(trunk_config     *cfg,
              meta_tail,
              TRUNK_MAX_HEIGHT,
              PAGE_TYPE_TRUNK,
-             FALSE);
+             FALSE,
+             super->mini_version,
+             super->meta_tail_hash);
    if (spl->cfg.use_log) {
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
@@ -8083,7 +8091,7 @@ trunk_destroy(trunk_handle *spl)
       trunk_perform_gc_tasks(spl, TRUE);
    }
 
-   mini_unkeyed_dec_ref(spl->cc, spl->mini.meta_head, PAGE_TYPE_TRUNK, FALSE);
+   mini_unkeyed_dec_ref(spl->cc, spl->mini.meta_head, PAGE_TYPE_TRUNK, FALSE, spl->mini.meta_tail_hash, spl->mini.version);
 
    // clear out this splinter table from the meta page.
    allocator_remove_super_addr(spl->al, spl->id);
@@ -8653,10 +8661,12 @@ trunk_node_space_use(trunk_handle *spl, page_reference *ref, void *arg)
          } else {
             if (start_key != NULL) {
                end_key = trunk_get_pivot(spl, node, pivot_no);
+               page_reference root_ref = { .addr = branch->root_addr };
+               memcpy(root_ref.hash, branch->sig, ENCRYPTION_META_SIZE);
                uint64 bytes_used_in_branch_range =
                   btree_space_use_in_range(spl->cc,
                                            &spl->cfg.btree_cfg,
-                                           branch->root_addr,
+                                           &root_ref,
                                            PAGE_TYPE_BRANCH,
                                            trunk_key_slice(spl, start_key),
                                            trunk_key_slice(spl, end_key));
@@ -9632,7 +9642,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
 
    trunk_pivot_size = data_cfg->key_size + trunk_pivot_message_size();
    // Setting hard limit and over overprovisioning
-   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 7;
+   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 5;
    uint64 header_bytes       = sizeof(trunk_hdr);
 
    uint64 pivot_bytes = (trunk_cfg->max_pivot_keys

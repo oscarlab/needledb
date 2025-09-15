@@ -1290,6 +1290,30 @@ btree_root_to_meta_addr(const btree_config *cfg,
    return root_addr + (meta_page_no + 1) * btree_page_size(cfg);
 }
 
+static inline uint64
+btree_root_to_mini_version(cache *cc, const btree_config *cfg, page_reference *root_ref)
+{
+   btree_node root;
+   root.ref = *root_ref;
+   root.page = NULL;
+   root.hdr  = NULL;
+   btree_node_get(cc, cfg, &root, PAGE_TYPE_BRANCH, NULL);
+   uint64 mini_version = root.hdr->mini_version;
+   btree_node_unget(cc, cfg, &root);
+   return mini_version;
+}
+
+static inline void
+btree_root_to_mini_version_hash(cache *cc, const btree_config *cfg, page_reference *root_ref, char *hash)
+{
+   btree_node root;
+   root.ref = *root_ref;
+   root.page = NULL;
+   root.hdr  = NULL;
+   btree_node_get(cc, cfg, &root, PAGE_TYPE_BRANCH, NULL);
+   memcpy(hash, root.hdr->mini_meta_tail_hash, HASH_SIZE);
+   btree_node_unget(cc, cfg, &root);
+}
 
 /*----------------------------------------------------------
  * Creating and destroying B-trees.
@@ -1345,7 +1369,9 @@ btree_create(cache              *cc,
              0,
              BTREE_MAX_HEIGHT,
              type,
-             type == PAGE_TYPE_BRANCH);
+             type == PAGE_TYPE_BRANCH,
+             0,
+             NULL);
 
    return root.ref;
 }
@@ -1353,16 +1379,19 @@ btree_create(cache              *cc,
 void
 btree_inc_ref_range(cache              *cc,
                     const btree_config *cfg,
-                    uint64              root_addr,
+                    page_reference      *root_ref,
                     const slice         start_key,
                     const slice         end_key)
 {
-   uint64 meta_page_addr = btree_root_to_meta_addr(cfg, root_addr, 0);
+   uint64 meta_page_addr = btree_root_to_meta_addr(cfg, root_ref->addr, 0);
+   uint64 mini_version = btree_root_to_mini_version(cc, cfg, root_ref);
+   char meta_tail_hash[HASH_SIZE];
+   btree_root_to_mini_version_hash(cc, cfg, root_ref, meta_tail_hash);
    if (!slice_is_null(start_key) && !slice_is_null(end_key)) {
       debug_assert(btree_key_compare(cfg, start_key, end_key) < 0);
    }
    mini_keyed_inc_ref(
-      cc, cfg->data_cfg, PAGE_TYPE_BRANCH, meta_page_addr, start_key, end_key);
+      cc, cfg->data_cfg, PAGE_TYPE_BRANCH, meta_page_addr, start_key, end_key, meta_tail_hash, mini_version);
 
    //platform_default_log("============ Print btree_ref count start ============\n");
    //mini_keyed_print(cc, cfg->data_cfg, meta_page_addr, PAGE_TYPE_BRANCH);
@@ -1381,7 +1410,7 @@ btree_print_ref(cache              *cc,
 bool
 btree_dec_ref_range(cache              *cc,
                     const btree_config *cfg,
-                    uint64              root_addr,
+                    page_reference     *root_ref,
                     const slice         start_key,
                     const slice         end_key,
                     page_type           type)
@@ -1391,15 +1420,17 @@ btree_dec_ref_range(cache              *cc,
    if (!slice_is_null(start_key) && !slice_is_null(end_key)) {
       platform_assert(btree_key_compare(cfg, start_key, end_key) < 0);
    }
-
-   uint64 meta_page_addr = btree_root_to_meta_addr(cfg, root_addr, 0);
+   uint64 meta_page_addr = btree_root_to_meta_addr(cfg, root_ref->addr, 0);
 
    //platform_default_log("============ Print btree_ref count start ============\n");
    //mini_keyed_print(cc, cfg->data_cfg, meta_page_addr, PAGE_TYPE_BRANCH);
    //platform_default_log("============ Print btree_ref count end ============\n");
+   uint64 mini_version = btree_root_to_mini_version(cc, cfg, root_ref);
+   char meta_tail_hash[HASH_SIZE];
+   btree_root_to_mini_version_hash(cc, cfg, root_ref, meta_tail_hash);
 
    bool ret = mini_keyed_dec_ref(
-      cc, cfg->data_cfg, PAGE_TYPE_BRANCH, meta_page_addr, start_key, end_key);
+      cc, cfg->data_cfg, PAGE_TYPE_BRANCH, meta_page_addr, start_key, end_key, meta_tail_hash, mini_version);
 
    return ret;
 }
@@ -1412,7 +1443,7 @@ btree_dec_ref(cache              *cc,
 {
    platform_assert(type == PAGE_TYPE_MEMTABLE);
    uint64 meta_head = btree_root_to_meta_addr(cfg, root_addr, 0);
-   uint8  ref       = mini_unkeyed_dec_ref(cc, meta_head, type, TRUE);
+   uint8  ref       = mini_unkeyed_dec_ref(cc, meta_head, type, TRUE, NULL, 0);
    return ref == 0;
 }
 
@@ -3257,7 +3288,7 @@ btree_pack_loop(btree_pack_req *req, // IN/OUT
    {
       // the current leaf is full, allocate a new one and add to index
       btree_node old_edge = req->edge[0];
-      memset(old_edge.ref.hash, 0, HASH_SIZE);
+      memset(old_edge.ref.hash, 0, ENCRYPTION_META_SIZE);
 
       btree_alloc(req->cc,
                   &req->mini,
@@ -3310,8 +3341,7 @@ btree_pack_loop(btree_pack_req *req, // IN/OUT
          }
 
          old_edge = req->edge[i];
-         memset(old_edge.ref.hash, 0, HASH_SIZE);
-
+         memset(old_edge.ref.hash, 0, ENCRYPTION_META_SIZE);
          btree_alloc(req->cc,
                      &req->mini,
                      i,
@@ -3508,6 +3538,18 @@ btree_pack(btree_pack_req *req)
 
    btree_pack_post_loop(req, key);
    platform_assert(IMPLIES(req->num_tuples == 0, req->root_ref.addr == 0));
+
+   // save mini allocator's info in the root node's header
+   btree_node root_node;
+   root_node.ref = req->root_ref;
+   btree_node_get(req->cc, req->cfg, &root_node, PAGE_TYPE_BRANCH, NULL);
+   btree_node_claim(req->cc, req->cfg, &root_node);
+   btree_node_lock(req->cc, req->cfg, &root_node);
+   btree_hdr* hdr = root_node.hdr;
+   hdr->mini_version = req->mini.version;
+   memcpy(hdr->mini_meta_tail_hash, req->mini.meta_tail_hash, HASH_SIZE);
+   btree_node_full_unlock(req->cc, req->cfg, &root_node, &root_node.ref, __LINE__);
+   memcpy(req->root_ref.hash, root_node.ref.hash, ENCRYPTION_META_SIZE);
 
 #ifdef AUTH_DEBUG
    iterator_tests(req->cc, req->cfg, &req->root_ref, PAGE_TYPE_BRANCH);
@@ -3799,16 +3841,19 @@ btree_print_tree_stats(platform_log_handle *log_handle,
  * btree
  */
 uint64
-btree_space_use_in_range(cache        *cc,
-                         btree_config *cfg,
-                         uint64        root_addr,
-                         page_type     type,
-                         const slice   start_key,
-                         const slice   end_key)
+btree_space_use_in_range(cache            *cc,
+                         btree_config     *cfg,
+                         page_reference   *root_ref,
+                         page_type         type,
+                         const slice       start_key,
+                         const slice       end_key)
 {
-   uint64 meta_head    = btree_root_to_meta_addr(cfg, root_addr, 0);
+   uint64 meta_head    = btree_root_to_meta_addr(cfg, root_ref->addr, 0);
+   uint64 mini_version    = btree_root_to_mini_version(cc, cfg, root_ref);
+   char meta_tail_hash[HASH_SIZE];
+   btree_root_to_mini_version_hash(cc, cfg, root_ref, meta_tail_hash);
    uint64 extents_used = mini_keyed_extent_count(
-      cc, cfg->data_cfg, type, meta_head, start_key, end_key);
+      cc, cfg->data_cfg, type, meta_head, start_key, end_key, meta_tail_hash, mini_version);
    return extents_used * btree_extent_size(cfg);
 }
 

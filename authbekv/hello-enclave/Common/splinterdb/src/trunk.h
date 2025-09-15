@@ -196,7 +196,7 @@ typedef struct trunk_gc_task {
    union {
       routing_filter filter;
       struct {
-         uint64     root_addr;
+         page_reference     root_ref;
          gc_key_buffer min_key;
          gc_key_buffer max_key;
       } btree_dec_ref_range;

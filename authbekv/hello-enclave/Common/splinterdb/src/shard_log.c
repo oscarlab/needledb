@@ -120,7 +120,9 @@ shard_log_init(shard_log *log, cache *cc, uint64 log_gen_id, shard_log_config *c
                          0,
                          1,
                          PAGE_TYPE_LOG,
-                         FALSE);
+                         FALSE,
+                         0,
+                         NULL);
    platform_default_log("%s: addr: %lu meta_head: %lu\n", __func__, log->addr,
     log->meta_head);
 
@@ -144,7 +146,7 @@ shard_log_zap(shard_log *log)
       thread_data->page                  = NULL;
    }
 
-   mini_unkeyed_dec_ref(cc, log->meta_head, PAGE_TYPE_LOG, FALSE);
+   mini_unkeyed_dec_ref(cc, log->meta_head, PAGE_TYPE_LOG, FALSE, NULL, 0);
 }
 
 /*

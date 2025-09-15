@@ -12,6 +12,7 @@ extern uint64 total_ns_compute_hash;
 
 void init_hash_counters();
 void print_hash_counters();
+int trunk_hmac_aad_version(char *data, int data_len, char *sig, int sig_len, page_type type, uint64 version);
 int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type type);
 void print_sig(char *data, int data_len, char *info);
 
