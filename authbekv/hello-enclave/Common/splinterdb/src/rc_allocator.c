@@ -93,7 +93,10 @@ rc_allocator_get_super_addr_virtual(allocator        *a,
                                     page_reference   *ref)
 {
    rc_allocator *al = (rc_allocator *)a;
-   return rc_allocator_get_super_addr(al, spl_id, &ref->addr);
+   uint64 addr_copy = ref->addr;
+   platform_status status = rc_allocator_get_super_addr(al, spl_id, &addr_copy);
+   ref->addr = addr_copy;
+   return status;
 }
 
 platform_status
@@ -107,7 +110,10 @@ rc_allocator_alloc_super_addr_virtual(allocator        *a,
                                       page_reference   *ref)
 {
    rc_allocator *al = (rc_allocator *)a;
-   return rc_allocator_alloc_super_addr(al, spl_id, &ref->addr);
+   uint64 addr_copy = ref->addr;
+   platform_status status = rc_allocator_alloc_super_addr(al, spl_id, &addr_copy);
+   ref->addr = addr_copy;
+   return status;
 }
 
 void

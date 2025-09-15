@@ -7800,8 +7800,10 @@ trunk_create(trunk_config     *cfg,
    // get a free node for the root
    //    we don't use the mini allocator for this, since the root doesn't
    //    maintain constant height
+   uint64 addr_copy = spl->root_ref.addr;
    platform_status rc =
-      allocator_alloc(spl->al, &spl->root_ref.addr, PAGE_TYPE_TRUNK);
+      allocator_alloc(spl->al, &addr_copy, PAGE_TYPE_TRUNK);
+   spl->root_ref.addr = addr_copy;
    platform_assert_status_ok(rc);
    page_handle *root = cache_alloc(spl->cc, spl->root_ref.addr, PAGE_TYPE_TRUNK);
    trunk_hdr   *root_hdr = (trunk_hdr *)root->data;
