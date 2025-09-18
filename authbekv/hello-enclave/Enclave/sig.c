@@ -259,7 +259,7 @@ void print_hash_counters() {
 int trunk_hmac_aad_version(char *data, int data_len, char *sig, int sig_len, page_type type, uint64 version)
 {
   hash_compute_count += 1;
-  platform_assert(type == PAGE_TYPE_MINI_BRANCH); // only used for mini branch now
+  platform_assert(type == PAGE_TYPE_MINI_KEYED_META); // only used for mini branch now
   platform_assert(data_len <= 4096);
   platform_assert(sig_len == 16);
   opaque_ghash_4kib(data, data_len, sig, version);
@@ -473,7 +473,13 @@ int encrypt_page_data(const char *plaintext_page,
       return 0;
    }
 
-   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_BRANCH) {
+   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
+      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_KEYED_META) {
       // for filter page, we only encrypt the data starting from offset ENCRYPTION_META_SIZE
       const char* encrypt_iv = plaintext_page + HASH_SIZE;
       if (is_zero_iv(encrypt_iv)) {
@@ -550,7 +556,13 @@ int decrypt_page_data(const char *encrypted_page,
       return 0;
    }
 
-   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_BRANCH) {
+   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
+      // platform_default_log("We don't decrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(plaintext_page, encrypted_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_FILTER || type == PAGE_TYPE_MINI_KEYED_META) {
       char *decrypt_iv = encrypted_page + HASH_SIZE;
       // for filter page, we only decrypt the data starting from offset ENCRYPTION_META_SIZE
       if (is_zero_iv(decrypt_iv)) {
