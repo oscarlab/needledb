@@ -654,6 +654,7 @@ routing_filter_add(cache           *cc,
          uint64 encoding_size = (fps_added + index_size - 1) / 8 + 4;
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
+            generate_page_iv(filter_page->disk_addr, filter_hdr->sig + HASH_SIZE);
             trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
                        cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
                        filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
@@ -712,6 +713,7 @@ routing_filter_add(cache           *cc,
       }
    }
    debug_assert(fp_no == num_new_unique_fp);
+   generate_page_iv(filter_page->disk_addr, filter_hdr->sig + HASH_SIZE);
    trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
               cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
               filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);

@@ -1541,12 +1541,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            if (next_entry->type == PAGE_TYPE_FILTER || next_entry->type == PAGE_TYPE_MINI_BRANCH) {
-               if (is_zero_iv((const uint8_t*)next_entry->page.data + HASH_SIZE)) {
-                  generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->page.data + HASH_SIZE);
-               }
-               memcpy(next_entry->sig + HASH_SIZE, next_entry->page.data + HASH_SIZE, IV_SIZE);
-            } else if (is_zero_iv((const uint8_t*)next_entry->sig + HASH_SIZE)) {
+            if (next_entry->type == PAGE_TYPE_MEMTABLE) {
                generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->sig + HASH_SIZE);
             }
             char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
@@ -2528,6 +2523,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
 
    /* Set up the page */
    entry->page.disk_addr = addr;
+   entry->type = type;
    if (cc->cfg->use_stats) {
       start = platform_get_timestamp();
    }
@@ -2671,7 +2667,7 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
    debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
                 || type == PAGE_TYPE_MEMTABLE
                 || type == PAGE_TYPE_LOCK_NO_DATA);
-   bool need_decrypt = (type == PAGE_TYPE_MINI_BRANCH);
+   bool need_decrypt = (type == PAGE_TYPE_MINI_KEYED_META);
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, TRUE, need_decrypt, type, &handle);
       if (!retry) {
@@ -3144,14 +3140,6 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   if (entry->type == PAGE_TYPE_FILTER || entry->type == PAGE_TYPE_MINI_BRANCH) {
-      if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
-         generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
-      }
-      memcpy(entry->sig + HASH_SIZE, entry->page.data + HASH_SIZE, IV_SIZE);
-   } else if (is_zero_iv((const uint8_t*)entry->sig + HASH_SIZE)) {
-      generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
-   }
    int ret = encrypt_page_data(page->data,clockcache_page_size(cc), page->disk_addr, entry->sig+HASH_SIZE, type, encrypt_buffer);
    // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
    if (ret != 0) {
@@ -3289,14 +3277,6 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-         if (entry->type == PAGE_TYPE_FILTER || entry->type == PAGE_TYPE_MINI_BRANCH) {
-            if (is_zero_iv((const uint8_t*)entry->page.data + HASH_SIZE)) {
-               generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->page.data + HASH_SIZE);
-            }
-            memcpy(entry->sig + HASH_SIZE, entry->page.data + HASH_SIZE, IV_SIZE);
-         } else if (is_zero_iv((const uint8_t*)entry->sig + HASH_SIZE)) {
-            generate_page_iv(entry->page.disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
-         }
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr, entry->sig + HASH_SIZE,
                                      entry->type, encrypted_buffer_start);
@@ -3793,9 +3773,8 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
-   if (is_zero_iv((uint8_t*)entry->sig + HASH_SIZE)) {
-      generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
-   }
+   generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
+   
    platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);

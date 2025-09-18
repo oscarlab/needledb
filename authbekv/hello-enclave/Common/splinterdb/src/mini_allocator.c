@@ -167,17 +167,17 @@ static page_handle *
 mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_hash, uint64 version)
 {
    page_reference ref = { .addr = meta_addr };
-   page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : type;
+   page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_KEYED_META : PAGE_TYPE_MINI_UNKEYED_META;
    page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, meta_page_type);
 
-   if (meta_page_type == PAGE_TYPE_MINI_BRANCH) {
+   if (meta_page_type == PAGE_TYPE_MINI_KEYED_META) {
       char hash[HASH_SIZE] = {0};
       // self authenticate with version number
       trunk_hmac_aad_version(meta_page->data + ENCRYPTION_META_SIZE,
          4096 - ENCRYPTION_META_SIZE,
          hash,
          HASH_SIZE,
-         PAGE_TYPE_MINI_BRANCH,
+         PAGE_TYPE_MINI_KEYED_META,
          version);
       if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
          platform_default_log("calculated hash %s\n", print_hash_mini(hash));
@@ -243,15 +243,12 @@ static void
 mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
 {
    if (mini->type == PAGE_TYPE_BRANCH) {
-      if (is_zero_iv((const uint8_t*)((mini_meta_hdr *)meta_page->data))) {
-         // platform_default_log("Generate iv for page %lu\n", page->disk_addr);
-         generate_page_iv(meta_page->disk_addr, (uint8_t*)((mini_meta_hdr *)meta_page->data + HASH_SIZE));
-      }
+      generate_page_iv(meta_page->disk_addr, (uint8_t*)(meta_page->data + HASH_SIZE));
       trunk_hmac_aad_version(meta_page->data + ENCRYPTION_META_SIZE,
          4096 - ENCRYPTION_META_SIZE,
          ((mini_meta_hdr *)meta_page->data)->hash,
          HASH_SIZE,
-         PAGE_TYPE_MINI_BRANCH,
+         PAGE_TYPE_MINI_KEYED_META,
          mini->version);
       // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       if (mini->meta_tail == meta_page->disk_addr) {
@@ -371,7 +368,7 @@ mini_init(mini_allocator *mini,
       mini->version = mini_allocate_version_number_atomic();
       // new mini allocator
       mini->meta_tail = meta_head;
-      page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : type;
+      page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_KEYED_META : PAGE_TYPE_MINI_UNKEYED_META;
       meta_page       = cache_alloc(cc, mini->meta_head, meta_page_type);
       mini_init_meta_page(mini, meta_page);
 
@@ -613,7 +610,7 @@ mini_append_entry(mini_allocator *mini,
       mini_set_next_meta_addr(mini, meta_page, new_meta_tail);
 
       page_handle *last_meta_page = meta_page;
-      page_type meta_page_type = (mini->type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_BRANCH : mini->type;
+      page_type meta_page_type = (mini->type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_KEYED_META : PAGE_TYPE_MINI_UNKEYED_META;
       meta_page       = cache_alloc(mini->cc, new_meta_tail, meta_page_type);
       mini->meta_tail = new_meta_tail;
       mini_full_unlock_meta_page(mini, last_meta_page);
