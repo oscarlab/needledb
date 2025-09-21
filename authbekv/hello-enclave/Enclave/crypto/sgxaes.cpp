@@ -151,14 +151,41 @@ static uint8_t aes_iv[12] = {
     'l', 'd', '0', '1'
 };
 
-extern "C" void opaque_ghash_4kib(const unsigned char*data, int data_len, char *sig, unsigned long long version) {
+extern "C" void opaque_ghash_4kib(const unsigned char *plaintext, int plaintext_len, uint8_t *iv, int iv_len, char *sig, unsigned char *ciphertext, unsigned long long version) {
    KeySchedule ks = KeySchedule(aes_key, 16);
-   AesGcm gcm = AesGcm(&ks, aes_iv, 12);
+   AesGcm gcm = AesGcm(&ks, iv, iv_len);
    if (version != 0) {
     gcm.aad(reinterpret_cast<const unsigned char*>(&version), sizeof(version));
    }
-   unsigned char ciper[4096];
-   gcm.encrypt(data, data_len, &ciper[0], data_len);
+   if (ciphertext) {
+    gcm.encrypt(plaintext, plaintext_len, ciphertext, plaintext_len);
+   } else {
+    unsigned char ciper[4096];
+    gcm.encrypt(plaintext, plaintext_len, &ciper[0], plaintext_len);
+   }
    Tag t = gcm.tag();
-   memcpy(sig, t.t, 16);
+   if (sig) {
+    memcpy(sig, t.t, 16);
+   }
+}
+
+extern "C" void opaque_ghash_4kib_decrypt(const unsigned char*ciphertext, int ciphertext_len, uint8_t *iv, int iv_len, char *sig, unsigned char *plaintext, unsigned long long version) {
+  KeySchedule ks = KeySchedule(aes_key, 16);
+  AesGcm gcm = AesGcm(&ks, iv, iv_len);
+  
+  if (version != 0) {
+      gcm.aad(reinterpret_cast<const unsigned char*>(&version), sizeof(version));
+  }
+  
+  if (plaintext) {
+      gcm.decrypt(ciphertext, ciphertext_len, plaintext, ciphertext_len);
+  } else {
+      unsigned char temp_plaintext[4096];
+      gcm.decrypt(ciphertext, ciphertext_len, &temp_plaintext[0], ciphertext_len);
+  }
+  
+  Tag t = gcm.tag();
+  if (sig) {
+      memcpy(sig, t.t, 16);
+  }
 }

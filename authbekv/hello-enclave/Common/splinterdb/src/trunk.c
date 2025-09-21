@@ -449,6 +449,7 @@ typedef struct ONDISK trunk_super_block {
    char        meta_tail_hash[HASH_SIZE];
    //checksum128 checksum;
    char        hash[HASH_SIZE];
+   char        iv[IV_SIZE];
 } trunk_super_block;
 
 /*
@@ -808,13 +809,12 @@ trunk_set_super_block(trunk_handle *spl,
    super->dismounted   = is_dismount;
    super->mini_version = mini_version(&spl->mini);
    memcpy(super->meta_tail_hash, spl->mini.meta_tail_hash, HASH_SIZE);
+   generate_page_iv(super->root_ref.addr, super->iv);
    //super->checksum =
    //   platform_checksum128(super,
    //                        sizeof(trunk_super_block) - sizeof(checksum128),
    //                        TRUNK_SUPER_CSUM_SEED);
-   trunk_hmac((char*)super, sizeof(trunk_super_block) - sizeof(super->hash),
-               super->hash, sizeof(super->hash), PAGE_TYPE_SUPERBLOCK);
-
+   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - ENCRYPTION_META_SIZE, super->iv, IV_SIZE, super->hash, sizeof(super->hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
    cache_mark_dirty(spl->cc, super_page);
    cache_unlock(spl->cc, super_page);
    cache_unclaim(spl->cc, super_page);
@@ -834,8 +834,7 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
    super       = (trunk_super_block *)(*super_page)->data;
 
    char hash[HASH_SIZE];
-   trunk_hmac((char*)super, sizeof(trunk_super_block) - sizeof(super->hash),
-               hash, sizeof(hash), PAGE_TYPE_SUPERBLOCK);
+   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - ENCRYPTION_META_SIZE, super->iv, IV_SIZE, hash, sizeof(hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
    if (0 != memcmp(super->hash, hash, sizeof(hash))) {
       cache_unget(spl->cc, *super_page);
       platform_default_log("super block auth failed\n");
@@ -9644,7 +9643,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
 
    trunk_pivot_size = data_cfg->key_size + trunk_pivot_message_size();
    // Setting hard limit and over overprovisioning
-   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 5;
+   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 4;
    uint64 header_bytes       = sizeof(trunk_hdr);
 
    uint64 pivot_bytes = (trunk_cfg->max_pivot_keys
