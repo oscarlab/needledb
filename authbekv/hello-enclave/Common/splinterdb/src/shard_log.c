@@ -68,10 +68,19 @@ shard_log_pages_per_extent(shard_log_config *cfg)
 static inline checksum128
 shard_log_checksum(shard_log_config *cfg, page_handle *page)
 {
-   //return platform_checksum128(
-   //   page->data + 16, shard_log_page_size(cfg) - 16, cfg->seed);
+   shard_log_hdr *hdr = (shard_log_hdr *)page->data;
    checksum128 sig;
-   trunk_hmac(page->data + HASH_SIZE, shard_log_page_size(cfg) - HASH_SIZE, (char*)&sig, HASH_SIZE, PAGE_TYPE_LOG);
+   generate_page_iv(page->disk_addr, hdr->iv);
+   aes_gcm_encrypt(
+      page->data + sizeof(checksum128) + IV_SIZE,
+      4096 - sizeof(checksum128) - IV_SIZE,
+      hdr->iv,
+      IV_SIZE,
+      (char*)&sig,
+      HASH_SIZE,
+      NULL,
+      PAGE_TYPE_LOG,
+      0);
    return sig;
 }
 
@@ -241,15 +250,18 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
 {
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    checksum128 checksum;
-   trunk_hmac(page->data + HASH_SIZE,
-              shard_log_page_size(cfg) - HASH_SIZE,
-              (char*)&checksum, HASH_SIZE, PAGE_TYPE_LOG);
-   if (0 != memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
-      // char buf[64] = { 0 };
-      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
-      // snprintf(buf, 64, "computed checksum:\n");
-      // print_sig((char*)&checksum, HASH_SIZE, buf);
+   aes_gcm_encrypt(
+      page->data + sizeof(checksum128) + IV_SIZE,
+      4096 - sizeof(checksum128) - IV_SIZE,
+      hdr->iv,
+      IV_SIZE,
+      (char*)&checksum,
+      HASH_SIZE,
+      NULL,
+      PAGE_TYPE_LOG,
+      0);
+   if (memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
+      platform_default_log("shard log checksum failed\n");
       return FALSE;
    }
    return TRUE;

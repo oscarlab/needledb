@@ -655,9 +655,10 @@ routing_filter_add(cache           *cc,
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
             generate_page_iv(filter_page->disk_addr, filter_hdr->sig + HASH_SIZE);
-            trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
+            aes_gcm_encrypt(filter_page->data + ENCRYPTION_META_SIZE,
                        cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
-                       filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
+                       filter_page->data + HASH_SIZE, IV_SIZE,
+                       filter_hdr->sig, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
             // platform_default_log("Filter page: %lu, hash: %s\n",
             //                      filter_page->disk_addr,
             //                      print_hash(filter_hdr->sig));
@@ -714,9 +715,10 @@ routing_filter_add(cache           *cc,
    }
    debug_assert(fp_no == num_new_unique_fp);
    generate_page_iv(filter_page->disk_addr, filter_hdr->sig + HASH_SIZE);
-   trunk_hmac(filter_page->data + ENCRYPTION_META_SIZE,
+   aes_gcm_encrypt(filter_page->data + ENCRYPTION_META_SIZE,
               cache_config_page_size(cfg->cache_cfg) - ENCRYPTION_META_SIZE,
-              filter_hdr->sig, HASH_SIZE, PAGE_TYPE_FILTER);
+              filter_page->data + HASH_SIZE, IV_SIZE,
+              filter_hdr->sig, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
    // platform_default_log("Filter page: %lu, hash: %s\n",
    //                   filter_page->disk_addr,
    //                   print_hash(filter_hdr->sig));
