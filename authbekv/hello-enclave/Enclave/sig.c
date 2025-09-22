@@ -193,39 +193,24 @@ char* print_iv(const char* iv) {
 }
 void generate_page_iv(uint64_t page_addr, uint8_t *iv) 
 {
-    // Generate random non-zero IV using SGX random number generator
-    sgx_status_t status;
-    do {
-        status = sgx_read_rand(iv, IV_SIZE);
-        if (status != SGX_SUCCESS) {
-            // Fallback to deterministic IV if random generation fails
-            memset(iv, 0, IV_SIZE);
-            memcpy(iv, &page_addr, sizeof(page_addr));
-            iv[8] = 0xAB;
-            iv[9] = 0xCD; 
-            iv[10] = 0xEF;
-            iv[11] = 0x01;
-            return;
-        }
-        // Check if any byte is zero and regenerate if needed
-        int all_zero = 1;
-        for (int i = 0; i < IV_SIZE; i++) {
-            if (iv[i] != 0) {
-                all_zero = 0;
-                break;
-            }
-        }
-        if (!all_zero) break;
-    } while (1);
+   sgx_status_t status;
+   status = sgx_read_rand(iv, IV_SIZE);
+   if (status != SGX_SUCCESS) {
+      // Fallback to deterministic IV if random generation fails
+      memset(iv, 0, IV_SIZE);
+      memcpy(iv, &page_addr, sizeof(page_addr));
+      iv[8] = 0xAB;
+      iv[9] = 0xCD; 
+      iv[10] = 0xEF;
+      iv[11] = 0x01;
+      return;
+   }
    //  platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
 }
 
 bool is_zero_iv(const uint8_t *iv) {
-      // Check if the IV is all zeros
-      for (int i = 0; i < IV_SIZE; i++) {
-         if (iv[i] != 0) return FALSE;
-      }
-      return TRUE;
+   static const uint8_t zero_iv[IV_SIZE] = {0};
+   return memcmp(iv, zero_iv, IV_SIZE) == 0;
 }
 
 int encrypt_page_data(const char *plaintext_page, 
