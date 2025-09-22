@@ -225,7 +225,7 @@ laio_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 
    platform_assert(res2 == 0);
    req = (io_async_req *)((char *)iocb - offsetof(io_async_req, iocb));
-   req->callback(req->metadata, req->iovec, req->count, req->encrypted_buffer, req->req_data_ptr_arr, status);
+   req->callback(req->metadata, req->iovec, req->count, status);
    req->busy = FALSE;
 }
 

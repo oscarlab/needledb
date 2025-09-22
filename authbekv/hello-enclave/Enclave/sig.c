@@ -301,7 +301,7 @@ int encrypt_page_data(const char *plaintext_page,
    }
 
    if (is_zero_iv((const uint8_t*)(plaintext_page + page_size - IV_SIZE))) {
-      platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
+      platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu type %d\n", page_addr, type);
       return -1;
    }
 
