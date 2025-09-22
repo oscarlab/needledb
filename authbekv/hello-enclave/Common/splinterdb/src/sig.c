@@ -72,7 +72,6 @@ int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, 
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation
-                      const char *iv,
                       page_type type,
                       char *encrypted_page,
                       char *tag,
@@ -82,7 +81,6 @@ int decrypt_page_data(const char *encrypted_page,
                       int page_size, 
                       uint64_t page_addr,  // Used for IV generation
                       page_type type,
-                      const char* iv,
                       char *plaintext_page,
                       char *tag,
                       int tag_len) {return -1;}

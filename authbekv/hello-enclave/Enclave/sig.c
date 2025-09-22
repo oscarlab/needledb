@@ -116,13 +116,13 @@ void encryption_bench() {
    platform_heap_id g_hid;
    platform_status rc = platform_heap_create(platform_get_module_id(), 2 * GiB, &g_hh, &g_hid);
    platform_assert_status_ok(rc);
-   platform_buffer_create(page_size + ENCRYPTION_META_SIZE, g_hh, g_hid);
+   platform_buffer_create(page_size + HASH_SIZE, g_hh, g_hid);
 
-   uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(g_hid, encrypted_buffer, page_size * 3 + ENCRYPTION_META_SIZE);
+   uint8_t *encrypted_buffer = TYPED_MALLOC_MANUAL(g_hid, encrypted_buffer, page_size * 3 + HASH_SIZE);
 
    uint8_t *plaintext = encrypted_buffer;
    uint8_t *encrypted = encrypted_buffer + page_size;
-   uint8_t *decrypted = encrypted_buffer + 2 * page_size + ENCRYPTION_META_SIZE;
+   uint8_t *decrypted = encrypted_buffer + 2 * page_size + HASH_SIZE;
    
    // Initialize test data
    memset(plaintext, 0xAB, page_size);
@@ -231,7 +231,6 @@ bool is_zero_iv(const uint8_t *iv) {
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
-                      const char *iv, 
                       page_type type,
                       char *encrypted_page,
                       char *tag,
@@ -262,52 +261,56 @@ int encrypt_page_data(const char *plaintext_page,
    }
 
    if (type == PAGE_TYPE_MINI_KEYED_META) {
-      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
       uint64 version = 0;
-      memcpy(&version, plaintext_page + ENCRYPTION_META_SIZE, sizeof(version));
+      memcpy(&version, plaintext_page + HASH_SIZE, sizeof(version));
       aes_gcm_encrypt(
-         plaintext_page + ENCRYPTION_META_SIZE + sizeof(uint64),
-         page_size - ENCRYPTION_META_SIZE - sizeof(uint64),
-         plaintext_page + HASH_SIZE,
+         plaintext_page + HASH_SIZE + sizeof(uint64),
+         page_size - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+         plaintext_page + page_size - IV_SIZE,
          IV_SIZE,
          NULL,
          HASH_SIZE,
-         encrypted_page + ENCRYPTION_META_SIZE + sizeof(uint64),
+         encrypted_page + HASH_SIZE + sizeof(uint64),
          PAGE_TYPE_MINI_KEYED_META,
          version
       );
-      memcpy(encrypted_page, plaintext_page, ENCRYPTION_META_SIZE + sizeof(uint64));
+      memcpy(encrypted_page, plaintext_page, HASH_SIZE + sizeof(uint64));
+      memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
       // sgx_print("encrypt version %lu addr %lu\n", version, page_addr);
       return 0;
    }
 
    if (type == PAGE_TYPE_FILTER) {
-      // for filter page, we only encrypt the data starting from offset ENCRYPTION_META_SIZE
-      const char* encrypt_iv = plaintext_page + HASH_SIZE;
+      // for filter page, we only encrypt the data starting from offset HASH_SIZE
       aes_gcm_encrypt(
-         plaintext_page + ENCRYPTION_META_SIZE,
-         page_size - ENCRYPTION_META_SIZE,
          plaintext_page + HASH_SIZE,
+         page_size - HASH_SIZE - IV_SIZE,
+         plaintext_page + page_size - IV_SIZE,
          IV_SIZE,
          tag,
          tag_len,
-         encrypted_page + ENCRYPTION_META_SIZE,
+         encrypted_page + HASH_SIZE,
          PAGE_TYPE_FILTER,
          0
       );
-      // copy the first ENCRYPTION_META_SIZE bytes as is
-      memcpy(encrypted_page, plaintext_page, ENCRYPTION_META_SIZE);
+      // copy the first HASH_SIZE bytes as is
+      memcpy(encrypted_page, plaintext_page, HASH_SIZE);
+      memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
       return 0;
    }
 
-   if (is_zero_iv((const uint8_t*)iv)) {
+   if (is_zero_iv((const uint8_t*)(plaintext_page + page_size - IV_SIZE))) {
       platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
       return -1;
    }
 
+
    // platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
-   aes_gcm_encrypt(plaintext_page, page_size, iv, IV_SIZE, tag, tag_len, encrypted_page, type, 0);
-    
+   aes_gcm_encrypt(plaintext_page, page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, encrypted_page, type, 0);
+   memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
    return 0;
 }
 
@@ -315,7 +318,6 @@ int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
                       page_type type,
-                      const char* iv,
                       char *plaintext_page,
                       char *tag,
                       int tag_len)
@@ -332,50 +334,54 @@ int decrypt_page_data(const char *encrypted_page,
       return 0;
    }
 
-   if (type == PAGE_TYPE_MINI_KEYED_META) {
-      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
-      uint64 version = 0;
-      memcpy(&version, encrypted_page + ENCRYPTION_META_SIZE, sizeof(version));
-      aes_gcm_decrypt(
-         encrypted_page + ENCRYPTION_META_SIZE + sizeof(uint64),
-         page_size - ENCRYPTION_META_SIZE - sizeof(uint64),
-         encrypted_page + HASH_SIZE,
-         IV_SIZE,
-         NULL,
-         HASH_SIZE,
-         plaintext_page + ENCRYPTION_META_SIZE + sizeof(uint64),
-         PAGE_TYPE_MINI_KEYED_META,
-         version
-      );
-      memcpy(plaintext_page, encrypted_page, ENCRYPTION_META_SIZE + sizeof(uint64));
-      // sgx_print("decrypt version %lu addr %lu\n", version, page_addr);
-      return 0;
-   }
-
    if (type == PAGE_TYPE_MINI_UNKEYED_META) {
       // platform_default_log("We don't decrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
       memcpy(plaintext_page, encrypted_page, page_size);
       return 0;
    }
 
-   if (type == PAGE_TYPE_FILTER) {
+   if (type == PAGE_TYPE_MINI_KEYED_META) {
+      uint64 version = 0;
+      memcpy(&version, encrypted_page + HASH_SIZE, sizeof(version));
       aes_gcm_decrypt(
-         encrypted_page + ENCRYPTION_META_SIZE,
-         page_size - ENCRYPTION_META_SIZE,
-         encrypted_page + HASH_SIZE,
+         encrypted_page + HASH_SIZE + sizeof(uint64),
+         page_size - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+         encrypted_page + page_size - IV_SIZE,
          IV_SIZE,
-         tag,
-         tag_len,
-         plaintext_page + ENCRYPTION_META_SIZE,
-         PAGE_TYPE_FILTER,
-         0
+         NULL,
+         HASH_SIZE,
+         plaintext_page + HASH_SIZE + sizeof(uint64),
+         PAGE_TYPE_MINI_KEYED_META,
+         version
       );
-      // copy the first ENCRYPTION_META_SIZE bytes as is
-      memcpy(plaintext_page, encrypted_page, ENCRYPTION_META_SIZE);
+      memcpy(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
+      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      // sgx_print("decrypt version %lu addr %lu\n", version, page_addr);
+
       return 0;
    }
 
-   aes_gcm_decrypt(encrypted_page, page_size, iv, IV_SIZE, tag, tag_len, plaintext_page, type, 0);
-    
-    return 0;
+   if (type == PAGE_TYPE_FILTER) {
+      aes_gcm_decrypt(
+         encrypted_page + HASH_SIZE,
+         page_size - HASH_SIZE - IV_SIZE,
+         encrypted_page + page_size - IV_SIZE,
+         IV_SIZE,
+         tag,
+         tag_len,
+         plaintext_page + HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0
+      );
+      // copy the first HASH_SIZE bytes as is
+      memcpy(plaintext_page, encrypted_page, HASH_SIZE);
+      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+
+      return 0;
+   }
+
+   aes_gcm_decrypt(encrypted_page, page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, plaintext_page, type, 0);
+   memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+
+   return 0;
 }

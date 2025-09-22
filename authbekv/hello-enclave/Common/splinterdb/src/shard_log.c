@@ -68,13 +68,12 @@ shard_log_pages_per_extent(shard_log_config *cfg)
 static inline checksum128
 shard_log_checksum(shard_log_config *cfg, page_handle *page)
 {
-   shard_log_hdr *hdr = (shard_log_hdr *)page->data;
    checksum128 sig;
-   generate_page_iv(page->disk_addr, hdr->iv);
+   generate_page_iv(page->disk_addr, page->data + 4096 - IV_SIZE);
    aes_gcm_encrypt(
-      page->data + sizeof(checksum128) + IV_SIZE,
+      page->data + sizeof(checksum128),
       4096 - sizeof(checksum128) - IV_SIZE,
-      hdr->iv,
+      page->data + 4096 - IV_SIZE,
       IV_SIZE,
       (char*)&sig,
       HASH_SIZE,
@@ -218,7 +217,7 @@ first_log_entry(char *page)
 static bool
 terminal_log_entry(shard_log_config *cfg, char *page, log_entry *le)
 {
-   return page + shard_log_page_size(cfg) - (char *)le < sizeof(log_entry)
+   return page + shard_log_page_size(cfg) - IV_SIZE - (char *)le < sizeof(log_entry)
           || (le->keylen == 0 && le->messagelen == 0);
 }
 
@@ -251,9 +250,9 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    checksum128 checksum;
    aes_gcm_encrypt(
-      page->data + sizeof(checksum128) + IV_SIZE,
+      page->data + sizeof(checksum128),
       4096 - sizeof(checksum128) - IV_SIZE,
-      hdr->iv,
+      page->data + 4096 - IV_SIZE,
       IV_SIZE,
       (char*)&checksum,
       HASH_SIZE,
@@ -308,9 +307,9 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    log_entry     *cursor = (log_entry *)(page->data + thread_data->offset);
    uint64         new_entry_size = log_entry_size(key, msg);
-   uint64 free_space = shard_log_page_size(log->cfg) - thread_data->offset;
+   uint64 free_space = shard_log_page_size(log->cfg) - IV_SIZE - thread_data->offset;
    debug_assert(new_entry_size
-                <= shard_log_page_size(log->cfg) - sizeof(shard_log_hdr));
+                <= shard_log_page_size(log->cfg) - IV_SIZE - sizeof(shard_log_hdr));
 
    cache_assert_me_refs(cc, 2);
 
@@ -344,7 +343,7 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    hdr->num_entries++;
 
    thread_data->offset += new_entry_size;
-   debug_assert(thread_data->offset <= shard_log_page_size(log->cfg));
+   debug_assert(thread_data->offset <= shard_log_page_size(log->cfg) - IV_SIZE);
 
    // Caclculate the hash for every write
    hdr->checksum = shard_log_checksum(log->cfg, page);
