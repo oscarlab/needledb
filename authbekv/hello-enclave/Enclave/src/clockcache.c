@@ -3274,8 +3274,7 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
          iovec[req_count].iov_base = encrypted_buffer_start;
          io_req->req_data_ptr_arr[req_count] =
             clockcache_get_entry(cc, entry_number)->page.data;
-         // iovec[req_count++].iov_base =
-         //    clockcache_get_entry(cc, entry_number)->page.data;
+         req_count++;
       } else {
          // ALEX: There is maybe a race with eviction with this assertion
          debug_assert(entry_number == CC_UNMAPPED_ENTRY
