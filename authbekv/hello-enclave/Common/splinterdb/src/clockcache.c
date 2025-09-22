@@ -1542,13 +1542,12 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
 
             // encrypt the page
             if (next_entry->type == PAGE_TYPE_MEMTABLE) {
-               generate_page_iv(next_entry->page.disk_addr, (uint8_t*)next_entry->sig + HASH_SIZE);
+               generate_page_iv(next_entry->page.disk_addr, next_entry->page.data + clockcache_page_size(cc) - IV_SIZE);
             }
             char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
             int ret = encrypt_page_data(next_entry->page.data,
                               clockcache_page_size(cc),
                               next_entry->page.disk_addr,
-                              next_entry->sig + HASH_SIZE,
                               next_entry->type,
                               encrypted_buffer_start,
                               NULL,
@@ -2296,10 +2295,10 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       print_sig(disk_ref->hash, HASH_SIZE, buf);
       snprintf(buf, 64, "entry->sig-%lu\n",  handle->disk_addr);
       print_sig(entry->sig, HASH_SIZE, buf);
-      platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
-                            platform_get_tid(), __func__, handle->disk_addr, entry);
+      platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, type=%d, entry=%p\n",
+                            platform_get_tid(), __func__, handle->disk_addr, type, entry);
 
-      aes_gcm_encrypt(entry->page.data, (int)clockcache_page_size(cc), disk_ref->iv, IV_SIZE, buf, HASH_SIZE, NULL, type, 0);
+      aes_gcm_encrypt(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, handle->data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, type, 0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2328,7 +2327,7 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      aes_gcm_encrypt(entry->page.data + ENCRYPTION_META_SIZE, (int)clockcache_page_size(cc) - ENCRYPTION_META_SIZE, entry->page.data + HASH_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
+      aes_gcm_encrypt(entry->page.data + HASH_SIZE, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, entry->page.data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2466,7 +2465,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
             }
             memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
 
-            int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data, entry->sig, HASH_SIZE);
+            int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, entry->page.data, entry->sig, HASH_SIZE);
             // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
             if (ret != 0) {
                platform_default_log("Failed to decrypt page data in %s\n", __func__);
@@ -2532,7 +2531,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       status = io_read(cc->io, encrypted_buffer, clockcache_page_size(cc), addr);
       platform_assert_status_ok(status);
 
-      int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, ref->iv, entry->page.data, entry->sig, HASH_SIZE);
+      int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, entry->page.data, entry->sig, HASH_SIZE);
       // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
       if (ret != 0) {
          platform_default_log("Failed to decrypt page data in %s\n", __func__);
@@ -2702,7 +2701,7 @@ clockcache_read_async_callback(void           *metadata,
 
    memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
    
-   int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), entry->page.disk_addr, entry->type, ref_iv, entry->page.data, NULL, HASH_SIZE);
+   int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), entry->page.disk_addr, entry->type, entry->page.data, NULL, HASH_SIZE);
    // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
    if (ret != 0) {
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
@@ -3125,7 +3124,7 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   int ret = encrypt_page_data(page->data, clockcache_page_size(cc), page->disk_addr, entry->sig+HASH_SIZE, type, encrypt_buffer, NULL, HASH_SIZE);
+   int ret = encrypt_page_data(page->data, clockcache_page_size(cc), page->disk_addr, type, encrypt_buffer, NULL, HASH_SIZE);
    // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
    if (ret != 0) {
       platform_default_log("encrypt page data failed for addr %lu, type %u\n",
@@ -3263,7 +3262,7 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
-                                     page_addr, entry->sig + HASH_SIZE,
+                                     page_addr,
                                      entry->type, encrypted_buffer_start,
                                      NULL, HASH_SIZE);
          // platform_default_log("Encrypt page %lu in %s\n", page_addr, __func__);
@@ -3759,12 +3758,12 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
-   generate_page_iv(page->disk_addr, (uint8_t*)entry->sig + HASH_SIZE);
+   generate_page_iv(page->disk_addr, page->data + cache_page_size(c) - IV_SIZE);
    
    platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = aes_gcm_encrypt(page->data, (int)clockcache_page_size(cc), entry->sig + HASH_SIZE, IV_SIZE, entry->sig, HASH_SIZE, NULL, PAGE_TYPE_INVALID, 0);
+   r = aes_gcm_encrypt(page->data, (int)clockcache_page_size(cc) - IV_SIZE, page->data + cache_page_size(c) - IV_SIZE, IV_SIZE, entry->sig, HASH_SIZE, NULL, PAGE_TYPE_INVALID, 0);
    return r;
 }
 
@@ -3774,7 +3773,7 @@ void clockcache_fill_page_reference(cache *c, char *ref,  page_handle *page)
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
    memcpy(ref, &page->disk_addr, sizeof(page->disk_addr));
-   memcpy(ref + sizeof(page->disk_addr), entry->sig, ENCRYPTION_META_SIZE);
+   memcpy(ref + sizeof(page->disk_addr), entry->sig, HASH_SIZE);
 }
 
 char* clockcache_get_page_hash(cache *c, page_handle *page)

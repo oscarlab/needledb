@@ -48,7 +48,6 @@ char* print_hash_mini(const char* hash) {
  */
 typedef struct ONDISK mini_meta_hdr {
    char hash[HASH_SIZE];
-   char iv[IV_SIZE];
    uint64 version;
    uint64 next_meta_addr;
    uint64 pos;
@@ -161,7 +160,6 @@ mini_init_meta_page(mini_allocator *mini, page_handle *meta_page)
    hdr->pos            = offsetof(typeof(*hdr), entry_buffer);
    hdr->num_entries    = 0;
    memset(hdr->hash, 0, HASH_SIZE);
-   memset(hdr->iv, 0, IV_SIZE);
 }
 
 static page_handle *
@@ -175,9 +173,9 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
       char hash[HASH_SIZE] = {0};
       // self authenticate with version number
       aes_gcm_encrypt(
-            meta_page->data + ENCRYPTION_META_SIZE + sizeof(uint64),
-            cache_page_size(cc) - ENCRYPTION_META_SIZE - sizeof(uint64),
-            meta_page->data + HASH_SIZE,
+            meta_page->data + HASH_SIZE + sizeof(uint64),
+            cache_page_size(cc) - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+            meta_page->data + cache_page_size(cc) - IV_SIZE,
             IV_SIZE,
             hash,
             HASH_SIZE,
@@ -249,11 +247,11 @@ static void
 mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
 {
    if (mini->type == PAGE_TYPE_BRANCH) {
-      generate_page_iv(meta_page->disk_addr, meta_page->data + HASH_SIZE);
+      generate_page_iv(meta_page->disk_addr, meta_page->data + cache_page_size(mini->cc) - IV_SIZE);
       aes_gcm_encrypt(
-         meta_page->data + ENCRYPTION_META_SIZE + sizeof(uint64),
-         cache_page_size(mini->cc) - ENCRYPTION_META_SIZE - sizeof(uint64),
-         meta_page->data + HASH_SIZE,
+         meta_page->data + HASH_SIZE + sizeof(uint64),
+         cache_page_size(mini->cc) - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+         meta_page->data + cache_page_size(mini->cc) - IV_SIZE,
          IV_SIZE,
          meta_page->data,
          HASH_SIZE,
@@ -473,7 +471,7 @@ mini_keyed_append_entry(mini_allocator *mini,
 
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
-   if (!entry_fits_in_page(cache_page_size(mini->cc),
+   if (!entry_fits_in_page(cache_page_size(mini->cc)- IV_SIZE,
                            hdr->pos,
                            keyed_meta_entry_size(start_key)))
    {
@@ -504,7 +502,7 @@ mini_unkeyed_append_entry(mini_allocator *mini,
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
    if (!entry_fits_in_page(
-          cache_page_size(mini->cc), hdr->pos, sizeof(unkeyed_meta_entry)))
+          cache_page_size(mini->cc) - IV_SIZE, hdr->pos, sizeof(unkeyed_meta_entry)))
    {
       return FALSE;
    }

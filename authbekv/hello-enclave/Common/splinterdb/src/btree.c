@@ -104,7 +104,7 @@ static inline void
 btree_reset_node_entries(const btree_config *cfg, btree_hdr *hdr)
 {
    hdr->num_entries = 0;
-   hdr->next_entry  = btree_page_size(cfg);
+   hdr->next_entry  = btree_page_size(cfg) - IV_SIZE;
 }
 
 
@@ -222,7 +222,7 @@ btree_fill_index_entry(const btree_config *cfg,
 {
    debug_assert((void *)hdr <= (void *)entry);
    debug_assert(diff_ptr(hdr, entry) + index_entry_size(new_pivot_key)
-                <= btree_page_size(cfg));
+                <= btree_page_size(cfg) - IV_SIZE);
    memcpy(entry->key, slice_data(new_pivot_key), slice_length(new_pivot_key));
    entry->key_size                            = slice_length(new_pivot_key);
    entry->key_indirect                        = FALSE;
@@ -342,7 +342,7 @@ btree_fill_leaf_entry(const btree_config *cfg,
                       message             msg)
 {
    debug_assert(pointer_byte_offset(entry, leaf_entry_size(key, msg))
-                <= pointer_byte_offset(hdr, btree_page_size(cfg)));
+                <= pointer_byte_offset(hdr, btree_page_size(cfg) - IV_SIZE));
    memcpy(entry->key_and_message, slice_data(key), slice_length(key));
    memcpy(entry->key_and_message + slice_length(key),
           message_data(msg),
@@ -443,7 +443,7 @@ btree_set_child_hash(cache *cc,
 {
    index_entry *entry = btree_get_index_entry(cfg, node->hdr, k);
    debug_assert(child_addr == entry->pivot_data.child_ref.addr);
-   memcpy(entry->pivot_data.child_ref.hash, hash, ENCRYPTION_META_SIZE);
+   memcpy(entry->pivot_data.child_ref.hash, hash, HASH_SIZE);
 }
 
 static inline bool
@@ -745,7 +745,7 @@ btree_defragment_leaf(const btree_config    *cfg, // IN
                       leaf_incorporate_spec *spec) // IN/OUT
 {
    btree_hdr *scratch_hdr = (btree_hdr *)scratch->defragment_node.scratch_node;
-   memcpy(scratch_hdr, hdr, btree_page_size(cfg));
+   memcpy(scratch_hdr, hdr, btree_page_size(cfg) - IV_SIZE);
    btree_reset_node_entries(cfg, hdr);
    uint64 dst_idx = 0;
    for (int64 i = 0; i < btree_num_entries(scratch_hdr); i++) {
@@ -770,7 +770,7 @@ btree_truncate_leaf(const btree_config *cfg, // IN
                     btree_hdr          *hdr, // IN
                     uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
 
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry)
@@ -1050,7 +1050,7 @@ btree_defragment_index(const btree_config *cfg, // IN
                        btree_hdr          *hdr) // IN
 {
    btree_hdr *scratch_hdr = (btree_hdr *)scratch->defragment_node.scratch_node;
-   memcpy(scratch_hdr, hdr, btree_page_size(cfg));
+   memcpy(scratch_hdr, hdr, btree_page_size(cfg) - IV_SIZE);
    btree_reset_node_entries(cfg, hdr);
    for (uint64 i = 0; i < btree_num_entries(scratch_hdr); i++) {
       index_entry *entry = btree_get_index_entry(cfg, scratch_hdr, i);
@@ -1073,7 +1073,7 @@ btree_truncate_index(const btree_config *cfg, // IN
                      btree_hdr          *hdr, // IN
                      uint64              target_entries)   // IN
 {
-   uint64 new_next_entry = btree_page_size(cfg);
+   uint64 new_next_entry = btree_page_size(cfg) - IV_SIZE;
    for (uint64 i = 0; i < target_entries; i++) {
       if (hdr->offsets[i] < new_next_entry) {
          new_next_entry = hdr->offsets[i];
@@ -1084,7 +1084,7 @@ btree_truncate_index(const btree_config *cfg, // IN
    hdr->next_entry  = new_next_entry;
    hdr->generation++;
 
-   if (new_next_entry < BTREE_DEFRAGMENT_THRESHOLD(btree_page_size(cfg))) {
+   if (new_next_entry < BTREE_DEFRAGMENT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_defragment_index(cfg, scratch, hdr);
    }
 }
@@ -1206,7 +1206,7 @@ btree_node_unlock(cache              *cc,   // IN
    // platform_default_log("%s: node->page->disk_addr=%ld, tid=%ld\n", __func__, node->page->disk_addr, platform_get_tid());
    cache_hash(cc, node->page, node->ref.addr);
    // 2. copy the hash from clockcache_entry->sig to node->ref.hash
-   memcpy(node->ref.hash, cache_get_page_hash(cc, node->page), ENCRYPTION_META_SIZE);
+   memcpy(node->ref.hash, cache_get_page_hash(cc, node->page), HASH_SIZE);
 #ifdef AUTH_DEBUG
    btree_verify_child(cc, cfg, node);
 #endif
@@ -1355,7 +1355,7 @@ btree_create(cache              *cc,
 
    // calculate the hash and store it in `root.ref`
    cache_hash(cc, root_page, root_page->disk_addr);
-   memcpy(root.ref.hash, cache_get_page_hash(cc, root_page), ENCRYPTION_META_SIZE);
+   memcpy(root.ref.hash, cache_get_page_hash(cc, root_page), HASH_SIZE);
    // release root
    cache_unlock(cc, root_page);
    cache_unclaim(cc, root_page);
@@ -1608,7 +1608,7 @@ btree_defragment_or_split_child_leaf(cache              *cc,
       + (nentries + spec->old_entry_state == ENTRY_STILL_EXISTS ? 0 : 1)
            * sizeof(index_entry);
 
-   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg))) {
+   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_node_unclaim(cc, cfg, parent);
       btree_node_unget(cc, cfg, parent);
       btree_node_lock(cc, cfg, child);
@@ -1755,7 +1755,7 @@ btree_defragment_or_split_child_index(cache              *cc,
    }
    uint64 total_space_required = live_bytes + nentries * sizeof(index_entry);
 
-   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg))) {
+   if (total_space_required < BTREE_SPLIT_THRESHOLD(btree_page_size(cfg) - IV_SIZE)) {
       btree_node_full_unlock_dynamic(cc, cfg, parent);
       btree_defragment_index(cfg, scratch, child->hdr);
       *new_child = *child;
@@ -1852,7 +1852,7 @@ btree_grow_root(cache              *cc,   // IN
                &child);
 
    // copy root to child
-   memmove(child.hdr, root_node->hdr, btree_page_size(cfg));
+   memmove(child.hdr, root_node->hdr, btree_page_size(cfg) - IV_SIZE);
    btree_node_unlock_dynamic(cc, cfg, &child);
    btree_node_unclaim(cc, cfg, &child);
 
@@ -3288,7 +3288,7 @@ btree_pack_loop(btree_pack_req *req, // IN/OUT
    {
       // the current leaf is full, allocate a new one and add to index
       btree_node old_edge = req->edge[0];
-      memset(old_edge.ref.hash, 0, ENCRYPTION_META_SIZE);
+      memset(old_edge.ref.hash, 0, HASH_SIZE);
 
       btree_alloc(req->cc,
                   &req->mini,
@@ -3341,7 +3341,7 @@ btree_pack_loop(btree_pack_req *req, // IN/OUT
          }
 
          old_edge = req->edge[i];
-         memset(old_edge.ref.hash, 0, ENCRYPTION_META_SIZE);
+         memset(old_edge.ref.hash, 0, HASH_SIZE);
          btree_alloc(req->cc,
                      &req->mini,
                      i,
@@ -3483,7 +3483,7 @@ btree_pack_post_loop(btree_pack_req *req, slice last_key)
    success = btree_node_claim(cc, cfg, &root);
    debug_assert(success);
    btree_node_lock(cc, cfg, &root);
-   memmove(root.hdr, req->edge[req->height].hdr, btree_page_size(cfg));
+   memmove(root.hdr, req->edge[req->height].hdr, btree_page_size(cfg)- IV_SIZE);
    // fix the root next extent
    root.hdr->next_extent_addr = 0;
    // set the invalid next extent addr to disable prefetch
@@ -3491,8 +3491,8 @@ btree_pack_post_loop(btree_pack_req *req, slice last_key)
 
    btree_node_full_unlock(cc, cfg, &root, NULL, __LINE__);
    platform_assert(root.ref.addr == req->root_ref.addr);
-   memcpy(req->root_ref.hash, root.ref.hash, ENCRYPTION_META_SIZE);
-   debug_assert(memcmp(req->root_ref.hash, root.ref.hash, ENCRYPTION_META_SIZE) == 0);
+   memcpy(req->root_ref.hash, root.ref.hash, HASH_SIZE);
+   debug_assert(memcmp(req->root_ref.hash, root.ref.hash, HASH_SIZE) == 0);
    btree_node_full_unlock(cc, cfg, &req->edge[req->height], NULL, __LINE__);
    mini_release(&req->mini, last_key);
 }
@@ -3549,7 +3549,7 @@ btree_pack(btree_pack_req *req)
    hdr->mini_version = req->mini.version;
    memcpy(hdr->mini_meta_tail_hash, req->mini.meta_tail_hash, HASH_SIZE);
    btree_node_full_unlock(req->cc, req->cfg, &root_node, &root_node.ref, __LINE__);
-   memcpy(req->root_ref.hash, root_node.ref.hash, ENCRYPTION_META_SIZE);
+   memcpy(req->root_ref.hash, root_node.ref.hash, HASH_SIZE);
 
 #ifdef AUTH_DEBUG
    iterator_tests(req->cc, req->cfg, &req->root_ref, PAGE_TYPE_BRANCH);
