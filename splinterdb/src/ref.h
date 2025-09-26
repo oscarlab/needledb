@@ -1,8 +1,12 @@
 #ifndef __REF__H
 #define __REF__H
 
+// #include "util.h"
+
 #define HASH_SIZE 16
-typedef struct page_reference {
+#define IV_SIZE 12
+
+typedef struct __attribute__((packed)) page_reference {
   uint64 addr;
   char hash[HASH_SIZE];
 } page_reference;

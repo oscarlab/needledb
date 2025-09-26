@@ -1,11 +1,13 @@
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <string.h>
-#include <stdio.h>
-#include "platform.h"
-
-#include "ref.h"
+#include "openssl/hmac.h"
+#include "openssl/evp.h"
+#include <openssl/rand.h>
 #include "sig.h"
+#include "platform.h"
+#include "ref.h"
+
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 
 uint64 hash_compute_count;
 uint64 hash_compute_branch_count;
@@ -14,29 +16,59 @@ uint64 hash_compute_filter_count;
 uint64 hash_compute_cow_btree_pack_count;
 uint64 total_ns_compute_hash;
 
-static unsigned char *key = (unsigned char*)"This is your secret";
+void init_hash_counters() {
+   hash_compute_count = 0;
+   hash_compute_branch_count = 0;
+   hash_compute_log_count = 0;
+   hash_compute_filter_count = 0;
+   hash_compute_cow_btree_pack_count = 0;
+   total_ns_compute_hash = 0;
+}
 
-int hmac(char *data, int data_len, char *sig, int sig_len)
+void print_hash_counters() {
+   platform_default_log("%s: hash_compute_count=%lu\n", __func__, hash_compute_count);
+   platform_default_log("%s: hash_compute_log_count=%lu\n", __func__, hash_compute_log_count);
+   platform_default_log("%s: hash_compute_filter_count=%lu\n", __func__, hash_compute_filter_count);
+   platform_default_log("%s: hash_compute_branch_count=%lu\n", __func__, hash_compute_branch_count);
+   platform_default_log("%s: hash_compute_cow_btree_pack_count=%lu\n", __func__, hash_compute_cow_btree_pack_count);
+   platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
+   // Reset after each print; XXX: benchmark hack - assumes close delineates workload phases
+   init_hash_counters();
+}
+
+int aes_gcm_encrypt(char *plaintext, int plaintext_len, char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version)
 {
-  unsigned char *ret;
-  // TODO(yizheng.jiao): we are using sha256
-  // the digest is 32 bytes.
-  unsigned char hash[32];
-  unsigned int hash_len;
+  hash_compute_count += 1;
+  if (type == PAGE_TYPE_BRANCH) {
+      hash_compute_branch_count += 1;
+  } else if (type == PAGE_TYPE_LOG) {
+      hash_compute_log_count += 1;
+  } else if (type == PAGE_TYPE_FILTER) {
+      hash_compute_filter_count += 1;
+  } else {
+      hash_compute_cow_btree_pack_count += 1;
+  }
+  platform_assert(plaintext_len <= 4096);
+  platform_assert(sig_len == 16);
+  opaque_ghash_4kib(plaintext, plaintext_len, iv, iv_len, sig, ciphertext, version);
+  return 0;
+}
 
-  platform_assert(sig_len == HASH_SIZE);
-  ret = HMAC(EVP_sha256(),
-             key,
-             strlen((char *)key),
-             (unsigned char*)data,
-             data_len,
-             hash,
-             &hash_len);
-  (void)ret;
-  platform_assert(hash_len == 32);
-  // HASH_SIZE is 16 bytes, what is why
-  // we need to do the copy
-  memcpy(sig, hash, HASH_SIZE);
+int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, char *sig, int sig_len, char *plaintext, page_type type, uint64 version)
+{
+  hash_compute_count += 1;
+  if (type == PAGE_TYPE_BRANCH) {
+      hash_compute_branch_count += 1;
+  } else if (type == PAGE_TYPE_LOG) {
+      hash_compute_log_count += 1;
+  } else if (type == PAGE_TYPE_FILTER) {
+      hash_compute_filter_count += 1;
+  } else {
+      hash_compute_cow_btree_pack_count += 1;
+  }
+  platform_assert(ciphertext_len <= 4096);
+  platform_assert(sig_len == 16);
+  opaque_ghash_4kib_decrypt(ciphertext, ciphertext_len, iv, iv_len, sig, plaintext, version);
   return 0;
 }
 
@@ -59,78 +91,194 @@ void print_sig(char *data, int data_len, char *info)
    platform_default_log("==== %s print sig ends ====, pid=%ld\n", info, platform_get_tid());
 }
 
-//////////////////////////////////////////////////
-//////////////////////////////////////////////////
-//////////////////////////////////////////////////
-const char secret_key[10] = {'b', 'e', 't', 'r', 'e', 'e', 'g', 'o', 'o', 'd'};
 
-static uint8_t aes_key[16] = {
-    '0', '1', '2', '3',
-    '4', '5', '6', '7',
-    '8', '9', 'a', 'b',
-    'c', 'd', 'e', 'f'
-};
+// Page-level encryption/decryption implementations
 
-static uint8_t aes_iv[12] = {
-    'h', 'e', 'l', 'l',
-    'o', 'w', 'o', 'r',
-    'l', 'd', '0', '1'
-};
-
-// data, key, iv, aad : Input
-// tags : Output
-int ghash(char *data, int data_len, char *sig, int sig_len) {
-  EVP_CIPHER_CTX *ctx;
-  int outlen;
-
-  ctx = EVP_CIPHER_CTX_new();
-  EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL);
-  //IV : 12 bytes (96bits)
-  EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_SET_IVLEN, 12, NULL);
-  EVP_EncryptInit_ex(ctx, NULL, NULL, aes_key, aes_iv);
-  //AAD : 16 bytes (128bits)
-  EVP_EncryptUpdate(ctx, NULL, &outlen, (const unsigned char*)data, data_len);
-  EVP_EncryptFinal_ex(ctx, NULL, &outlen);
-  //tags : 16 bytes (128bits)
-  EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_AEAD_GET_TAG, 16, sig);
-  EVP_CIPHER_CTX_free(ctx);
-  return 0;
-}
-
-void init_hash_counters() {
-   hash_compute_count = 0;
-   hash_compute_branch_count = 0;
-   hash_compute_log_count = 0;
-   hash_compute_filter_count = 0;
-   hash_compute_cow_btree_pack_count = 0;
-   total_ns_compute_hash = 0;
-}
-
-void print_hash_counters() {
-   platform_default_log("%s: hash_compute_count=%lu\n", __func__, hash_compute_count);
-   platform_default_log("%s: hash_compute_log_count=%lu\n", __func__, hash_compute_log_count);
-   platform_default_log("%s: hash_compute_filter_count=%lu\n", __func__, hash_compute_filter_count);
-   platform_default_log("%s: hash_compute_branch_count=%lu\n", __func__, hash_compute_branch_count);
-   platform_default_log("%s: hash_compute_cow_btree_pack_count=%lu\n", __func__, hash_compute_cow_btree_pack_count);
-   platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
-}
-
-
-int trunk_hmac(char *data, int data_len, char *sig, int sig_len, enum page_type type) {
-  uint64 hash_start = platform_get_timestamp();
-  int ret = ghash(data, data_len, sig, sig_len);
-
-  uint64 hash_time = platform_get_timestamp() - hash_start;
-  total_ns_compute_hash += hash_time;
-  hash_compute_count += 1;
-  if (type == PAGE_TYPE_BRANCH) {
-     hash_compute_branch_count += 1;
-  } else if (type == PAGE_TYPE_LOG) {
-     hash_compute_log_count += 1;
-  } else if (type == PAGE_TYPE_FILTER) {
-     hash_compute_filter_count += 1;
-  } else {
-     hash_compute_cow_btree_pack_count += 1;
+char* print_iv(const char* iv) {
+   #include <stdio.h>
+  char buffer[IV_SIZE * 2 + 1];
+  for (int i = 0; i < IV_SIZE; i++) {
+      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)iv[i]);
   }
-  return ret;
+  buffer[IV_SIZE * 2] = '\0';
+  return strdup(buffer);
+}
+void generate_page_iv(uint64_t page_addr, char *iv) 
+{
+   int status;
+   status = RAND_bytes((unsigned char*)iv, IV_SIZE);
+   if (status != 0) {
+      // Fallback to deterministic IV if random generation fails
+      memset(iv, 0, IV_SIZE);
+      memcpy(iv, &page_addr, sizeof(page_addr));
+      iv[8] = 0xAB;
+      iv[9] = 0xCD; 
+      iv[10] = 0xEF;
+      iv[11] = 0x01;
+      return;
+   }
+   //  platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
+}
+
+bool is_zero_iv(const uint8_t *iv) {
+   static const uint8_t zero_iv[IV_SIZE] = {0};
+   return memcmp(iv, zero_iv, IV_SIZE) == 0;
+}
+
+int encrypt_page_data(char *plaintext_page, 
+                      int page_size,
+                      uint64_t page_addr,
+                      page_type type,
+                      char *encrypted_page,
+                      char *tag,
+                      int tag_len)
+{
+   if (page_addr == 0 || page_addr == 4096) {
+      // platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_INDEX) {
+      // platform_default_log("We don't encrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_LOG) {
+      // platform_default_log("We don't encrypt log page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
+      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(encrypted_page, plaintext_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_MINI_KEYED_META) {
+      uint64 version = 0;
+      memcpy(&version, plaintext_page + HASH_SIZE, sizeof(version));
+      aes_gcm_encrypt(
+         plaintext_page + HASH_SIZE + sizeof(uint64),
+         page_size - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+         plaintext_page + page_size - IV_SIZE,
+         IV_SIZE,
+         NULL,
+         HASH_SIZE,
+         encrypted_page + HASH_SIZE + sizeof(uint64),
+         PAGE_TYPE_MINI_KEYED_META,
+         version
+      );
+      memcpy(encrypted_page, plaintext_page, HASH_SIZE + sizeof(uint64));
+      memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
+      // sgx_print("encrypt version %lu addr %lu\n", version, page_addr);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_FILTER) {
+      // for filter page, we only encrypt the data starting from offset HASH_SIZE
+      aes_gcm_encrypt(
+         plaintext_page + HASH_SIZE,
+         page_size - HASH_SIZE - IV_SIZE,
+         plaintext_page + page_size - IV_SIZE,
+         IV_SIZE,
+         tag,
+         tag_len,
+         encrypted_page + HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0
+      );
+      // copy the first HASH_SIZE bytes as is
+      memcpy(encrypted_page, plaintext_page, HASH_SIZE);
+      memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
+      return 0;
+   }
+
+   if (is_zero_iv((const uint8_t*)(plaintext_page + page_size - IV_SIZE))) {
+      platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
+      return -1;
+   }
+
+
+   // platform_default_log("Encrypt page data for addr: %lu, iv: %s, type: %d\n", page_addr, print_iv(iv), type);
+   aes_gcm_encrypt(plaintext_page, page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, encrypted_page, type, 0);
+   memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
+
+   return 0;
+}
+
+int decrypt_page_data(char *encrypted_page,
+                      int page_size,
+                      uint64_t page_addr, 
+                      page_type type,
+                      char *plaintext_page,
+                      char *tag,
+                      int tag_len)
+{
+   if (page_addr == 0 || page_addr == 4096) {
+      // platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
+      memcpy(plaintext_page, encrypted_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_INDEX) {
+      // platform_default_log("We don't decrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(plaintext_page, encrypted_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
+      // platform_default_log("We don't decrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+      memcpy(plaintext_page, encrypted_page, page_size);
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_MINI_KEYED_META) {
+      uint64 version = 0;
+      memcpy(&version, encrypted_page + HASH_SIZE, sizeof(version));
+      aes_gcm_decrypt(
+         encrypted_page + HASH_SIZE + sizeof(uint64),
+         page_size - HASH_SIZE - sizeof(uint64) - IV_SIZE,
+         encrypted_page + page_size - IV_SIZE,
+         IV_SIZE,
+         NULL,
+         HASH_SIZE,
+         plaintext_page + HASH_SIZE + sizeof(uint64),
+         PAGE_TYPE_MINI_KEYED_META,
+         version
+      );
+      memcpy(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
+      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      // sgx_print("decrypt version %lu addr %lu\n", version, page_addr);
+
+      return 0;
+   }
+
+   if (type == PAGE_TYPE_FILTER) {
+      aes_gcm_decrypt(
+         encrypted_page + HASH_SIZE,
+         page_size - HASH_SIZE - IV_SIZE,
+         encrypted_page + page_size - IV_SIZE,
+         IV_SIZE,
+         tag,
+         tag_len,
+         plaintext_page + HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0
+      );
+      // copy the first HASH_SIZE bytes as is
+      memcpy(plaintext_page, encrypted_page, HASH_SIZE);
+      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+
+      return 0;
+   }
+
+   aes_gcm_decrypt(encrypted_page, page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, plaintext_page, type, 0);
+   memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+
+   return 0;
 }

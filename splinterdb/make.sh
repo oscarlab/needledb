@@ -1,7 +1,7 @@
 #!/bin/bash
 
 make clean
-make CC="gcc -Wno-error=attributes" LD=gcc BUILD_MODE=release
+make CC="gcc -Wno-error=attributes" LD=gcc AR=gcc-ar BUILD_MODE=release
 
 
 #make run-tests

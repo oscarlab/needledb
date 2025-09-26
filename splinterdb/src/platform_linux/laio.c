@@ -80,6 +80,7 @@ io_handle_init(laio_handle         *io,
    io->heap_id   = hid;
 
    status = io_setup(cfg->kernel_queue_size, &io->ctx);
+   platform_default_log("io queue size %lu\n", cfg->kernel_queue_size);
    platform_assert(status == 0);
    if (cfg->flags & O_CREAT) {
       io->fd = open(cfg->filename, cfg->flags, cfg->perms);
@@ -90,11 +91,11 @@ io_handle_init(laio_handle         *io,
       }
    } else {
       io->fd = open(cfg->filename, cfg->flags);
+      if (io->fd == -1) {
+	platform_error_log("Failed to open %s\n", cfg->filename);
+      }
    }
-   if (io->fd == -1){
-     platform_error_log("Failed to open database file %s with error: %s\n", cfg->filename, strerror(errno));
-     platform_assert(0);
-   }
+   platform_assert(io->fd != -1);
 
    req_size =
       sizeof(io_async_req) + cfg->async_max_pages * sizeof(struct iovec);
@@ -157,7 +158,7 @@ laio_write(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
-   platform_default_log("%s addr=%lu\n", __func__, addr);
+   //platform_default_log("%s addr=%lu\n", __func__, addr);
    ret = pwrite(io->fd, buf, bytes, addr);
    if (ret == bytes) {
       return STATUS_OK;
@@ -225,7 +226,7 @@ laio_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 
    platform_assert(res2 == 0);
    req = (io_async_req *)((char *)iocb - offsetof(io_async_req, iocb));
-   req->callback(req->metadata, req->iovec, req->count, status);
+   req->callback(req->metadata, req->iovec, req->count, req->encrypted_buffer, req->req_data_ptr_arr, status);
    req->busy = FALSE;
 }
 

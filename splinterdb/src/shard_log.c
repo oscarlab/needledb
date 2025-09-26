@@ -68,10 +68,18 @@ shard_log_pages_per_extent(shard_log_config *cfg)
 static inline checksum128
 shard_log_checksum(shard_log_config *cfg, page_handle *page)
 {
-   //return platform_checksum128(
-   //   page->data + 16, shard_log_page_size(cfg) - 16, cfg->seed);
    checksum128 sig;
-   trunk_hmac(page->data + HASH_SIZE, shard_log_page_size(cfg) - HASH_SIZE, (char*)&sig, HASH_SIZE, PAGE_TYPE_LOG);
+   generate_page_iv(page->disk_addr, page->data + 4096 - IV_SIZE);
+   aes_gcm_encrypt(
+      page->data + sizeof(checksum128),
+      4096 - sizeof(checksum128) - IV_SIZE,
+      page->data + 4096 - IV_SIZE,
+      IV_SIZE,
+      (char*)&sig,
+      HASH_SIZE,
+      NULL,
+      PAGE_TYPE_LOG,
+      0);
    return sig;
 }
 
@@ -120,7 +128,9 @@ shard_log_init(shard_log *log, cache *cc, uint64 log_gen_id, shard_log_config *c
                          0,
                          1,
                          PAGE_TYPE_LOG,
-                         FALSE);
+                         FALSE,
+                         0,
+                         NULL);
    platform_default_log("%s: addr: %lu meta_head: %lu\n", __func__, log->addr,
     log->meta_head);
 
@@ -144,7 +154,7 @@ shard_log_zap(shard_log *log)
       thread_data->page                  = NULL;
    }
 
-   mini_unkeyed_dec_ref(cc, log->meta_head, PAGE_TYPE_LOG, FALSE);
+   mini_unkeyed_dec_ref(cc, log->meta_head, PAGE_TYPE_LOG, FALSE, NULL, 0);
 }
 
 /*
@@ -207,7 +217,7 @@ first_log_entry(char *page)
 static bool
 terminal_log_entry(shard_log_config *cfg, char *page, log_entry *le)
 {
-   return page + shard_log_page_size(cfg) - (char *)le < sizeof(log_entry)
+   return page + shard_log_page_size(cfg) - IV_SIZE - (char *)le < sizeof(log_entry)
           || (le->keylen == 0 && le->messagelen == 0);
 }
 
@@ -239,15 +249,18 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
 {
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    checksum128 checksum;
-   trunk_hmac(page->data + HASH_SIZE,
-              shard_log_page_size(cfg) - HASH_SIZE,
-              (char*)&checksum, HASH_SIZE, PAGE_TYPE_LOG);
-   if (0 != memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
-      //char buf[64] = { 0 };
-      //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
-      //snprintf(buf, 64, "computed checksum:\n");
-      //print_sig((char*)&checksum, HASH_SIZE, buf);
+   aes_gcm_encrypt(
+      page->data + sizeof(checksum128),
+      4096 - sizeof(checksum128) - IV_SIZE,
+      page->data + 4096 - IV_SIZE,
+      IV_SIZE,
+      (char*)&checksum,
+      HASH_SIZE,
+      NULL,
+      PAGE_TYPE_LOG,
+      0);
+   if (memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {
+      platform_default_log("shard log checksum failed\n");
       return FALSE;
    }
    return TRUE;
@@ -261,39 +274,51 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    shard_log_thread_data *thread_data =
       shard_log_get_thread_data(log, platform_get_tid());
 
+   cache_assert_me_refs(cc, 1);
    page_handle *page;
    if (thread_data->addr == SHARD_UNMAPPED) {
+     cache_assert_me_refs(cc, 1);
       if (get_new_page_for_thread(log, thread_data, &page)) {
          return -1;
       }
+      cache_assert_me_refs(cc, 2);
    } else {
+     cache_assert_me_refs(cc, 1);
      page_reference ref = { .addr = thread_data->addr };
      page        = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_LOG);
+
+     cache_assert_me_refs(cc, 2);
      platform_assert(page != NULL);
-     //bool pass_auth = shard_log_page_authenticate(log->cfg, page);
-     //platform_assert(pass_auth);
+     bool pass_auth = shard_log_page_authenticate(log->cfg, page);
+     platform_assert(pass_auth);
      uint64 wait = 1;
      while (!cache_claim(cc, page)) {
        platform_sleep(wait);
        wait = wait > 1024 ? wait : 2 * wait;
      }
+     cache_assert_me_refs(cc, 2);
      cache_lock(cc, page);
+     cache_assert_me_refs(cc, 2);
      thread_data->page = page;
    }
+
+   cache_assert_me_refs(cc, 2);
 
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    log_entry     *cursor = (log_entry *)(page->data + thread_data->offset);
    uint64         new_entry_size = log_entry_size(key, msg);
-   uint64 free_space = shard_log_page_size(log->cfg) - thread_data->offset;
+   uint64 free_space = shard_log_page_size(log->cfg) - IV_SIZE - thread_data->offset;
    debug_assert(new_entry_size
-                <= shard_log_page_size(log->cfg) - sizeof(shard_log_hdr));
+                <= shard_log_page_size(log->cfg) - IV_SIZE - sizeof(shard_log_hdr));
+
+   cache_assert_me_refs(cc, 2);
 
    if (free_space < new_entry_size) {
       memset(cursor, 0, free_space);
       hdr->checksum = shard_log_checksum(log->cfg, page);
-      //char buf[64] = { 0 };
-      //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+      // char buf[64] = { 0 };
+      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
       cache_unlock(cc, page);
       cache_unclaim(cc, page);
       cache_page_sync(cc, page, FALSE, PAGE_TYPE_LOG);
@@ -306,6 +331,8 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
       hdr    = (shard_log_hdr *)page->data;
    }
 
+   cache_assert_me_refs(cc, 2);
+
    cursor->generation = generation;
    cursor->keylen     = slice_length(key);
    cursor->messagelen = message_length(msg);
@@ -316,17 +343,19 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    hdr->num_entries++;
 
    thread_data->offset += new_entry_size;
-   debug_assert(thread_data->offset <= shard_log_page_size(log->cfg));
+   debug_assert(thread_data->offset <= shard_log_page_size(log->cfg) - IV_SIZE);
 
    // Caclculate the hash for every write
-   // hdr->checksum = shard_log_checksum(log->cfg, page);
-   //char buf[64] = { 0 };
-   //snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-   //print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
+   hdr->checksum = shard_log_checksum(log->cfg, page);
+   // char buf[64] = { 0 };
+   // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
+   // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
    cache_unget(cc, page);
    thread_data->page = NULL;
+
+   cache_assert_me_refs(cc, 1);
 
    return 0;
 }
