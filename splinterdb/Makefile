@@ -64,7 +64,7 @@ endif
 
 LDFLAGS += -ggdb3 -pthread
 
-LIBS      = -lm -lpthread -laio -lxxhash -lssl -lcrypto
+LIBS      = -lm -lpthread -laio -lxxhash -lssl -lcrypto -lstdc++
 DEPFLAGS  = -MMD -MP
 
 #*************************************************************#
@@ -213,7 +213,7 @@ UNIT_TESTBINS=$(UNIT_TESTBIN_SRC:$(TESTS_DIR)/%_test.c=$(BINDIR)/%_test)
 ####################################################################
 # The main targets
 #
-all: libs $(EXTRA_TARGETS)
+all: libs all-tests $(EXTRA_TARGETS)
 libs: $(LIBDIR)/libsplinterdb.so $(LIBDIR)/libsplinterdb.a
 all-tests: $(BINDIR)/driver_test $(BINDIR)/unit_test $(UNIT_TESTBINS)
 
@@ -392,6 +392,8 @@ $(BINDIR)/$(UNITDIR)/btree_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o 
 $(BINDIR)/$(UNITDIR)/btree_stress_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o  \
                                         $(OBJDIR)/$(TESTS_DIR)/config.o                 \
                                         $(OBJDIR)/$(SRCDIR)/sig.o                       \
+										$(OBJDIR)/$(SRCDIR)/sgxaes.o                    \
+                                        $(OBJDIR)/$(SRCDIR)/sgxaes_asm.o				\
                                         $(OBJDIR)/$(TESTS_DIR)/test_data.o              \
                                         $(BTREE_SYS)
 

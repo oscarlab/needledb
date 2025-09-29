@@ -1951,7 +1951,6 @@ clockcache_config_init(clockcache_config *cache_cfg,
                        uint64             use_stats,
                        bool               authentication_debug_mode)   
 {
-   authentication_debug_mode = FALSE;
    int rc;
    ZERO_CONTENTS(cache_cfg);
 
