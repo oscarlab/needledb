@@ -10,7 +10,7 @@
         including untrusted and trusted. 
        If additional worker threads are created,
         this needs modification as well -->
-  <TCSNum>6</TCSNum>
+  <TCSNum>10</TCSNum>
   <TCSPolicy>1</TCSPolicy>
   <DisableDebug>0</DisableDebug>
   <MiscSelect>0</MiscSelect>
