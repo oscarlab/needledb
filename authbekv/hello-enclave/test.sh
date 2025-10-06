@@ -6,7 +6,7 @@ SGX_BEFORE=`cat /proc/sgx_stats`
 BEFORE=`iostat /dev/nvme0n1 | grep nvme0n1`
 
 ./app --ycsb-test -db authbekv \
-        -threads 4 -L workloads/load.spec \
+        -threads 8 -L workloads/load.spec \
         -w fieldlength 1024 \
         -w fieldcount  1 \
         -w recordcount 4000000 \

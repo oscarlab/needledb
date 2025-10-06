@@ -89,13 +89,13 @@ typedef struct {
 
 #define DEFAULT_NUM_QUEUE_ENTRIES 1024
 // These are currently hardcoded
-#define NUM_ENCLAVE_THREADS 5
-#define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
-#define DEFAULT_NUM_ASYNC_WORKER 1
+#define NUM_ENCLAVE_THREADS 9
+#define DEFAULT_CONCURRENT_ENCLAVE_THREADS 8
+#define DEFAULT_NUM_ASYNC_WORKER 2
 
 #define ENCLAVE_CPUID_START 2
 #define ASYNC_WORKER_CPUID_START 16
-#define SYNC_WORKER_CPUID_START 20
+#define SYNC_WORKER_CPUID_START 24
 
 static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT_ENCLAVE_THREADS;
 static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
@@ -116,7 +116,7 @@ static struct timespec     timeout = {0, 0};
 
 //////////////////////////////////////
 #define MAX_WORKER_THREADS 64
-#define DEFAULT_WORKER_THREADS 4
+#define DEFAULT_WORKER_THREADS 8
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
 static per_thread_request *g_slots[NUM_ENCLAVE_THREADS];
 static volatile uint32 g_shutdown_flag;
