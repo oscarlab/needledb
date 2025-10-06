@@ -422,8 +422,10 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
    
-   platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
-                       0, g_hid);
+   for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
+      platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
+                       i, g_hid);
+   }
 }
 
 void authbekv_deinit_untrusted_cache() {
