@@ -96,6 +96,12 @@ static const int64 latency_histo_buckets[LATENCYHISTO_SIZE] = {
  * to cfg->log_handle.
  */
 
+static inline uint64_t rdtsc_t() {
+    unsigned lo, hi;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+
 static inline bool
 trunk_verbose_logging_enabled(trunk_handle *spl)
 {
@@ -3298,6 +3304,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
                            uint64         generation,
                            const threadid tid)
 {
+   platform_default_log("incorporate start %lu\n", rdtsc_t());
    // X. Get, claim and lock the lookup lock
    page_handle *mt_lookup_lock_page =
       memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
@@ -3438,6 +3445,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
 
    // X. Dec-ref the now-incorporated memtable
    memtable_dec_ref_maybe_recycle(spl->mt_ctxt, mt);
+   platform_default_log("incorporate end %lu\n", rdtsc_t());
 
    if (spl->cfg.use_stats) {
       const threadid tid = platform_get_tid();
@@ -3914,6 +3922,8 @@ trunk_bundle_build_filters(void *arg, void *scratch)
    trunk_compact_bundle_req *compact_req = (trunk_compact_bundle_req *)arg;
    trunk_handle             *spl         = compact_req->spl;
 
+   platform_default_log("filter start %lu\n", rdtsc_t());
+
    bool should_continue_build_filters = TRUE;
    while (should_continue_build_filters) {
       page_handle    *node = NULL;
@@ -3956,6 +3966,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
             spl, &stream, "out of order, reequeuing\n");
          trunk_close_log_stream_if_enabled(spl, &stream);
          trunk_node_unget(spl, &node);
+         platform_default_log("filter end abort %lu\n", rdtsc_t());
          return;
       }
 
@@ -4067,6 +4078,7 @@ out:
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
+   platform_default_log("filter end %lu\n", rdtsc_t());
    return;
 }
 
@@ -4717,6 +4729,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    trunk_handle                    *spl     = req->spl;
    __attribute__((unused)) threadid tid;
 
+   platform_default_log("compaction start %lu\n", rdtsc_t());
+
    /*
     * 1. Acquire node read lock
     */
@@ -4794,6 +4808,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             spl->stats[tid].compaction_time_wasted_ns[height] +=
                platform_timestamp_elapsed(compaction_start);
          }
+         platform_default_log("compaction end abort %lu\n", rdtsc_t());
          return;
       }
    }
@@ -4822,6 +4837,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->stats[tid].compaction_time_wasted_ns[height] +=
             platform_timestamp_elapsed(compaction_start);
       }
+
+      platform_default_log("compaction end abort %lu\n", rdtsc_t());
       return;
    }
 
@@ -5090,6 +5107,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
 out:
    trunk_log_stream_if_enabled(spl, &stream, "\n");
    trunk_close_log_stream_if_enabled(spl, &stream);
+
+   platform_default_log("compaction end%lu\n", rdtsc_t());
 }
 
 
