@@ -101,7 +101,7 @@ static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT
 static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
 static uint32              g_num_queue_entries = DEFAULT_NUM_QUEUE_ENTRIES;
 static volatile uint32     g_shutdown_flag;
-static platform_thread     g_async_worker;
+static platform_thread     g_async_worker[MAX_THREADS];
 static queue_entry         queue_entries[DEFAULT_NUM_QUEUE_ENTRIES];
 static char*               queue_buffer;
 static async_write_param   async_write_params[DEFAULT_NUM_QUEUE_ENTRIES];
@@ -423,15 +423,17 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    }
    
    for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
-      platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
-                       i, g_hid);
+      platform_thread_create(&g_async_worker[i], TRUE, async_worker_thread, 
+                       (void*)(unsigned long)i, g_hid);
    }
 }
 
 void authbekv_deinit_untrusted_cache() {
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
-      platform_thread_join(g_async_worker);
+      for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
+         platform_thread_join(g_async_worker[i]);
+      }
    }
 
    platform_status       rc = STATUS_OK;
