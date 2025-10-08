@@ -42,6 +42,11 @@ static const int64 latency_histo_buckets[LATENCYHISTO_SIZE] = {
    10000000000 // 10  s
 };
 
+static inline uint64_t rdtsc_t() {
+    unsigned lo, hi;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
 /*
  * At any time, one Memtable is "active" for inserts / updates.
  * At any time, the most # of Memtables that can be active or in one of these
@@ -3660,6 +3665,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
                            const threadid tid)
 {
    trunk_update_lock(spl);
+   platform_default_log("incorporate start %lu\n", rdtsc_t());
 
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
@@ -3829,7 +3835,7 @@ trunk_memtable_incorporate(trunk_handle  *spl,
       mt, MEMTABLE_STATE_INCORPORATION_ASSIGNED, MEMTABLE_STATE_INCORPORATING);
    memtable_transition(
          mt, MEMTABLE_STATE_INCORPORATING, MEMTABLE_STATE_INCORPORATED);
-
+   platform_default_log("incorporate end %lu\n", rdtsc_t());
    trunk_update_unlock(spl);
 
    // X. Dec-ref the now-incorporated memtable
@@ -4328,6 +4334,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
    trunk_handle             *spl         = compact_req->spl;
 
    trunk_update_lock(spl);
+   platform_default_log("filter start %lu\n", rdtsc_t());
 
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
@@ -4385,6 +4392,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
          // NOTE: function return here
          // let us update the root of the trunk
          spl->root_ref = new_root_ref;
+         platform_default_log("filter build end abort %lu\n", rdtsc_t());
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(
             spl, "%s: pid=%lu, abort after reenqueue the task\n", __func__, platform_get_tid());
@@ -4514,6 +4522,7 @@ out:
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
+   platform_default_log("filter end %lu\n", rdtsc_t());
    trunk_update_unlock(spl);
    
    return;
@@ -5203,6 +5212,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
     * 1. Acquire trunk update lock
     */
    trunk_update_lock(spl);
+   platform_default_log("compaction start %lu\n", rdtsc_t());
 
    page_handle *node_path[TRUNK_MAX_HEIGHT] = { NULL };
    int idx[TRUNK_MAX_HEIGHT] = { TRUNK_MAX_PIVOTS };
@@ -5298,6 +5308,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             spl->root_ref = new_root_ref;
             platform_assert(0);
          }
+         platform_default_log("compaction end abort %lu\n", rdtsc_t());
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(spl, "%s pid=%lu: aborted due to split leaf at %d\n", __func__, platform_get_tid(), __LINE__);
          return;
@@ -5329,6 +5340,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             platform_timestamp_elapsed(compaction_start);
       }
       spl->root_ref = new_root_ref;
+      platform_default_log("compaction end abort %lu\n", rdtsc_t());
       trunk_update_unlock(spl);
       return;
    }
@@ -5626,6 +5638,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    }
 out:
    spl->root_ref = new_root_ref;
+   platform_default_log("compaction end %lu\n", rdtsc_t());
    trunk_update_unlock(spl);
 
    trunk_log_stream_if_enabled(spl, &stream, "\n");
