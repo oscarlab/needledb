@@ -2,8 +2,8 @@
 <EnclaveConfiguration>
   <ProdID>0</ProdID>
   <ISVSVN>0</ISVSVN>
-  <StackMinSize>0x5000</StackMinSize>
-  <StackMaxSize>0x5000</StackMaxSize>
+  <StackMinSize>0x10000</StackMinSize>
+  <StackMaxSize>0x10000</StackMaxSize>
   <HeapMinSize>0x200000000</HeapMinSize>
   <HeapMaxSize>0x200000000</HeapMaxSize>
   <!-- This corresponds to the total num of threads,

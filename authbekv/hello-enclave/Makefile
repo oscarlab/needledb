@@ -117,9 +117,6 @@ Enclave_Cpp_Files := Enclave/Sealing/Sealing.cpp \
                      Enclave/YCSB-C/db/hashtable_db.cpp \
                      Enclave/YCSB-C/db/authbekv_db.cpp \
                      Enclave/YCSB-C/core/core_workload.cpp \
-                     Enclave/crypto/ks_crypto.cpp \
-                     Enclave/crypto/sgxaes.cpp \
-                     Enclave/crypto/util.cpp
 
 Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tlibc \
        	-I$(SGX_SDK)/include/stlport \
@@ -134,7 +131,6 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
 	-IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
-        -IEnclave/crypto \
         -IEnclave/tests/unit \
         -IEnclave/YCSB-C
 
@@ -530,7 +526,7 @@ Enclave/%.o: Enclave/%.cpp
 	@$(CXX) $(Enclave_Cpp_Flags) -c $< -o $@
 	@echo "CXX  <=  $<"
 
-$(Enclave_Name): Enclave/Enclave_t.o $(Enclave_C_Objects) $(Enclave_Cpp_Objects) Enclave/crypto/sgxaes_asm.o
+$(Enclave_Name): Enclave/Enclave_t.o $(Enclave_C_Objects) $(Enclave_Cpp_Objects)
 	@$(CXX) $^ -o $@ $(Enclave_Link_Flags)
 	@echo "LINK =>  $@"
 

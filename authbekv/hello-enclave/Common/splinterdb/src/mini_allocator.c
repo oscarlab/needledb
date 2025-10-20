@@ -167,29 +167,10 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
 {
    page_reference ref = { .addr = meta_addr };
    page_type meta_page_type = (type == PAGE_TYPE_BRANCH) ? PAGE_TYPE_MINI_KEYED_META : PAGE_TYPE_MINI_UNKEYED_META;
-   page_handle *meta_page = cache_get_no_auth(cc, &ref, TRUE, meta_page_type);
+   page_handle *meta_page = NULL;
 
    if (meta_page_type == PAGE_TYPE_MINI_KEYED_META) {
-      char hash[HASH_SIZE] = {0};
-      // self authenticate with version number
-      aes_gcm_encrypt(
-            meta_page->data + HASH_SIZE + sizeof(uint64),
-            cache_page_size(cc) - HASH_SIZE - sizeof(uint64) - IV_SIZE,
-            meta_page->data + cache_page_size(cc) - IV_SIZE,
-            IV_SIZE,
-            hash,
-            HASH_SIZE,
-            NULL,
-            PAGE_TYPE_MINI_KEYED_META,
-            version
-         );
-      if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
-         platform_default_log("calculated hash %s\n", print_hash_mini(hash));
-         platform_default_log("saved hash %s\n", print_hash_mini(meta_page->data));
-         platform_default_log("mini_get_meta_page: self authentication failed\n");
-         platform_default_log("meta_addr %lu version %lu\n", meta_addr, version);
-         platform_assert(0);
-      }
+      meta_page = cache_get_self_auth(cc, &ref, TRUE, meta_page_type, NULL);
       mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
       // for tail page, we also need to check that the hash in the mini_allocator matches
       if (hdr->next_meta_addr == 0) {
@@ -198,6 +179,8 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
             platform_assert(0);
          }
       }
+   } else {
+      meta_page = cache_get_no_auth(cc, &ref, TRUE, meta_page_type);
    }
 
    return meta_page;
@@ -259,7 +242,7 @@ mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
          PAGE_TYPE_MINI_KEYED_META,
          mini->version
       );
-      // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
+      memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       if (mini->meta_tail == meta_page->disk_addr) {
          memcpy(mini->meta_tail_hash, ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       }

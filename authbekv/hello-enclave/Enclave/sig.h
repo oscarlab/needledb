@@ -21,13 +21,11 @@ extern uint64_t total_ns_compute_hash;
 
 void init_hash_counters();
 void print_hash_counters();
-int aes_gcm_encrypt(char *plaintext, int plaintext_len, char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version);
-int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, char *sig, int sig_len, char *plaintext, page_type type, uint64 version);
+int aes_gcm_encrypt(const char *plaintext, int plaintext_len, const char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version);
+int aes_gcm_decrypt(const char *ciphertext, int ciphertext_len, const char *iv, int iv_len, const char *sig, int sig_len, char *plaintext, page_type type, uint64 version);
 void print_sig(char *data, int data_len, char *info);
 void encryption_bench();
 void hash_bench();
-void opaque_ghash_4kib(const unsigned char *plaintext, int plaintext_len, char *iv, int iv_len, char *sig, unsigned char *ciphertext, long long version);
-void opaque_ghash_4kib_decrypt(const unsigned char*ciphertext, int ciphertext_len, char *iv, int iv_len, char *sig, unsigned char *plaintext, unsigned long long version);
 
 // Page-level encryption/decryption helpers
 int encrypt_page_data(const char *plaintext_page, 
