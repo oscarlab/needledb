@@ -147,9 +147,9 @@ Go back to Fortanix's SGX driver directory to rebuild the driver, reinstall it, 
     git clone git@github.com:intel/intel-sgx-ssl.git
     cd intel-sgx-ssl/openssl_source
     source /opt/intel/sgxsdk/environment
-    wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
+    wget https://github.com/openssl/openssl/releases/download/openssl-3.0.17/openssl-3.0.17.tar.gz
     cd ../Linux
-    make all FIPS=1
+    make all
     sudo make install
 
 
