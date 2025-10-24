@@ -21,7 +21,7 @@
 #include <stdlib.h>
 #include <pthread.h>
 
-extern "C" int sgx_print(const char *fmt, ...);
+extern "C" int sgx_printf(const char *fmt, ...);
 
 using namespace std;
 
@@ -77,7 +77,7 @@ std::map<string, string> default_props = {
 };
 
 void exit(int line) {
-  sgx_print("exit is not implemented, from %d\n", line);
+  sgx_printf("exit is not implemented, from %d\n", line);
   //platform_assert(0);
   *(int*)(0) = 0;
 }
@@ -99,12 +99,12 @@ static inline void ReportProgress(progress_mode pmode, uint64_t total_ops, volat
   if (100 * old_counter / total_ops != 100 * new_counter / total_ops) {
     if (pmode == hash_progress) {
       //cout << "#" << flush;
-      sgx_print("#\n");
+      sgx_printf("#\n");
     } else if (pmode == percent_progress) {
       uint64_t my_percent = 100 * new_counter / total_ops;
       while (*last_printed + 1 != my_percent) {}
       //cout << 100 * new_counter / total_ops << "%\r" << flush;
-      sgx_print("%d\%\n", 100 * new_counter / total_ops);
+      sgx_printf("%d\%\n", 100 * new_counter / total_ops);
       *last_printed = my_percent;
     }
   }
@@ -157,7 +157,7 @@ void* DelegateClient(void *arg) {
   }
   ProgressFinish(extra->pmode_, extra->total_ops_, extra->global_op_counter_, extra->num_ops_, extra->last_printed_);
   extra->db_->Close();
-  sgx_print("Workload is done\n");
+  sgx_printf("Workload is done\n");
   return NULL;
 }
 
@@ -187,7 +187,7 @@ int ycsb_scan_test(const int argc, const char *argv[], const char* key_name) {
   ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
   if (!db) {
     //cout << "Unknown database name " << props["dbname"] << endl;
-    sgx_print("Unknown database name %s\n", props["dbname"]);
+    sgx_printf("Unknown database name %s\n", props["dbname"]);
     exit(__LINE__);
   }
 
@@ -241,13 +241,13 @@ int ycsb_test(const int argc, const char *argv[]) {
     ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
     if (!db) {
       //cout << "Unknown database name " << props["dbname"] << endl;
-      sgx_print("Unknown database name %s\n", props["dbname"]);
+      sgx_printf("Unknown database name %s\n", props["dbname"]);
       exit(__LINE__);
     }
 
     timer.Start();
     {
-      sgx_print("# Loading records:\t %ld\n", record_count);
+      sgx_printf("# Loading records:\t %ld\n", record_count);
       uint64_t load_progress = 0;
       uint64_t last_printed = 0;
       for (unsigned int i = 0; i < num_threads; ++i) {
@@ -270,16 +270,16 @@ int ycsb_test(const int argc, const char *argv[]) {
       }
       if (pmode != no_progress) {
          //cout << "\n";
-         sgx_print("\n");
+         sgx_printf("\n");
       }
     }
     double load_duration = timer.End();
     //cerr << "# Load throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << load_workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / load_duration / 1000 << endl;
-    sgx_print("# Load throughput (KTPS)\n");
-    sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
-    sgx_print("Throughput\t=%f\n", sum * 1e6 / load_duration);
+    sgx_printf("# Load throughput (KTPS)\n");
+    sgx_printf("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
+    sgx_printf("Throughput\t=%f\n", sum * 1e6 / load_duration);
 
     delete db;
   }
@@ -296,7 +296,7 @@ int ycsb_test(const int argc, const char *argv[]) {
     ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, true);
     if (!db) {
       //cout << "Unknown database name " << props["dbname"] << endl;
-      sgx_print("Unknown database name %s\n", props["dbname"]);
+      sgx_printf("Unknown database name %s\n", props["dbname"]);
       exit(__LINE__);
     }
 
@@ -308,7 +308,7 @@ int ycsb_test(const int argc, const char *argv[]) {
     timer.Start();
     {
       //cerr << "# Transaction count:\t" << total_ops << endl;
-      sgx_print("# Transaction count:\t %lu\n", total_ops);
+      sgx_printf("# Transaction count:\t %lu\n", total_ops);
       uint64_t run_progress = 0;
       uint64_t last_printed = 0;
       for (unsigned int i = 0; i < num_threads; ++i) {
@@ -333,15 +333,15 @@ int ycsb_test(const int argc, const char *argv[]) {
       }
       if (pmode != no_progress) {
         //cout << "\n";
-        sgx_print("\n");
+        sgx_printf("\n");
       }
     }
     double run_duration = timer.End();
 
 
-    sgx_print("# Transaction throughput (KTPS)\n");
-    sgx_print("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
-    sgx_print("Throughput\t=%f\n", sum * 1e6 / run_duration);
+    sgx_printf("# Transaction throughput (KTPS)\n");
+    sgx_printf("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], workload.filename, num_threads, run_duration);
+    sgx_printf("Throughput\t=%f\n", sum * 1e6 / run_duration);
 
     //cerr << "# Transaction throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
@@ -386,7 +386,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
     } else if (strcmp(argv[argindex], "-no-filter") == 0) {
       // this is splinterdb exclusive, assert that the db is splinterdb
       if (props["dbname"] != "authbekv") {
-        sgx_print("Option -no-filter is only valid for SplinterDB\n");
+        sgx_printf("Option -no-filter is only valid for SplinterDB\n");
         UsageMessage(argv[0]);
         exit(__LINE__);
       }
@@ -394,7 +394,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       argindex++;
     } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
       if (props["dbname"] != "authbekv") {
-        sgx_print("Option -attack-mode is only valid for SplinterDB\n");
+        sgx_printf("Option -attack-mode is only valid for SplinterDB\n");
         UsageMessage(argv[0]);
         exit(__LINE__);
       }
@@ -448,7 +448,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       workload.filename.assign(argv[argindex]);
       //ifstream input(argv[argindex]);
       try {
-        sgx_print("%s load file %s\n", __func__, argv[argindex]);
+        sgx_printf("%s load file %s\n", __func__, argv[argindex]);
         int pos = std::string(argv[argindex]).find("/");
         if (pos == std::string::npos) {
           exit(__LINE__);
@@ -456,7 +456,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         std::string spec_name = std::string(argv[argindex]).substr(pos+1);
         workload.props.Load(spec_name);
       } catch (const string &message) {
-        sgx_print("%s\n", message);
+        sgx_printf("%s\n", message);
         exit(__LINE__);
       }
       //input.close();
@@ -499,7 +499,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       argindex++;
     } else {
       //cout << "Unknown option '" << argv[argindex] << "'" << endl;
-      sgx_print("Unknown option '%s'", argv[argindex]);
+      sgx_printf("Unknown option '%s'", argv[argindex]);
       exit(__LINE__);
     }
   }

@@ -1,4 +1,5 @@
 #include "sgx_tcrypto.h"
+#include "openssl/evp.h"
 #include "sig.h"
 #include "platform.h"
 #include "ref.h"
@@ -15,9 +16,11 @@ uint64 hash_compute_filter_count;
 uint64 hash_compute_cow_btree_pack_count;
 uint64 total_ns_compute_hash;
 
-static const sgx_aes_gcm_128bit_key_t aes_key = {
+static uint8_t aes_key[32] = {
    '0','1','2','3','4','5','6','7',
    '8','9','a','b','c','d','e','f',
+   'A','B','C','D','E','F','G','H',
+   'a','b','c','d','x','y','z','!'
 };
 
 void init_hash_counters() {
@@ -46,44 +49,75 @@ int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
                  unsigned char *ciphertext,
                  const unsigned char *aad, const unsigned int aad_len)
 {
+   EVP_CIPHER_CTX *ctx = NULL;
+   int len = 0;
+   int ciphertext_len = 0;
    int ret = -1;
    unsigned char local_cipher[4096];
    unsigned char *out = ciphertext;
 
    if (out == NULL) {
-      if (plaintext_len > sizeof(local_cipher)) {
-         platform_default_log("Error: plaintext_len exceeds local buffer\n");
-         return ret;
-      }
+      platform_assert(plaintext_len <= sizeof(local_cipher));
       out = local_cipher;
    }
 
-   if (iv_len != 12) {
-      platform_default_log("Error: GCM expects 12-byte IV\n");
+   // Init context
+   if (!(ctx = EVP_CIPHER_CTX_new())) {
+      platform_default_log("Error: Failed to create cipher context\n");
       return ret;
    }
 
-   sgx_aes_gcm_128bit_tag_t mac;
-   sgx_status_t st = sgx_rijndael128GCM_encrypt(
-      aes_key,
-      (const uint8_t *)plaintext, (uint32_t)plaintext_len,
-      (uint8_t *)out,
-      (const uint8_t *)iv, (uint32_t)iv_len,
-      aad,
-      (uint32_t)(aad ? aad_len : 0),
-      &mac
-   );
-   if (st != SGX_SUCCESS) {
-      platform_default_log("Error: sgx_rijndael128GCM_encrypt failed (0x%x)\n", st);
-      return ret;
+   // Initialize encryption operation with AES-256-GCM
+   if (EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
+      platform_default_log("Error: Failed to initialize encryption\n");
+      goto out;
    }
 
-   // Copy out tag
-   if (tag) {
-      memcpy(tag, &mac, HASH_SIZE);
+   // Set IV length
+   if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, iv_len, NULL) != 1) {
+      platform_default_log("Error: Failed to set IV length\n");
+      goto out;
    }
 
-   ret = (int)plaintext_len;
+   // Initialize key and IV
+   if (EVP_EncryptInit_ex(ctx, NULL, NULL, aes_key, iv) != 1) {
+      platform_default_log("Error: Failed to set key and IV\n");
+      goto out;
+   }
+
+   // Provide AAD
+   if (aad) {
+      if (EVP_EncryptUpdate(ctx, NULL, &len, aad, aad_len) != 1) {
+         platform_default_log("Error: Failed to process AAD\n");
+         goto out;
+      }
+   }
+
+   // Provide the plaintext to encrypt
+   if (EVP_EncryptUpdate(ctx, out, &len, plaintext, plaintext_len) != 1) {
+      platform_default_log("Error: Failed to encrypt plaintext\n");
+      goto out;
+   }
+   ciphertext_len = len;
+
+   // Finalize the encryption
+   if (EVP_EncryptFinal_ex(ctx, out + len, &len) != 1) {
+      platform_default_log("Error: Failed to finalize encryption\n");
+      goto out;
+   }
+   ciphertext_len += len;
+
+   // Get the authentication tag
+   if (tag && tag_len > 0) {
+      if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, tag_len, tag) != 1) {
+         platform_default_log("Error: Failed to get authentication tag\n");
+         goto out;
+      }
+   }
+   ret = ciphertext_len;
+
+out:
+   EVP_CIPHER_CTX_free(ctx);
    return ret;
 }
 
@@ -93,46 +127,76 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
                  unsigned char *plaintext,
                  const unsigned char *aad, unsigned int aad_len)
 {
+   EVP_CIPHER_CTX *ctx = NULL;
+   int len = 0;
+   int plaintext_len = 0;
    int ret = -1;
    unsigned char local_plain[4096];
    unsigned char *out = plaintext;
 
    if (out == NULL) {
-      if (ciphertext_len > sizeof(local_plain)) {
-         platform_default_log("Error: ciphertext_len exceeds local buffer\n");
-         return ret;
-      }
+      platform_assert(ciphertext_len <= sizeof(local_plain));
       out = local_plain;
    }
 
-   if (!tag) {
-      platform_default_log("Error: GCM decryption requires 16-byte tag\n");
+   // Init context
+   if (!(ctx = EVP_CIPHER_CTX_new())) {
+      platform_default_log("Error: Failed to create cipher context\n");
       return ret;
    }
 
-   sgx_aes_gcm_128bit_tag_t mac;
-   memcpy(&mac, tag, sizeof(mac));
-
-   sgx_status_t st = sgx_rijndael128GCM_decrypt(
-      aes_key,
-      (const uint8_t *)ciphertext, (uint32_t)ciphertext_len,
-      (uint8_t *)out,
-      (const uint8_t *)iv, (uint32_t)iv_len,
-      aad,
-      (uint32_t)(aad ? aad_len : 0),
-      &mac
-   );
-
-   if (st == SGX_SUCCESS) {
-      ret = (int)ciphertext_len; // plaintext length equals ciphertext length
-   } else if (st == SGX_ERROR_MAC_MISMATCH) {
-      platform_default_log("Tag verification failed (MAC mismatch)\n");
-      ret = -1;
-   } else {
-      platform_default_log("Error: sgx_rijndael128GCM_decrypt failed (0x%x)\n", st);
-      ret = -1;
+   // Initialize decryption operation with AES-256-GCM
+   if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
+      goto out;
    }
 
+   // Set IV length
+   if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, iv_len, NULL) != 1) {
+      goto out;
+   }
+
+   // Initialize key and IV
+   if (EVP_DecryptInit_ex(ctx, NULL, NULL, aes_key, iv) != 1) {
+      goto out;
+   }
+
+   // Provide AAD
+   if (aad) {
+      if (EVP_DecryptUpdate(ctx, NULL, &len, aad, aad_len) != 1) {
+         goto out;
+      }
+   }
+
+   // Provide the message to be decrypted
+   if (EVP_DecryptUpdate(ctx, out, &len, ciphertext, ciphertext_len) != 1) {
+      goto out;
+   }
+   plaintext_len = len;
+
+   if (tag) {
+      // Set expected tag value and verify
+      if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, (void *)tag) != 1) {
+         platform_default_log("Tag verification failed\n");
+         goto out;
+      }
+      ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
+      if (ret > 0) {
+         plaintext_len += len;
+         ret = plaintext_len;
+      } else {
+      }
+      goto out;
+   }
+
+   // No tag supplied; finalize without authentication
+   ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
+   if (ret > 0) {
+      plaintext_len += len;
+      ret = plaintext_len;
+   }
+
+out:
+   EVP_CIPHER_CTX_free(ctx);
    return ret;
 }
 
@@ -360,7 +424,7 @@ int encrypt_page_data(const char *plaintext_page,
       memcpy(encrypted_page, plaintext_page, HASH_SIZE + sizeof(uint64));
       memcpy(encrypted_page + page_size - IV_SIZE, plaintext_page + page_size - IV_SIZE, IV_SIZE);
 
-      // sgx_print("encrypt version %lu addr %lu\n", version, page_addr);
+      // sgx_printf("encrypt version %lu addr %lu\n", version, page_addr);
       goto out;
    }
 
@@ -442,7 +506,7 @@ int decrypt_page_data(const char *encrypted_page,
       );
       memcpy(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
       memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
-      // sgx_print("decrypt version %lu addr %lu\n", version, page_addr);
+      // sgx_printf("decrypt version %lu addr %lu\n", version, page_addr);
 
       goto out;
    }

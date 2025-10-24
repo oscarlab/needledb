@@ -54,8 +54,8 @@ static mpmc_queue_t*       untrusted_free_queue;
 
 #define BUF_SIZE 2048
 
-// sgx_print: Invokes OCALL to display the enclave buffer to the terminal
-int sgx_print(const char *fmt, ...) {
+// sgx_printf: Invokes OCALL to display the enclave buffer to the terminal
+int sgx_printf(const char *fmt, ...) {
   char buf[BUF_SIZE] = {'\0'};
   va_list ap;
   va_start(ap, fmt);
@@ -73,7 +73,7 @@ void authbekv_sleep(int sec) {
    ocall_sleep(sec);
 }
 
-void sgx_print_hex(const char* buf, int len) { ocall_print_hex(buf, len); }
+void sgx_printf_hex(const char* buf, int len) { ocall_print_hex(buf, len); }
 
 
 void dump_print(void) { platform_default_log("dump_print is called ...\n"); }
