@@ -205,6 +205,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
 
 void authbekv_deinit_untrusted_cache() {
    platform_status       rc = STATUS_OK;
+   cache_flush((cache*) g_cc);
    clockcache_deinit(g_cc);
    platform_free(g_hid, g_cc);
    rc_allocator_deinit(&g_al);
