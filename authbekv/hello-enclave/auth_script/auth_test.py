@@ -364,6 +364,14 @@ class AuthBEKVTester:
         
         return orig_byte
 
+    def is_fail(self, content: str) -> bool:
+        """Check if the content indicates a failure."""
+        if "Assertion failed" in content:
+            return True
+        if "super block auth failed" in content:
+            return True
+        return False
+
     def run_test(self):
         """Run the scan test with the corrupted database."""
         print("Testing the corrupted database...")
@@ -395,7 +403,7 @@ class AuthBEKVTester:
         # we check the failure by checking the result_file if there is Assertion failed in it
         with open(self.result_file, 'r') as f:
             content = f.read()
-            if "Assertion failed" in content:
+            if self.is_fail(content):
                 print("Splinter test failed as expected.")
                 return True
             else:
