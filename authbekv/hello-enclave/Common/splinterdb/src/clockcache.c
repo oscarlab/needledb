@@ -1734,7 +1734,6 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 #endif
 }
 
-
 /*
  *----------------------------------------------------------------------
  * clockcache_get_free_page --
@@ -1788,6 +1787,7 @@ clockcache_get_free_page(clockcache *cc,
                clockcache_inc_ref(cc, entry_no, tid);
             }
             entry->status = status;
+
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
 #ifdef SGX_TEST
             //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
@@ -2024,6 +2024,9 @@ clockcache_init(clockcache          *cc,   // OUT
    /* Separate ref counts for pins */
    cc->pincount =
       TYPED_ARRAY_ZALLOC(cc->heap_id, cc->pincount, cc->cfg->page_capacity);
+
+   /* initialize semaphore for async read */
+   platform_semaphore_init(&cc->sem, 0, platform_get_heap_id());
 
    /* The hands and associated page */
    cc->free_hand  = 0;
@@ -2499,6 +2502,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
    *page = &entry->page;
    return FALSE;
 }
+
 
 /*
  *----------------------------------------------------------------------

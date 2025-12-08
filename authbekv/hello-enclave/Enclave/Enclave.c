@@ -386,15 +386,15 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
      const char *argv_new[] = {"util_test"};
      rc = sgx_test_main(1, argv_new);
   } else if (!strncmp(argv[1], "--driver_test", sizeof("--driver_test"))) {
-     //rc = sgx_driver_test(argc - 1, argv + 1);
+     rc = sgx_driver_test(argc - 1, argv + 1);
   } else if (!strncmp(argv[1], "--splinter_test", sizeof("--splinter_test"))) {
      const char *argv_new[] = {"splinter_test"};
      rc = sgx_test_main(1, argv_new);
   } else if (!strncmp(argv[1], "--hash_bench", sizeof("--hash_bench"))) {
      hash_bench();
      rc = 0;
-   } else if (!strncmp(argv[1], "--scan_test", sizeof("--scan_test"))) {
-      rc = ycsb_scan_test(argc - 2, &argv[2], argv[2]);
+  } else if (!strncmp(argv[1], "--scan_test", sizeof("--scan_test"))) {
+     rc = ycsb_scan_test(argc - 2, &argv[2], argv[2]);
   } else {
      platform_default_log("Fail to run this test: %s\n", argv[1]);
   }

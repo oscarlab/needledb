@@ -25,6 +25,7 @@ typedef struct shard_log_config {
    cache_config *cache_cfg;
    data_config  *data_cfg;
    uint64        seed;
+   bool          authentication_debug_mode;
    // data config of point message tree
 } shard_log_config;
 
@@ -47,6 +48,7 @@ typedef struct shard_log {
    uint64                addr;
    uint64                meta_head;
    uint64                magic;
+   bool                  used;
 } shard_log;
 
 typedef struct log_entry log_entry;
@@ -69,7 +71,7 @@ typedef struct shard_log_iterator {
 typedef struct ONDISK shard_log_hdr {
    checksum128 checksum;
    uint64      magic;
-   uint64      next_extent_addr;
+   uint64      next_log_page_addr;
    uint16      num_entries;
 } shard_log_hdr;
 
@@ -93,7 +95,9 @@ shard_log_iterator_deinit(platform_heap_id hid, shard_log_iterator *itor);
 void
 shard_log_config_init(shard_log_config *log_cfg,
                       cache_config     *cache_cfg,
-                      data_config      *data_cfg);
+                      data_config      *data_cfg,
+                      bool               authentication_debug_mode);
+
 void
 shard_log_print(shard_log *log);
 

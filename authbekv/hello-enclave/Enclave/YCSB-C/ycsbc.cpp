@@ -394,7 +394,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       argindex++;
     } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
       if (props["dbname"] != "authbekv") {
-        sgx_print("Option -attack-mode is only valid for SplinterDB\n");
+        sgx_print("Option -authentication-debug-mode is only valid for SplinterDB\n");
         UsageMessage(argv[0]);
         exit(__LINE__);
       }
