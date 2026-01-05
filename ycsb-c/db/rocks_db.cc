@@ -7,9 +7,13 @@
 //
 
 #include "db/rocks_db.h"
+#include <cstdlib>
+#include <cstdint>
 #include <string>
 #include <vector>
+#include <rocksdb/cache.h>
 #include <rocksdb/convenience.h>
+#include <rocksdb/table.h>
 #include <rocksdb/utilities/options_util.h>
 
 using std::string;
@@ -51,6 +55,29 @@ void RocksDB::InitializeOptions(utils::Properties &props)
   rocksdb::Options new_options;
   assert(GetDBOptionsFromMap(copts, options, options_map, &new_options) == rocksdb::Status::OK());
   options = new_options;
+  // Configure block cache (default 2GB unless overridden via properties).
+  uint64_t block_cache_size_bytes = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+  const std::string block_cache_size_override =
+      props.GetProperty("rocksdb.block_cache_size_bytes");
+  if (!block_cache_size_override.empty()) {
+    char *end = nullptr;
+    const unsigned long long parsed = std::strtoull(block_cache_size_override.c_str(), &end, 10);
+    if (end != block_cache_size_override.c_str() && *end == '\0') {
+      block_cache_size_bytes = static_cast<uint64_t>(parsed);
+    } else {
+      std::cout << "Invalid rocksdb.block_cache_size_bytes=" << block_cache_size_override
+                << ", using default " << block_cache_size_bytes << std::endl;
+    }
+  }
+  rocksdb::BlockBasedTableOptions table_options;
+  if (options.table_factory) {
+    const auto *existing = options.table_factory->GetOptions<rocksdb::BlockBasedTableOptions>();
+    if (existing != nullptr) {
+      table_options = *existing;
+    }
+  }
+  table_options.block_cache = rocksdb::NewLRUCache(block_cache_size_bytes);
+  options.table_factory.reset(rocksdb::NewBlockBasedTableFactory(table_options));
 }
 
   RocksDB::RocksDB(utils::Properties &props, bool preloaded)
@@ -70,6 +97,13 @@ RocksDB::~RocksDB()
 
 void RocksDB::Init()
 {
+  uint64_t cap = 0;
+  uint64_t usage = 0;
+  if (db->GetIntProperty("rocksdb.block-cache-capacity", &cap) &&
+      db->GetIntProperty("rocksdb.block-cache-usage", &usage)) {
+    std::cout << "Block cache capacity: " << cap
+              << " bytes, current usage: " << usage << " bytes" << std::endl;
+  }
 }
 
 void RocksDB::Close()
