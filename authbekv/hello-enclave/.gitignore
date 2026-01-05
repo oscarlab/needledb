@@ -3,3 +3,4 @@ app
 results
 rocksdb.db
 splinterdb.db
+artifact_evaluation_out
