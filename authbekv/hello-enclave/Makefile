@@ -5,8 +5,8 @@ SGX_MODE ?= HW
 SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
 
-# For debugging in SGX, this must be -O0
-SGX_COMMON_CFLAGS += -O1 -Werror -g
+# Enable tcmalloc allocator in enclave (1 = on, 0 = off)
+TCMALLOC ?= 1
 
 ifeq ($(shell getconf LONG_BIT), 32)
 	SGX_ARCH := x86
@@ -26,6 +26,8 @@ else
 	SGX_EDGER8R := $(SGX_SDK)/bin/x64/sgx_edger8r
 	SGX_SSL := /opt/intel/sgxssl
 endif
+
+SGX_COMMON_CFLAGS += -Ofast -g
 
 ifeq ($(SGX_DEBUG), 1)
 ifeq ($(SGX_PRERELEASE), 1)
@@ -64,7 +66,7 @@ App_C_Files := $(wildcard Common/splinterdb/src/*.c) $(wildcard Common/splinterd
 
 App_C_Flags := $(SGX_COMMON_CFLAGS) -fPIC -Wno-attributes $(App_Include_Paths) -D_GNU_SOURCE \
                          -march=native \
-                        -DSPLINTER_DEBUG  -Werror -g \
+                      	 -Werror -g \
 			-DSPLINTERDB_PLATFORM_DIR=platform_linux $(GIT_VERSION_CFLAGS)
 
 
@@ -125,7 +127,6 @@ Enclave_Include_Paths := -include "tsgxsslio.h" \
        	-I$(SGX_SDK)/include/libcxx \
         -IEnclave/platform_sgx \
         -IEnclave/sort_r \
-        -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
         -I/usr/lib/gcc/x86_64-linux-gnu/13/include \
 	-ICommon/async \
 	-ICommon/lockfree_queue \
@@ -192,8 +193,16 @@ Enclave_C_Files := Enclave/src/clockcache.c \
 Enclave_C_Flags := $(SGX_COMMON_CFLAGS) -march=native -nostdinc -fcommon -fvisibility=hidden -fpie -fstack-protector $(Enclave_Include_Paths) \
 	-DSGX_MEMTABLE -DSGX_MEMTABLE_DEBUG -DSGX_CODE -DSPLINTERDB_PLATFORM_DIR=platform_sgx $(GIT_VERSION_CFLAGS)
 Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
+
+# Optional tcmalloc flags
+Enclave_TCMALLOC_Flags :=
+ifeq ($(TCMALLOC),1)
+Enclave_TCMALLOC_Flags := -Wl,--whole-archive -lsgx_tcmalloc -Wl,--no-whole-archive
+endif
+
 Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefaultlibs -nostartfiles -L$(SGX_LIBRARY_PATH) \
 	-Wl,--whole-archive -l$(Trts_Library_Name) -Wl,--no-whole-archive \
+	$(Enclave_TCMALLOC_Flags) \
 	-Wl,--start-group -lsgx_tstdc -lsgx_tcxx -l$(Crypto_Library_Name) -l$(Service_Library_Name) -Wl,--end-group \
         -L/opt/intel/sgxssl/lib64  -Wl,--whole-archive -lsgx_tsgxssl -Wl,--no-whole-archive -lsgx_tsgxssl_crypto -lsgx_pthread  -lsgx_tstdc \
 	-Wl,-Bstatic -Wl,-Bsymbolic -Wl,--no-undefined \
