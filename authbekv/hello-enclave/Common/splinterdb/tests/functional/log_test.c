@@ -9,7 +9,9 @@
 #include "platform.h"
 
 #include "log.h"
+#include "platform_inline.h"
 #include "shard_log.h"
+#include "mini_allocator.h"
 #include "io.h"
 #include "allocator.h"
 #include "rc_allocator.h"
@@ -19,6 +21,13 @@
 #include "test.h"
 
 #include "poison.h"
+
+typedef struct ONDISK mini_meta_hdr {
+   uint64 next_meta_addr;
+   uint64 pos;
+   uint32 num_entries;
+   char   entry_buffer[];
+} mini_meta_hdr;
 
 int
 test_log_crash(clockcache             *cc,
@@ -59,15 +68,37 @@ test_log_crash(clockcache             *cc,
    magic = log_magic(logh);
 
    merge_accumulator_init(&msg, hid);
+   page_reference ref = { .addr = log->meta_head };
+   page_handle* meta_page = cache_get_no_auth((cache*)cc, &ref, TRUE, PAGE_TYPE_LOG);
 
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("before write ref count: %u, num_entries: %lu\n", allocator_get_ref(((mini_allocator*)(&log->mini))->al,
+                                                               log->meta_head), 
+                                                               ((mini_meta_hdr*)(meta_page->data))->num_entries);
+   }
+
+   cache_unget((cache*)cc, meta_page);
    for (i = 0; i < num_entries; i++) {
       test_key(keybuffer, TEST_RANDOM, i, 0, 0, cfg->data_cfg->key_size, 0);
       generate_test_message(gen, i, &msg);
       slice skey = slice_create(1 + (i % cfg->data_cfg->key_size), keybuffer);
       log_write(logh, skey, merge_accumulator_to_message(&msg), i);
    }
-
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("log_test_basic: wrote %lu entries\n", num_entries);
+      platform_default_log("log addr: %lu, magic: %lu\n", log->addr, log->magic);
+   }
+   ref = (page_reference){ .addr = log->meta_head };
+   meta_page = cache_get_no_auth((cache*)cc, &ref, TRUE, PAGE_TYPE_LOG);
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("before crash ref count: %u, num_entries: %lu\n", allocator_get_ref(((mini_allocator*)(&log->mini))->al,
+                                                               log->meta_head), 
+                                                               ((mini_meta_hdr*)(meta_page->data))->num_entries);
+      platform_default_log("pointer to meta_page data: %lu\n", (uint64)(meta_page->data));
+   }
+   cache_unget((cache*)cc, meta_page);
    if (crash) {
+      cache_flush((cache*)cc);
       clockcache_deinit(cc);
       rc = clockcache_init(cc,
                            cache_cfg,
@@ -80,12 +111,28 @@ test_log_crash(clockcache             *cc,
                            platform_get_module_id());
       platform_assert_status_ok(rc);
    }
-
+   ref = (page_reference){ .addr = log->meta_head };
+   meta_page = cache_get_no_auth((cache*)cc, &ref, TRUE, PAGE_TYPE_LOG);
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("after crash, ref count: %u, num_entries: %lu\n", allocator_get_ref(((mini_allocator*)(&log->mini))->al,
+                                                               log->meta_head), ((mini_meta_hdr*)(meta_page->data))->num_entries);
+      platform_default_log("pointer to meta_page data: %lu\n", (uint64)(meta_page->data));
+      platform_default_log("log_test_basic: re-initialized clockcache\n");
+   }
+   cache_unget((cache*)cc, meta_page);
+   // log_valid((cache *)cc, (log_config *)cfg, hid);
    rc = shard_log_iterator_init((cache *)cc, cfg, hid, addr, magic, &itor);
+   if (!SUCCESS(rc)) {
+      platform_default_log("log_test_basic: shard_log_iterator_init failed: %s\n",
+                           platform_status_to_string(rc));
+   }
    platform_assert_status_ok(rc);
    itorh = (iterator *)&itor;
 
    iterator_at_end(itorh, &at_end);
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("log_test_basic: iterator initialized, at_end=%d\n", at_end);
+   }
    for (i = 0; i < num_entries && !at_end; i++) {
       test_key(keybuffer, TEST_RANDOM, i, 0, 0, cfg->data_cfg->key_size, 0);
       generate_test_message(gen, i, &msg);
@@ -111,7 +158,13 @@ test_log_crash(clockcache             *cc,
    platform_default_log("log returned %lu of %lu entries\n", i, num_entries);
 
    shard_log_iterator_deinit(hid, &itor);
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("log_test_basic: iterator deinitialized\n");
+   }
    shard_log_zap(log);
+   if (cfg->authentication_debug_mode) {
+      platform_default_log("log_test_basic: log zapped\n");
+   }
 
    return 0;
 }

@@ -1734,7 +1734,6 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
 #endif
 }
 
-
 /*
  *----------------------------------------------------------------------
  * clockcache_get_free_page --
@@ -1788,6 +1787,7 @@ clockcache_get_free_page(clockcache *cc,
                clockcache_inc_ref(cc, entry_no, tid);
             }
             entry->status = status;
+
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
 #ifdef SGX_TEST
             //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
@@ -2024,6 +2024,9 @@ clockcache_init(clockcache          *cc,   // OUT
    /* Separate ref counts for pins */
    cc->pincount =
       TYPED_ARRAY_ZALLOC(cc->heap_id, cc->pincount, cc->cfg->page_capacity);
+
+   /* initialize semaphore for async read */
+   platform_semaphore_init(&cc->sem, 0, platform_get_heap_id());
 
    /* The hands and associated page */
    cc->free_hand  = 0;
@@ -2499,6 +2502,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
    *page = &entry->page;
    return FALSE;
 }
+
 
 /*
  *----------------------------------------------------------------------
@@ -3707,3 +3711,332 @@ uint64 clockcache_load_untrusted_entry(clockcache *cc, unsigned long addr) {
                   
    return entry_number;
 }
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_prefetch_callback --
+ *
+ *      Internal callback function to clean up after prefetching a collection
+ *      of pages from the device.
+ *----------------------------------------------------------------------
+ */
+#if defined(__has_feature)
+#   if __has_feature(memory_sanitizer)
+__attribute__((no_sanitize("memory")))
+#   endif
+#endif
+void
+clockcache_prefetch_callback_with_semaphore(void           *metadata,
+                             struct iovec   *iovec,
+                             uint64          count,
+                             platform_status status)
+{
+   clockcache       *cc        = *(clockcache **)metadata;
+   page_type         type      = PAGE_TYPE_INVALID;
+   debug_only uint64 last_addr = CC_UNMAPPED_ADDR;
+
+   platform_assert_status_ok(status);
+   platform_assert(count > 0);
+   platform_assert(count <= cc->cfg->pages_per_extent);
+
+   for (uint64 page_off = 0; page_off < count; page_off++) {
+      uint64 entry_no =
+         clockcache_data_to_entry_number(cc, (char *)iovec[page_off].iov_base);
+      clockcache_entry *entry = &cc->entry[entry_no];
+      if (page_off != 0) {
+         debug_assert(type == entry->type);
+      } else {
+         type = entry->type;
+      }
+      debug_only uint32 was_loading =
+         clockcache_clear_flag(cc, entry_no, CC_LOADING);
+      debug_assert(was_loading);
+
+      debug_code(int64 addr = entry->page.disk_addr);
+      debug_assert(addr != CC_UNMAPPED_ADDR);
+      debug_assert(last_addr == CC_UNMAPPED_ADDR
+                   || addr == last_addr + clockcache_page_size(cc));
+      debug_code(last_addr = addr);
+      debug_assert(entry_no == clockcache_lookup(cc, addr));
+   }
+
+   platform_semaphore_post(&cc->sem);
+
+   if (cc->cfg->use_stats) {
+      threadid tid = platform_get_tid();
+      cc->stats[tid].page_reads[type] += count;
+      cc->stats[tid].prefetches_issued[type]++;
+   }
+}
+
+/*
+ *-----------------------------------------------------------------------------
+ * clockcache_prefetch --
+ *
+ *      prefetch asynchronously loads the extent with given base address
+ *-----------------------------------------------------------------------------
+ */
+int
+clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 num_page, page_type type)
+{
+   int ret = 0;
+   io_async_req *req;
+   struct iovec *iovec;
+   uint64        pages_in_req     = 0;
+   uint64        req_start_addr   = CC_UNMAPPED_ADDR;
+   threadid      tid              = platform_get_tid();
+
+   for (uint64 page_off = 0; page_off < num_page; page_off++) {
+      uint64 addr = base_addr + clockcache_multiply_by_page_size(cc, page_off);
+      uint64 entry_no = clockcache_lookup(cc, addr);
+      get_rc get_read_rc;
+      if (entry_no != CC_UNMAPPED_ENTRY) {
+         clockcache_record_backtrace(cc, entry_no);
+         get_read_rc = clockcache_try_get_read(cc, entry_no, TRUE);
+      } else {
+         get_read_rc = GET_RC_EVICTED;
+      }
+
+      switch (get_read_rc) {
+         case GET_RC_SUCCESS:
+            clockcache_dec_ref(cc, entry_no, tid);
+            // fallthrough
+         case GET_RC_CONFLICT:
+            // in cache, issue IO req if started
+            if (pages_in_req != 0) {
+               req->bytes = clockcache_multiply_by_page_size(cc, pages_in_req);
+               platform_status rc = io_read_async(cc->io,
+                                                  req,
+                                                  clockcache_prefetch_callback_with_semaphore,
+                                                  pages_in_req,
+                                                  req_start_addr);
+               platform_assert_status_ok(rc);
+               ret += 1;
+               pages_in_req   = 0;
+               req_start_addr = CC_UNMAPPED_ADDR;
+            }
+            clockcache_log(addr,
+                           entry_no,
+                           "prefetch (cached): entry %lu addr %lu\n",
+                           entry_no,
+                           addr);
+            break;
+         case GET_RC_EVICTED:
+         {
+            // need to prefetch
+            uint64 free_entry_no = clockcache_get_free_page(
+               cc, CC_READ_LOADING_STATUS, FALSE, TRUE);
+            clockcache_entry *entry = &cc->entry[free_entry_no];
+            entry->page.disk_addr   = addr;
+            entry->type             = type;
+            uint64 lookup_no        = clockcache_divide_by_page_size(cc, addr);
+            if (iceberg_insert(&cc->lookup, lookup_no, free_entry_no))
+            {
+               if (pages_in_req == 0) {
+                  debug_assert(req_start_addr == CC_UNMAPPED_ADDR);
+                  // start a new IO req
+                  req                          = io_get_async_req(cc->io, TRUE);
+                  void *req_metadata           = io_get_metadata(cc->io, req);
+                  *(clockcache **)req_metadata = cc;
+                  iovec                        = io_get_iovec(cc->io, req);
+                  req_start_addr               = addr;
+               }
+               iovec[pages_in_req++].iov_base = entry->page.data;
+               clockcache_log(addr,
+                              entry_no,
+                              "prefetch (load): entry %lu addr %lu\n",
+                              entry_no,
+                              addr);
+               // Need to reset the hash to zero
+               // for the prefetched pages
+               memset(entry->sig, 0, HASH_SIZE);
+            } else {
+               /*
+                * someone else is already loading this page, release the free
+                * entry and retry
+                */
+               entry->page.disk_addr = CC_UNMAPPED_ADDR;
+               entry->status         = CC_FREE_STATUS;
+               // Need to reset the hash to zero
+               // for the prefetched pages
+               memset(entry->sig, 0, HASH_SIZE);
+               page_off--;
+            }
+            break;
+         }
+         default:
+            platform_assert(0);
+      }
+   }
+   // issue IO req if started
+   if (pages_in_req != 0) {
+      req->bytes         = clockcache_multiply_by_page_size(cc, pages_in_req);
+      platform_status rc = io_read_async(cc->io,
+                                         req,
+                                         clockcache_prefetch_callback_with_semaphore,
+                                         pages_in_req,
+                                         req_start_addr);
+      pages_in_req       = 0;
+      req_start_addr     = CC_UNMAPPED_ADDR;
+      platform_assert_status_ok(rc);
+      ret += 1;
+   }
+
+   return ret;
+}
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_get_claim_lock_for_overwrite_internal --
+ *
+ *      Basically clockcache_get_internal, but we never fetch from disk
+ * 
+ *      This is because calling this function means that enclave has a
+ *      copy of the page, which is the newest, and enclave wants to write
+ *      it to disk. There is no need to fetch from disk because it is going
+ *      to be overwritten anyways. 
+ *----------------------------------------------------------------------
+ */
+static bool
+clockcache_get_claim_lock_for_overwrite_internal(clockcache   *cc,        // IN
+                        page_reference *ref,     // IN
+                        page_type     type,      // IN
+                        page_handle **page)      // OUT
+{
+   platform_assert(ref != NULL);
+   uint64 addr = ref->addr;
+   debug_assert(addr % clockcache_page_size(cc) == 0);
+   uint64 entry_number = CC_UNMAPPED_ENTRY;
+   uint64            lookup_no    = clockcache_divide_by_page_size(cc, addr);
+   debug_only uint64 base_addr    = clockcache_extent_base_addr(cc, addr);
+   (void)base_addr;
+   const threadid    tid          = platform_get_tid();
+   clockcache_entry *entry;
+   platform_status   status;
+   uint64            start, elapsed;
+   int               r;
+
+   // We expect entry_number to be valid, but it's still validated below
+   // in case some arithmetic goes wrong.
+   entry_number = clockcache_lookup(cc, addr);
+
+   if (entry_number != CC_UNMAPPED_ENTRY) {
+      if (clockcache_get_read(cc, entry_number) != GET_RC_SUCCESS) {
+         // this means we raced with eviction, start over
+         clockcache_log(addr,
+                        entry_number,
+                        "get (eviction race): entry %lu addr %lu\n",
+                        entry_number,
+                        addr);
+         return TRUE;
+      }
+      if (clockcache_get_entry(cc, entry_number)->page.disk_addr != addr) {
+         // this also means we raced with eviction and really lost
+         clockcache_dec_ref(cc, entry_number, tid);
+         return TRUE;
+      }
+
+      while (clockcache_test_flag(cc, entry_number, CC_LOADING)) {
+         clockcache_wait(cc);
+      }
+
+      entry = clockcache_get_entry(cc, entry_number);
+
+      if (cc->cfg->use_stats) {
+         cc->stats[tid].cache_hits[type]++;
+      }
+      clockcache_log(addr,
+                     entry_number,
+                     "get (cached): entry %lu addr %lu rc %u\n",
+                     entry_number,
+                     addr,
+                     clockcache_get_ref(cc, entry_number, tid));
+      *page = &entry->page;
+
+      bool ret = clockcache_claim(cc, *page);
+      // Cache_claim should always succeed.
+      // We have corresponding page write-locked in trusted cache,
+      // which means that no other threads can contend for claim.
+      platform_assert(ret); 
+      clockcache_lock(cc, *page);
+
+      return FALSE;
+   }
+
+   /*
+    * If a matching entry was not found, evict a page and load the requested
+    * page from disk.
+    */
+   entry_number = clockcache_get_free_page(cc,
+                                           CC_ALLOC_STATUS,
+                                           TRUE,  // refcount
+                                           TRUE); // blocking
+   entry        = clockcache_get_entry(cc, entry_number);
+   /*
+    * If someone else is loading the page and has reserved the lookup, let them
+    * do it.
+    */
+   if (!iceberg_insert(&cc->lookup, lookup_no, entry_number))
+   {
+      clockcache_dec_ref(cc, entry_number, tid);
+      entry->status = CC_FREE_STATUS;
+      memset(entry->sig, 0, HASH_SIZE);
+      clockcache_log(addr,
+                     entry_number,
+                     "get abort: entry: %lu addr: %lu\n",
+                     entry_number,
+                     addr);
+      return TRUE;
+   }
+
+   /* Set up the page */
+   entry->page.disk_addr = addr;
+   if (cc->cfg->use_stats) {
+      start = platform_get_timestamp();
+   }
+   if (cc->cfg->use_stats) {
+      elapsed = platform_timestamp_elapsed(start);
+      cc->stats[tid].cache_misses[type]++;
+      cc->stats[tid].page_reads[type]++;
+      cc->stats[tid].cache_miss_time_ns[type] += elapsed;
+   }
+
+   clockcache_log(addr,
+                  entry_number,
+                  "get (load): entry %lu addr %lu\n",
+                  entry_number,
+                  addr);
+
+   *page = &entry->page;
+   return FALSE;
+}
+
+/*
+ *----------------------------------------------------------------------
+ * clockcache_get_claim_lock_for_overwrite --
+ *
+ *      Returns a pointer to the page_handle for the page with address addr.
+ *      
+ *      Read, claim and write lock will all be held by the caller thread.
+ *----------------------------------------------------------------------
+ */
+page_handle *
+clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, page_type type)
+{
+   bool         retry;
+   page_handle *handle;
+
+   debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
+                || type == PAGE_TYPE_MEMTABLE
+                || type == PAGE_TYPE_LOCK_NO_DATA);
+   while (1) {
+      retry = clockcache_get_claim_lock_for_overwrite_internal(cc, ref, type, &handle);
+      if (!retry) {
+         if (cc->cfg->authentication_debug_mode) 
+            platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
+                                 type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
+         return handle;
+      }
+   }
+}
+

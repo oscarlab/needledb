@@ -3949,4 +3949,3 @@ clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threa
 
    clockcache_dec_ref(untrusted_cc, entry_number, tid);
 }
-
