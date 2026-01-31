@@ -75,8 +75,8 @@ RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-quote-ex/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-uae-service/*.deb
 
 # Install SGX SSL Library
-RUN git clone https://github.com/intel/intel-sgx-ssl.git
-RUN cd intel-sgx-ssl/openssl_source && wget https://github.com/openssl/openssl/releases/download/openssl-3.1.8/openssl-3.1.8.tar.gz
-RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all FIPS=1 && make install
+RUN git clone https://github.com/intel/intel-sgx-ssl.git && cd intel-sgx-ssl && git pull
+RUN cd intel-sgx-ssl/openssl_source && wget https://github.com/openssl/openssl/releases/download/openssl-3.0.17/openssl-3.0.17.tar.gz
+RUN cd intel-sgx-ssl/Linux && source /opt/intel/sgxsdk/environment && make all && make install
 
 CMD ["bash"]

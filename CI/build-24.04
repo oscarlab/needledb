@@ -62,6 +62,7 @@ pipeline {
         timeout(time: 20, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
+            set -e
             source /opt/intel/sgxsdk/environment
 
             echo "Running rc_allocator corruption test..."

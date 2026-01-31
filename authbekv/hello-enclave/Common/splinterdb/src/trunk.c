@@ -441,11 +441,13 @@ typedef struct ONDISK trunk_super_block {
    uint64      meta_tail;
    uint64      log_addr;
    uint64      log_meta_addr;
+   uint64      previous_log_magic;
    uint64      timestamp;
    uint64      latest_filter_id;
    uint64      latest_log_gen_id;
    bool        checkpointed;
    bool        dismounted;
+   bool        previous_log_used; // If false, don't validate
    //checksum128 checksum;
    char        hash[HASH_SIZE];
 } trunk_super_block;
@@ -801,6 +803,8 @@ trunk_set_super_block(trunk_handle *spl,
    if (spl->cfg.use_log) {
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
+      super->previous_log_magic = log_magic(spl->log);
+      super->previous_log_used = log_used(spl->log);
    }
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
@@ -7924,6 +7928,10 @@ trunk_mount(trunk_config     *cfg,
    uint64             latest_timestamp = 0;
    page_handle       *super_page;
    trunk_super_block *super = trunk_get_super_block_if_valid(spl, &super_page);
+   platform_default_log("log addr: %lu, log meta addr: %lu, log gen id: %lu\n",
+                        super->log_addr,
+                        super->log_meta_addr, 
+                        super->latest_log_gen_id);
    if (super != NULL) {
       if (super->dismounted && super->timestamp > latest_timestamp) {
          spl->root_ref   = super->root_ref;
@@ -7955,6 +7963,11 @@ trunk_mount(trunk_config     *cfg,
              PAGE_TYPE_TRUNK,
              FALSE);
    if (spl->cfg.use_log) {
+      if (super->previous_log_used) {
+         platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id, super->log_addr, super->previous_log_magic));
+      } else {
+         platform_default_log("Previous log not used, skipping validity check\n");
+      }
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
    }
@@ -8123,6 +8136,8 @@ trunk_dismount(trunk_handle *spl)
    trunk_prepare_for_shutdown(spl);
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
+
+
    // destroy trunk update lock
    platform_mutex_destroy(&spl->update_lock);
 
