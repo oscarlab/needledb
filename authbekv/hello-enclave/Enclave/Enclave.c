@@ -24,6 +24,7 @@
 #include "util.h"
 #include "poison.h"
 #include "async.h"
+#include "mpmc.h"
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -39,15 +40,17 @@ struct timer_dev *timer = NULL;
 extern void laio_callback(io_async_req *req);
 
 // Global variables
-static clockcache           g_untrusted_cc;
-static rc_allocator         g_untrusted_al;
+static rc_allocator*         g_untrusted_al;
 
 // For task_system initialization
 static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
-static async_write_param** untrusted_async_write_param_per_thread = NULL;
+static queue_entry*        untrusted_queue_entries;
+static mpmc_queue_t*       untrusted_submission_queue;
+static mpmc_queue_t*       untrusted_response_queue;
+static mpmc_queue_t*       untrusted_free_queue;
 
 // sgx_print: Invokes OCALL to display the enclave buffer to the terminal
 int sgx_print(const char *fmt, ...) {
@@ -111,12 +114,27 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
    void *untrusted_buf = NULL;
-   ret = ocall_pread(&read_bytes, &untrusted_buf, bytes, addr);
-   platform_assert(ret == SGX_SUCCESS);
-   platform_assert(read_bytes == bytes);
-   platform_assert(untrusted_buf != NULL);
-   memcpy(buf, untrusted_buf, bytes);
-   return bytes;
+   unsigned long total_read = 0;
+   unsigned long current_addr = addr;
+   char *dest_buf = (char *)buf;
+   const unsigned long CHUNK_SIZE = 4096;
+   
+   while (total_read < bytes) {
+       unsigned long bytes_to_read = (bytes - total_read > CHUNK_SIZE) ? 
+                                     CHUNK_SIZE : (bytes - total_read);
+       
+       ret = ocall_pread(&read_bytes, &untrusted_buf, bytes_to_read, current_addr);
+       platform_assert(ret == SGX_SUCCESS);
+       platform_assert(read_bytes == bytes_to_read);
+       platform_assert(untrusted_buf != NULL);
+       
+       memcpy(dest_buf + total_read, untrusted_buf, read_bytes);
+       
+       total_read += read_bytes;
+       current_addr += read_bytes;
+   }
+   
+   return total_read;
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
@@ -156,28 +174,76 @@ int authbekv_fs_pread_buffer_destroy(void) {
    return 0;
 }
 
-int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
-                               unsigned long *untrusted_al, // allocator pointer
-                               unsigned long *untrusted_ts, // task system pointer
-                               unsigned long *untrusted_async_write_params_per_thread) { // async param array pointer
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, // allocator pointer
+                               unsigned long *untrusted_ts) {  // task system pointer 
 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_cc, untrusted_al, untrusted_ts, untrusted_async_write_params_per_thread);
+   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
    platform_assert(ret == SGX_SUCCESS &&
-                   *untrusted_cc != 0 && *untrusted_al != 0 && *untrusted_ts != 0 && *untrusted_async_write_params_per_thread != 0);
+                    *untrusted_al != 0 && *untrusted_ts != 0);
+   platform_assert(untrusted_submission_queue != NULL && untrusted_response_queue != NULL && untrusted_free_queue != NULL && untrusted_queue_entries != NULL);
+
+   g_untrusted_al = (rc_allocator*)(*untrusted_al);
    return 0;
 }
 
-void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
-   untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
-   platform_assert(untrusted_async_write_param_per_thread != NULL);
+int authbekv_laio_cleanup(unsigned long count) {
+   uint64 index;
+   uint64 async_id = platform_get_async_id();
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
+
+   for (int i = 0; ((count == 0) || (i < count)); i++) {
+      int ret = mpmc_dequeue(untrusted_response_queue, 0, &index);
+      if(ret) {
+         queue_entry* entry = &untrusted_queue_entries[index]; 
+         io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+
+         if(entry->is_read) {
+            for(int i = 0; i < entry->count; i++) {
+               memcpy(req->iovec[i].iov_base, &entry->buffer[i * page_size], page_size);
+            }
+         }
+         laio_callback(req);
+         __sync_synchronize();
+         mpmc_enqueue(untrusted_free_queue, async_id, index);
+      } else {
+         break;
+      }
+   }
+
+   return 0;
 }
 
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
-   int ptr;
-   sgx_status_t status = ocall_fs_read_async(&ptr, req_ptr, count, addr);
-   platform_assert(status == SGX_SUCCESS && ptr == 0);
+   uint64 async_id = platform_get_async_id();
+   // platform_default_log("async id is set to be %lu\n");
+
+   uint64 index;
+   while(!mpmc_dequeue(untrusted_free_queue, async_id, &index)) {
+      authbekv_laio_cleanup(0);
+   }
+
+   queue_entry* entry = &untrusted_queue_entries[index]; 
+   io_async_req* req = (io_async_req*) req_ptr;
+
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
+   entry->is_read = TRUE; 
+   entry->count = count;
+   entry->addr  = addr;
+   entry->trusted_req_ptr = req_ptr;
+   entry->bytes = req->bytes;
+   for (int i = 0; i < count; i++) {
+      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
+   }
+   // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
+    __sync_synchronize();
+   bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
+   if(!ret) {
+      platform_default_log("failed enqueue at authbekv read async\n");
+      platform_assert(0);
+   }
+
    return 0;
 }
 
@@ -185,46 +251,76 @@ int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
 
-   threadid untrusted_tid = platform_get_tid_untrusted();
-   sgx_status_t status = ocall_fs_write_async(count, addr);
+   // threadid untrusted_tid = platform_get_tid_untrusted();
+   // sgx_status_t status = ocall_fs_write_async(count, addr);
 
-   platform_assert(status == SGX_SUCCESS);
+   // platform_assert(status == SGX_SUCCESS);
 
-   async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
+   // async_write_param *param = untrusted_async_write_param_per_thread[untrusted_tid];
    
-   const uint64 *addr_arr = param->addr_arr;
-   page_handle **handles = param->handle_arr;
-   clockcache *cc = (clockcache*)param->cc;
-   task_system *ts = param->ts;
+   // const uint64 *addr_arr = param->addr_arr;
+   // page_handle **handles = param->handle_arr;
+   // clockcache *cc = (clockcache*)param->cc;
+   // task_system *ts = param->ts;
 
-   io_async_req *req = (io_async_req *)req_ptr;
+   // io_async_req *req = (io_async_req *)req_ptr;
 
-   platform_assert(req->count == count);
+   // platform_assert(req->count == count);
+   uint64 async_id = platform_get_async_id();
+   // platform_default_log("async id is set to be %lu\n");
+
+   uint64 index;
+   while(!mpmc_dequeue(untrusted_free_queue, async_id, &index)) {
+      authbekv_laio_cleanup(0);
+   }
+
+   queue_entry* entry = &untrusted_queue_entries[index]; 
+   io_async_req* req = (io_async_req*) req_ptr;
+
+   uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
+   entry->is_read = FALSE; 
+   entry->count = count;
+   entry->addr  = addr;
+   entry->trusted_req_ptr = req_ptr;
+   entry->bytes = req->bytes;
    for (int i = 0; i < count; i++) {
-      memcpy(handles[i]->data, req->iovec[i].iov_base, cc->cfg->io_cfg->page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
+      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
    }
-   laio_callback(req);
-
-   for (int k = 0; k < count; k++) {
-      platform_assert(handles[k] != NULL);
-      clockcache_mark_dirty_from_enclave(cc, handles[k]);
-      clockcache_unlock_from_enclave(cc, handles[k]);
-      clockcache_unclaim_from_enclave(cc, handles[k]);
-      clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
+   // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
+    __sync_synchronize();
+   bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
+   if(!ret) {
+      platform_default_log("failed enqueue at authbekv read async\n");
+      platform_assert(0);
    }
+   // laio_callback(req);
 
-   return 0;
-}
+   // for (int k = 0; k < count; k++) {
+   //    platform_assert(handles[k] != NULL);
+   //    clockcache_mark_dirty_from_enclave(cc, handles[k]);
+   //    clockcache_unlock_from_enclave(cc, handles[k]);
+   //    clockcache_unclaim_from_enclave(cc, handles[k]);
+   //    clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
+   // }
 
-int authbekv_laio_cleanup(unsigned long count) {
-   sgx_status_t status = ocall_laio_cleanup(count);
-   platform_assert(status == SGX_SUCCESS);
    return 0;
 }
 
 int authbekv_laio_cleanup_all() {
-   sgx_status_t status = ocall_laio_cleanup_all();
-   platform_assert(status == SGX_SUCCESS);
+   platform_assert(0); // not used in current implementation
+   // platform_sleep(1000000);
+   // uint32 index;
+   // platform_assert(mpmc_dequeue(untrusted_submission_queue, 0, &index) == FALSE); // make sure submission queue is empty - it almost guaranteed to be empty but there is currently no hard guarantee.
+
+   // platform_default_log("Clearing up everything in untrusted queues!\n");
+   // while(mpmc_dequeue(untrusted_response_queue, 0, &index)) { // the correctness of this depends on if we have stopped all the producer threads
+   //    queue_entry* entry = &untrusted_queue_entries[index]; 
+   //    io_async_req* req = (io_async_req*) entry->trusted_req_ptr;
+   //    laio_callback(req);
+   //    mpmc_enqueue(untrusted_free_queue, 0, index);
+   // }
+
    return 0;
 }
 

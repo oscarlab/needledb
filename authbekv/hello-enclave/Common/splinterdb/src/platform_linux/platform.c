@@ -7,6 +7,8 @@
 #include <sys/mman.h>
 
 __thread threadid xxxtid;
+__thread uint64   producer_id;
+
 
 bool platform_use_hugetlb = FALSE;
 bool platform_use_mlock   = FALSE;

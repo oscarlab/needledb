@@ -5,6 +5,7 @@
 
 __thread threadid xxxtid;
 __thread threadid untrusted_tid;
+__thread uint64   async_id = 0;
 
 bool platform_use_hugetlb = FALSE;
 bool platform_use_mlock = FALSE;

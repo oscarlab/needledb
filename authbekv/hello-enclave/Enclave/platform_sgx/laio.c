@@ -31,10 +31,8 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
-extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, 
-                                      unsigned long *untrusted_al, 
-                                      unsigned long *untrusted_ts,
-                                      unsigned long *untrusted_async_write_params_per_thread);
+extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, 
+                                      unsigned long *untrusted_ts);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -62,7 +60,6 @@ static io_ops laio_ops = {
    .cleanup_all   = laio_cleanup_all,
 };
 
-static clockcache   *untrusted_cc;
 static rc_allocator *untrusted_al;
 static task_system  *untrusted_ts;
 
@@ -109,14 +106,9 @@ io_handle_init(laio_handle          *io,
    status = authbekv_fs_pread_buffer_setup();
    platform_assert(status == 0);
 
-   unsigned long untrusted_async_write_params_per_thread;
-   authbekv_get_untrusted_ptr((unsigned long *)&untrusted_cc,
-                              (unsigned long *)&untrusted_al,
-                              (unsigned long *)&untrusted_ts,
-                              (unsigned long *)&untrusted_async_write_params_per_thread);
-   platform_assert(untrusted_cc != NULL && untrusted_al != NULL && untrusted_ts != NULL);
-
-   authbekv_set_async_write_param_pointer(untrusted_async_write_params_per_thread);
+   authbekv_get_untrusted_ptr((unsigned long *)&untrusted_al,
+                              (unsigned long *)&untrusted_ts);
+   platform_assert(untrusted_al != NULL && untrusted_ts != NULL);
 
    return STATUS_OK;
 }
@@ -151,14 +143,7 @@ laio_read(io_handle *ioh,
    io = (laio_handle *)ioh;
    threadid tid = platform_get_tid_untrusted();
 
-   // ret is page_size if succeed, 0 if fail.
-   ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
-   if (bytes - ret != 0) {
-      // Case 1: ret = page_size, then we are reading remaining page
-      // Case 2: ret = 0, then we are still reading all pages
-      // ret will be equal to bytes in both cases
-      ret += authbekv_fs_pread(buf + ret, bytes - ret, addr + ret);
-   }
+   ret += authbekv_fs_pread(buf, bytes, addr);
 
    // platform_assert(ret == bytes); // authbekv_fs_pread already checks if return value is valid
    return STATUS_OK;
@@ -212,11 +197,11 @@ laio_get_async_req(io_handle *ioh, bool blocking)
          }
          io->req_hand[tid] = __sync_fetch_and_add(&io->req_hand_base, 32)
             % io->cfg->async_queue_size;
-         laio_cleanup(ioh, 0);
+         authbekv_laio_cleanup(0);
       }
       req = laio_get_kth_req(io, io->req_hand[tid]++);
       if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE)) {
-	return req;
+	      return req;
       }
    }
    // should not get here
@@ -241,6 +226,7 @@ void laio_callback(io_async_req *req)
 {
    //platform_default_log("%s is called\n", __func__);
    platform_status status = STATUS_OK;
+   platform_assert(req->callback != NULL);
    req->callback(req->metadata, req->iovec, req->count, status);
    req->busy = FALSE;
 }
@@ -298,8 +284,8 @@ laio_cleanup(io_handle *ioh,
    uint64          i;
 #endif
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
-   // status = authbekv_laio_cleanup(count);
-   // platform_assert(status == 0);
+   status = authbekv_laio_cleanup(count);
+   platform_assert(status == 0);
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 
 #if 0
@@ -322,6 +308,25 @@ laio_cleanup(io_handle *ioh,
 void
 laio_cleanup_all(io_handle *ioh)
 {
+   int status;
+
+   laio_handle  *io;
+   uint64        i;
+   io_async_req *req;
+
+   io = (laio_handle *)ioh;
+   for (i = 0; i < io->cfg->async_queue_size; i++) {
+      req = laio_get_kth_req(io, i);
+      uint64 wait = 0;
+      while (req->busy) {
+         authbekv_laio_cleanup(0);
+         platform_pause();
+         wait++;
+         if(wait % 100000000 == 0) {
+            platform_default_log("waiting unusually long for request %p in shutdown\n", req);
+         }
+      }
+   }
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
    // int status;
    // laio_handle  *io;
