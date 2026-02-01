@@ -66,6 +66,7 @@ pipeline {
         timeout(time: 20, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
+            set -e
             source /opt/intel/sgxsdk/environment
 
             echo "Running rc_allocator corruption test..."
@@ -76,6 +77,9 @@ pipeline {
 
             echo "Running superblock corruption test..."
             python3 auth_script/auth_test.py --strategy superblock
+
+            echo "Running log page corruption test..."
+            python3 auth_script/auth_test.py --strategy log_page
             '''
           }
         }
