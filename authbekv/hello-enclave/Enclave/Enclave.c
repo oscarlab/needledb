@@ -355,18 +355,6 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
   platform_default_log("%s is called\n", __func__);
 
   bool did_register_thread = FALSE;
-  // ycsb-test handles thread registration on its own
-  if (platform_get_request() == NULL && strncmp(argv[1], "--ycsb-test", sizeof("--ycsb-test"))) {
-    per_thread_request *ptr = NULL;
-    sgx_status_t status      = ocall_register_thread((void **)&ptr);
-    platform_assert(status == SGX_SUCCESS);
-    platform_assert(ptr != NULL);
-
-    platform_set_tid_untrusted(ptr->tid);
-    platform_set_request(ptr);
-    platform_set_async_id(0);
-    did_register_thread = TRUE;
-  }
 
   if (!strncmp(argv[1], "--splinter-test-insert-lookup", sizeof("--splinter-test-insert-lookup"))) {
      //rc = splinter_test_insert_lookup(argc-1, &argv[1]);
@@ -390,6 +378,17 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
      const char *argv_new[] = {"btree_stress_test"};
      rc = sgx_test_main(1, argv_new);
   } else if (!strncmp(argv[1], "--unit_test", sizeof("--unit_test"))) {
+    if (platform_get_request() == NULL) {
+      per_thread_request *ptr = NULL;
+      sgx_status_t status      = ocall_register_thread((void **)&ptr);
+      platform_assert(status == SGX_SUCCESS);
+      platform_assert(ptr != NULL);
+  
+      platform_set_tid_untrusted(ptr->tid);
+      platform_set_request(ptr);
+      platform_set_async_id(0);
+      did_register_thread = TRUE;
+    }
     const char **argv_new = alloca(argc - 1);
     argv_new[0] = "unit_test";
     platform_assert(argc >= 2);
@@ -397,6 +396,11 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
       argv_new[i] = argv[i+1];
     }
     rc = sgx_test_main(argc - 1, argv_new);
+
+    if (did_register_thread) {
+      ocall_deregister_thread(platform_get_request());
+      platform_set_request(NULL);
+    }
   } else if (!strncmp(argv[1], "--util_test", sizeof("--util_test"))) {
      const char *argv_new[] = {"util_test"};
      rc = sgx_test_main(1, argv_new);
@@ -415,10 +419,6 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
   }
 
   platform_assert(rc == 0);
-  if (did_register_thread) {
-    ocall_deregister_thread(platform_get_request());
-    platform_set_request(NULL);
-  }
   return 0;
 }
 
