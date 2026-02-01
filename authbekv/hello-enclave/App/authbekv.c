@@ -110,15 +110,6 @@ static mpmc_queue_t*       response_queue;
 static mpmc_queue_t*       free_queue;
 static struct timespec     timeout = {0, 0};
 
-#define NUM_ENCLAVE_THREADS 8
-static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
-
-typedef struct {
-   uint64* arr;
-   uint64  count;
-   int     type;
-} prefetch_param;
-
 
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
@@ -691,69 +682,7 @@ test_do_read_batch(async_param *param)
 
 void async_reader_thread(void *arg1, void *arg2)
 {
-   //platform_default_log("%s is called %d\n", __func__, __LINE__);
-   async_param *param = (async_param *) arg1;
-   bool need_retry;
-   int k;
-   uint64 *addr_arr = param->addr_arr;
-   page_handle **handle_arr = param->handle_arr;
-   cache *cc = param->cc;
-
-   cache_assert_me_no_refs(cc);
-
-   platform_semaphore_init(&param->batch_sema, 0, g_hid);
-
-   do {
-      need_retry = test_do_read_batch(param);
-      if (need_retry) {
-         cache_cleanup(cc);
-      }
-   } while (need_retry);
-
-   platform_semaphore_destroy(&param->batch_sema);
-
-   for (k = 0; k < param->num_pages; k++) {
-      platform_assert(handle_arr[k] != NULL);
-      cache_unget(cc, handle_arr[k]);
-      cache_assert_ungot(cc, addr_arr[k]);
-   }
-   for (k = 0; k < param->num_pages; k++) {
-      cache_assert_ungot(cc, addr_arr[k]);
-   }
-
-   platform_free(g_hid, param->handle_arr);
-   platform_free(g_hid, param->addr_arr);
-   platform_free(g_hid, param->was_async_arr);
-   platform_free(g_hid, param->ctxt);
-   platform_free(g_hid, param);
-   cache_assert_me_no_refs(cc);
-}
-
-void prefetch_thread(void *arg1, void *arg2) {
-   prefetch_param *param = (prefetch_param*) arg1;
-   uint64* arr = param->arr;
-   uint64 count = param->count;
-   int type = param->type;
-   int total_req = 0;
-
-   for(int i = 0; i < count; i += 2) {
-      uint64 addr = arr[i];
-      uint64 page_num = arr[i + 1];
-      int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, page_num, type);
-      total_req += num_req;
-   }
-
-   for (int i = 0; i < total_req; i++) {
-      platform_status rc;
-      do {
-         rc = platform_semaphore_try_wait(&g_cc->sem);
-         cache_cleanup((cache*) g_cc);
-      } while (STATUS_IS_EQ(rc, STATUS_BUSY));
-
-      platform_assert(SUCCESS(rc));
-   }
-
-   platform_free(g_hid, param);
+    platform_assert(0); // This function should not be called in the current implementation
 }
 
 unsigned long ocall_get_async_req(void)
@@ -799,9 +728,7 @@ void sync_reader_thread(void *arg1, void *arg2)
 
 int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
 {
-   //platform_default_log("%s called at %d, addr=%lx\n", __func__, __LINE__, addr);
-   platform_assert(0); // For this PR, this must not be reached.
-
+    platform_assert(0); // This function should not be called in the current implementation
    return 0;
 }
 
@@ -809,109 +736,21 @@ void sync_writer_thread(void *arg1, void *arg2)
 {
 
    platform_assert(0); // This function should not be called in the current implementation
-
-//    async_param *param = (async_param *)arg1;
-//    const uint64 *addr_arr = param->addr_arr;
-//    page_handle **handle_arr = param->handle_arr;
-//    cache *cc = param->cc;
-//    cache_assert_me_no_refs(cc);
-//    uint64 i, k;
-//    const uint64 num_pages = param->num_pages;
-
-//    for (i = 0; i < num_pages; i++) {
-//       page_handle tmp = { .disk_addr = addr_arr[i] };
-//       if (cache_present(cc, &tmp)) {
-//          page_reference ref = {.addr = addr_arr[i]};
-//          handle_arr[i] = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
-//          cache_claim(cc, handle_arr[i]);
-//          cache_lock(cc, handle_arr[i]);
-//       } else {
-//          handle_arr[i] = cache_alloc(cc, addr_arr[i], PAGE_TYPE_MISC);
-//       }
-//    }
-
-//    int ptr;
-//    int ret = ecall_laio_callback(global_eid, &ptr,
-//                                  (uint64)param->handle_arr,
-//                                  param->num_pages,
-//                                  (uint64)param->req_ptr,
-//                                  g_al.cfg->io_cfg->page_size,
-//                                  ASYNC_OP_WRITE);
-//    platform_assert(ret == SGX_SUCCESS);
-
-//    for (k = 0; k < num_pages; k++) {
-//       platform_assert(handle_arr[k] != NULL);
-//       cache_mark_dirty(cc, handle_arr[k]);
-//       cache_unlock(cc, handle_arr[k]);
-//       cache_unclaim(cc, handle_arr[k]);
-//       /* DEP 10/18/24: Isn't this the sync writer thread? */
-//       cache_page_sync(cc, handle_arr[k], TRUE, PAGE_TYPE_LOG);
-//       cache_unget(cc, handle_arr[k]);
-//       handle_arr[k] = NULL;
-//    }
-//    platform_free(g_hid, param->handle_arr);
-//    platform_free(g_hid, param->addr_arr);
-//    platform_free(g_hid, param->ctxt);
-//    platform_free(g_hid, param);
-//    cache_assert_me_no_refs(cc);
 }
 
 void ocall_fs_write_async(unsigned long count, unsigned long addr)
 {
-   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
-
-   // int i;
-   // platform_status rc;
-   // threadid tid = platform_get_tid();
-
-   // async_write_param *param = g_async_write_param_per_thread[tid];
-   // if(param == NULL) {
-   //    param = TYPED_ZALLOC(g_hid, param);
-   //    g_async_write_param_per_thread[tid] = param;
-   // }
-
-   // param->cc = (cache *)g_cc;
-   // param->ts = g_ts;
-
-   // if(param->addr_arr == NULL && param->handle_arr == NULL) {
-   //    // If the arrays are not allocated, allocate them.
-   //    // Allocate enough space to prevent reallocation.
-   //    unsigned long num_pages = 128;
-   //    if(count > 128) {
-   //       num_pages = count;
-   //    }
-
-   //    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, num_pages);
-   //    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, num_pages);
-   //    param->curr_arr_size = num_pages;
-   // } else if (param->addr_arr != NULL && param->handle_arr != NULL) {
-   //    // If the arrays are already allocated, check if we need to resize them
-   //    if(param->curr_arr_size < count) {
-   //       platform_free(g_hid, param->addr_arr);
-   //       platform_free(g_hid, param->handle_arr);
-   //       param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, count);
-   //       param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, count);
-   //       param->curr_arr_size = count;
-   //    }
-   // } else {
-   //    platform_assert(0); // Should not happen, both should be NULL or both should be non-NULL
-   // }
-
+    platform_assert(0); // This function should not be called in the current implementation
 }
 
 void ocall_laio_cleanup(unsigned long count)
 {
-   platform_assert(0); // should never be used in current implementation;
-  //platform_default_log("%s is caled\n", __func__);
-//   cache_cleanup((cache*)g_cc);
+    platform_assert(0); // This function should not be called in the current implementation
 }
 
 void ocall_laio_cleanup_all(void)
 {
-   platform_assert(0); // should never be used in current implementation;
-  //cache_cleanup((cache*)g_cc);
-  //platform_default_log("%s is caled, count_dirty=%d\n", __func__, cache_count_dirty((cache*)g_cc));
-//   io_cleanup_all(g_cc->io);
+    platform_assert(0); // This function should not be called in the current implementation
 }
 
 void* ocall_register_thread() {
@@ -976,24 +815,6 @@ void ocall_deregister_thread(void *slot_ptr) {
 void ocall_platform_get_real_time(unsigned long *timestamp)
 {
   *timestamp = platform_get_real_time();
-}
-
-
-
-void ocall_prefetch(unsigned long* arr, unsigned long count, int type)
-{
-   platform_assert(type != PAGE_TYPE_MEMTABLE);
-   prefetch_param *param;
-   uint64* addr_arr = TYPED_ARRAY_ZALLOC(platform_get_heap_id, addr_arr, count);
-   memcpy(addr_arr, arr, count * sizeof(uint64));
-
-   param = TYPED_ZALLOC(g_hid, param);
-   param->type = type;
-   param->count = count;
-   param->arr = addr_arr;
-
-   platform_status rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, prefetch_thread, param, FALSE);
-   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
 }
 
 ///////////////////////////////////////////
