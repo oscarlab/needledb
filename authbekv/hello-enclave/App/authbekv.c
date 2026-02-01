@@ -345,7 +345,6 @@ void authbekv_deinit_untrusted_cache() {
    }
 
    platform_status       rc = STATUS_OK;
-   cache_flush((cache*) g_cc);
    rc_allocator_deinit(&g_al);
    test_deinit_task_system(g_hid, g_ts);
    io_handle_deinit(g_io);
