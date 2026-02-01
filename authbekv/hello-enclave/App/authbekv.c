@@ -89,8 +89,6 @@ typedef struct {
 
 #define DEFAULT_NUM_QUEUE_ENTRIES 1024
 #define NUM_QUEUE_ENTRIES 1024
-// These are currently hardcoded
-#define NUM_ENCLAVE_THREADS 5
 #define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
 #define MAX_CONCURRENT_ENCLAVE_THREADS 4
 #define DEFAULT_NUM_ASYNC_WORKER 1
@@ -139,15 +137,15 @@ void pin_thread_to_cpu(int cpu_id) {
    //  I think the CI worker doesn't have enough CPU for us to pin
    //  cpu_set_t cpuset;
    //  pthread_t thread = pthread_self();
-    
+
    //  CPU_ZERO(&cpuset);
    //  CPU_SET(cpu_id, &cpuset);
-    
+
    //  int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
    //  platform_assert(result == 0);
 }
 
-// Polling worker for synchronous read. 
+// Polling worker for synchronous read.
 static void sync_worker_thread(void *arg) {
    worker_thread_arg *wta = (worker_thread_arg *)arg;
    uint32 start_idx = wta->start_index;
@@ -225,7 +223,7 @@ void destroy_timer_task() {
       platform_default_log("Unable to cancel the thread, failed at %s: %d\n", __func__, ret);
    }
    pthread_join(host_timerdev_task, NULL);
-   
+
    ret = timerdev_deinit(&timer_dev_mem);
    timer_dev_mem = NULL;
 }
@@ -247,7 +245,7 @@ static inline void async_callback(io_context_t ctx, struct iocb *iocb, long res,
    }
 }
 
-// process IO completion 
+// process IO completion
 static inline void async_cleanup(io_handle *ioh, uint64 count)
 {
    laio_handle    *io;
@@ -260,7 +258,7 @@ static inline void async_cleanup(io_handle *ioh, uint64 count)
    // Non-blocking check for events
    status = io_getevents(io->ctx, 0, 1, &event, &timeout);
 
-   if (status < 0) { 
+   if (status < 0) {
       platform_default_log("io_getevents error: %s\n", strerror(-status));
    } else if(status == 0) {
       return;
@@ -286,9 +284,9 @@ static void async_worker_thread(void *arg) {
          queue_entry* entry = &queue_entries[index];
          // platform_default_log("dequeue from submission queue, index %lu, request %p\n", index, (void*)entry->trusted_req_ptr);
          laio_handle* io = (laio_handle *)g_io;
-            
+
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -298,7 +296,7 @@ static void async_worker_thread(void *arg) {
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -311,7 +309,7 @@ static void async_worker_thread(void *arg) {
       } else {
          async_cleanup((io_handle*)g_io, 0);
       }
-      alternate++; // This allows threads to start at different sub-queue for fairness. 
+      alternate++; // This allows threads to start at different sub-queue for fairness.
    }
 }
 
@@ -409,7 +407,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       queue_entries[i].number = i;
       for (int j = 0; j < g_io->cfg->async_max_pages; j++)
          queue_entries[i].iovec[j].iov_len = g_io->cfg->page_size;
-   
+
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
       async_write_params[i].number = i;
@@ -430,17 +428,16 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_default_log("Creating thread\n");
       platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
-   
-   platform_thread_create(&g_async_worker, TRUE, async_worker_thread, 
-                       0, g_hid);
+
+   for (uint32 i = 0; i < g_num_async_worker; i++) {
+      platform_default_log("Creating thread\n");
+      platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread,
+			     0, g_hid);
+   }
+
 }
 
 void authbekv_deinit_untrusted_cache() {
-   if (!g_shutdown_flag) {
-      g_shutdown_flag = 1;
-      platform_thread_join(g_async_worker);
-   }
-
    platform_status       rc = STATUS_OK;
    rc_allocator_deinit(&g_al);
    test_deinit_task_system(g_hid, g_ts);
@@ -453,6 +450,9 @@ void authbekv_deinit_untrusted_cache() {
       g_shutdown_flag = 1;
       for (uint32 i = 0; i < g_num_worker_threads; i++) {
          platform_thread_join(g_untrusted_workers[i]);
+      }
+      for (uint32 i = 0; i < g_num_async_worker; i++) {
+         platform_thread_join(g_async_workers[i]);
       }
    }
 
@@ -558,7 +558,7 @@ int ocall_io_destroy(void)
    return 0;
 }
 
-void ocall_get_untrusted_ptr(unsigned long *untrusted_al, unsigned long *untrusted_ts, 
+void ocall_get_untrusted_ptr(unsigned long *untrusted_al, unsigned long *untrusted_ts,
                               unsigned long* untrusted_submission_queue, unsigned long* untrusted_response_queue, unsigned long* untrusted_free_queue, unsigned long* untrusted_queue_entries) {
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
@@ -735,21 +735,21 @@ void prefetch_thread(void *arg1, void *arg2) {
    uint64 count = param->count;
    int type = param->type;
    int total_req = 0;
-   
+
    for(int i = 0; i < count; i += 2) {
       uint64 addr = arr[i];
       uint64 page_num = arr[i + 1];
       int num_req = clockcache_prefetch_with_semaphore_and_size(g_cc, addr, page_num, type);
       total_req += num_req;
    }
-   
+
    for (int i = 0; i < total_req; i++) {
       platform_status rc;
       do {
          rc = platform_semaphore_try_wait(&g_cc->sem);
          cache_cleanup((cache*) g_cc);
       } while (STATUS_IS_EQ(rc, STATUS_BUSY));
-         
+
       platform_assert(SUCCESS(rc));
    }
 
@@ -858,17 +858,17 @@ void sync_writer_thread(void *arg1, void *arg2)
 
 void ocall_fs_write_async(unsigned long count, unsigned long addr)
 {
-   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0); 
+   // platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
 
    // int i;
    // platform_status rc;
    // threadid tid = platform_get_tid();
-   
+
    // async_write_param *param = g_async_write_param_per_thread[tid];
    // if(param == NULL) {
    //    param = TYPED_ZALLOC(g_hid, param);
    //    g_async_write_param_per_thread[tid] = param;
-   // } 
+   // }
 
    // param->cc = (cache *)g_cc;
    // param->ts = g_ts;
@@ -884,7 +884,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
    //    param->addr_arr =  TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, num_pages);
    //    param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, num_pages);
    //    param->curr_arr_size = num_pages;
-   // } else if (param->addr_arr != NULL && param->handle_arr != NULL) { 
+   // } else if (param->addr_arr != NULL && param->handle_arr != NULL) {
    //    // If the arrays are already allocated, check if we need to resize them
    //    if(param->curr_arr_size < count) {
    //       platform_free(g_hid, param->addr_arr);
@@ -896,7 +896,7 @@ void ocall_fs_write_async(unsigned long count, unsigned long addr)
    // } else {
    //    platform_assert(0); // Should not happen, both should be NULL or both should be non-NULL
    // }
-   
+
 }
 
 void ocall_laio_cleanup(unsigned long count)
