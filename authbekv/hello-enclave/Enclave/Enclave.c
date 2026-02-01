@@ -228,14 +228,13 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    io_async_req* req = (io_async_req*) req_ptr;
 
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
+   // update metadata
    entry->is_read = TRUE; 
-   entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
-   entry->bytes = req->bytes;
-   for (int i = 0; i < count; i++) {
-      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
-   }
+   entry->iovec.iov_base = &entry->buffer[0]; 
+   entry->iovec.iov_len = req->bytes;
+   platform_assert(count * page_size == req->bytes);
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();
    bool ret = mpmc_enqueue(untrusted_submission_queue, async_id, index);
@@ -279,13 +278,13 @@ int authbekv_fs_write_async(unsigned long req_ptr,
 
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
    entry->is_read = FALSE; 
-   entry->count = count;
    entry->addr  = addr;
    entry->trusted_req_ptr = req_ptr;
-   entry->bytes = req->bytes;
+   entry->iovec.iov_base = &entry->buffer[0]; 
+   entry->iovec.iov_len = req->bytes;
+   platform_assert(count * page_size == req->bytes);
    for (int i = 0; i < count; i++) {
       memcpy(&entry->buffer[i * page_size], req->iovec[i].iov_base, page_size); // Assuming allocator, g_al, page size is same as clockcache page size
-      entry->iovec[i].iov_base = &entry->buffer[i * page_size]; // TODO: since continuous buffer, why not group into one iovec entry?
    }
    // platform_default_log("queuing into submission queue %lu with req ptr %p\n", index, req);
     __sync_synchronize();

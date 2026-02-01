@@ -88,11 +88,11 @@ typedef struct {
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define DEFAULT_NUM_QUEUE_ENTRIES 1024
-#define NUM_QUEUE_ENTRIES 1024
+// These are currently hardcoded
+#define NUM_ENCLAVE_THREADS 5
 #define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
-#define MAX_CONCURRENT_ENCLAVE_THREADS 4
 #define DEFAULT_NUM_ASYNC_WORKER 1
-#define NUM_ASYNC_WORKER 1
+
 #define ENCLAVE_CPUID_START 2
 #define ASYNC_WORKER_CPUID_START 16
 #define SYNC_WORKER_CPUID_START 20
@@ -101,10 +101,10 @@ static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT
 static uint32              g_num_async_worker = DEFAULT_NUM_ASYNC_WORKER;
 static uint32              g_num_queue_entries = DEFAULT_NUM_QUEUE_ENTRIES;
 static volatile uint32     g_shutdown_flag;
-static platform_thread     g_async_workers[NUM_ASYNC_WORKER];
-static queue_entry         queue_entries[NUM_QUEUE_ENTRIES];
-static async_write_param   async_write_params[NUM_QUEUE_ENTRIES];
+static platform_thread     g_async_worker[MAX_THREADS];
+static queue_entry         queue_entries[DEFAULT_NUM_QUEUE_ENTRIES];
 static char*               queue_buffer;
+static async_write_param   async_write_params[DEFAULT_NUM_QUEUE_ENTRIES];
 static mpmc_queue_t*       submission_queue;
 static mpmc_queue_t*       response_queue;
 static mpmc_queue_t*       free_queue;
@@ -277,7 +277,7 @@ static void async_worker_thread(void *arg) {
          laio_handle* io = (laio_handle *)g_io;
 
          if(entry->is_read) {
-            io_prep_preadv(&async_write_params[index].iocb, io->fd, entry->iovec, 1, entry->addr);
+            io_prep_preadv(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -287,7 +287,7 @@ static void async_worker_thread(void *arg) {
                async_cleanup((io_handle*)g_io, 0);
             } while (status != 1);
          } else {
-            io_prep_pwritev(&async_write_params[index].iocb, io->fd, entry->iovec, 1, entry->addr);
+            io_prep_pwritev(&async_write_params[index].iocb, io->fd, &entry->iovec, 1, entry->addr);
             io_set_callback(&async_write_params[index].iocb, async_callback);
             do {
                status = io_submit(io->ctx, 1, &async_write_params[index].iocb_p);
@@ -389,16 +389,17 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    // platform_assert_status_ok(rc);
 
    // Test Queue Entries Initialization
-   uint64 iovec_size = g_io->cfg->async_max_pages * sizeof(struct iovec);
+   uint64 page_size = g_al.cfg->io_cfg->page_size;
+   uint64 extent_size = g_al.cfg->io_cfg->extent_size;
+   queue_buffer = platform_aligned_malloc(g_hid, page_size, DEFAULT_NUM_QUEUE_ENTRIES * extent_size);
 
-   for (int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
-      queue_entries[i].iovec = TYPED_ZALLOC_MANUAL(g_hid, queue_entries[i].iovec, iovec_size);
-      queue_entries[i].iovec_size = iovec_size;
+   platform_default_log("size of queue entry is currently %d\n", (int)sizeof(queue_entry));
+   // initialize queue entries 
+   for (int i = 0; i < DEFAULT_NUM_QUEUE_ENTRIES; i++) {
       // platform_default_log("queue entries initialized - req ptr: %p,  req_size: %lu\n", queue_entries[i].req, queue_entries[i].req_size);
       queue_entries[i].number = i;
-      for (int j = 0; j < g_io->cfg->async_max_pages; j++)
-         queue_entries[i].iovec[j].iov_len = g_io->cfg->page_size;
-
+      queue_entries[i].buffer = &queue_buffer[i * extent_size];
+   
       // Setting the state of iocb_p structure
       async_write_params[i].iocb_p = &async_write_params[i].iocb;
       async_write_params[i].number = i;
@@ -419,16 +420,21 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_default_log("Creating thread\n");
       platform_thread_create(&g_untrusted_workers[i], TRUE, sync_worker_thread, &g_untrusted_worker_args[i], g_hid);
    }
-
-   for (uint32 i = 0; i < g_num_async_worker; i++) {
-      platform_default_log("Creating thread\n");
-      platform_thread_create(&g_async_workers[i], TRUE, async_worker_thread,
-			     0, g_hid);
+   
+   for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
+      platform_thread_create(&g_async_worker[i], TRUE, async_worker_thread, 
+                       (void*)(unsigned long)i, g_hid);
    }
-
 }
 
 void authbekv_deinit_untrusted_cache() {
+   if (!g_shutdown_flag) {
+      g_shutdown_flag = 1;
+      for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
+         platform_thread_join(g_async_worker[i]);
+      }
+   }
+
    platform_status       rc = STATUS_OK;
    rc_allocator_deinit(&g_al);
    test_deinit_task_system(g_hid, g_ts);
@@ -442,9 +448,6 @@ void authbekv_deinit_untrusted_cache() {
       for (uint32 i = 0; i < g_num_worker_threads; i++) {
          platform_thread_join(g_untrusted_workers[i]);
       }
-      for (uint32 i = 0; i < g_num_async_worker; i++) {
-         platform_thread_join(g_async_workers[i]);
-      }
    }
 
    for (uint32 i = 0; i < g_slot_count; i++) {
@@ -455,9 +458,6 @@ void authbekv_deinit_untrusted_cache() {
    }
    g_slot_count = 0;
 
-   for(int i = 0; i < NUM_QUEUE_ENTRIES; i++) {
-      platform_free(g_hid, queue_entries[i].iovec);
-   }
    mpmc_queue_destroy(g_hid, submission_queue);
    mpmc_queue_destroy(g_hid, response_queue);
    mpmc_queue_destroy(g_hid, free_queue);
