@@ -49,22 +49,20 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_handle = &hh;
   splinterdb_cfg.heap_id = &hid;
 
-  // unsigned long untrusted_tid;
-  per_thread_request *ptr;
+  unsigned long untrusted_tid;
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&ptr);
+  sgx_status_t status = ocall_register_thread(&untrusted_tid);
+
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
-  platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
-  
+  platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
+
   /* 
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
     
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
-  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
-  platform_set_tid_untrusted(ptr->tid);
-  platform_set_request(ptr);
+  platform_set_tid_untrusted(untrusted_tid);
   platform_set_async_id(0);
 
   int r;
@@ -80,8 +78,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
-  ocall_deregister_thread(platform_get_request());
-
+  ocall_deregister_thread();
   return 0;
 }
 
@@ -109,12 +106,16 @@ int authbekv_init() {
   platform_set_async_id(async_id);
   platform_default_log("async id is set to be %lu\n", platform_get_async_id());
 
+  uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
+  platform_set_async_id(async_id);
+  platform_default_log("async id is set to be %lu\n", platform_get_async_id());
+
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
-  ocall_deregister_thread(platform_get_request());
+  ocall_deregister_thread();
   __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
   return 0;
 }

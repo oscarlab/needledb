@@ -14,7 +14,6 @@
 #include "clockcache.h"
 #include "io.h"
 #include "task.h"
-#include "Enclave_t.h"
 
 #include <stddef.h>
 #include "util.h"
@@ -881,8 +880,7 @@ clockcache_extent_size(const clockcache *cc)
 void
 clockcache_wait(clockcache *cc)
 {
-   // should do no-op. There is no IO to cleanup.
-   // io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
+   io_cleanup(cc->io, CC_DEFAULT_MAX_IO_EVENTS);
 }
 
 /*
@@ -3213,46 +3211,108 @@ clockcache_prefetch_callback(void           *metadata,
 void
 clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
 {
-   uint64 pages_per_extent = cc->cfg->pages_per_extent;
-   uint64 req_arr[128];
-   // uint64* req_arr = TYPED_ARRAY_ZALLOC(cc->heap_id, req_arr, pages_per_extent);
-   uint64 page_size = clockcache_page_size(cc);
-   platform_assert(base_addr % page_size == 0);
-   uint64 curr_base = base_addr;
-   uint64 curr_size = 0;
-   int curr_index = 0;
-   for(int i = 0; i < pages_per_extent ; i++) {
-      // check if any pages are already inside enclave
-      uint64 entry_no = clockcache_lookup(cc, base_addr + i * page_size);
+   io_async_req *req;
+   struct iovec *iovec;
+   uint64        pages_per_extent = cc->cfg->pages_per_extent;
+   uint64        pages_in_req     = 0;
+   uint64        req_start_addr   = CC_UNMAPPED_ADDR;
+   threadid      tid              = platform_get_tid();
 
-      // if page is not in cache, increase length of next req
-      // if page is in cache, save request to array
-      // and reset request length to zero
-      // and set next request base to the next entry
-      if(entry_no == CC_UNMAPPED_ENTRY) {
-         curr_size++;
+   debug_assert(base_addr % clockcache_extent_size(cc) == 0);
+
+   for (uint64 page_off = 0; page_off < pages_per_extent; page_off++) {
+      uint64 addr = base_addr + clockcache_multiply_by_page_size(cc, page_off);
+      uint64 entry_no = clockcache_lookup(cc, addr);
+      get_rc get_read_rc;
+      if (entry_no != CC_UNMAPPED_ENTRY) {
+         clockcache_record_backtrace(cc, entry_no);
+         get_read_rc = clockcache_try_get_read(cc, entry_no, TRUE);
       } else {
-         if(curr_size > 0) {
-            req_arr[curr_index] = curr_base;
-            req_arr[curr_index + 1] = curr_size;
-            curr_index += 2;
-            curr_size = 0;
-         } 
-         curr_base = base_addr + (i + 1) * page_size;
+         get_read_rc = GET_RC_EVICTED;
+      }
+
+      switch (get_read_rc) {
+         case GET_RC_SUCCESS:
+            clockcache_dec_ref(cc, entry_no, tid);
+            // fallthrough
+         case GET_RC_CONFLICT:
+            // in cache, issue IO req if started
+            if (pages_in_req != 0) {
+               req->bytes = clockcache_multiply_by_page_size(cc, pages_in_req);
+               platform_status rc = io_read_async(cc->io,
+                                                  req,
+                                                  clockcache_prefetch_callback,
+                                                  pages_in_req,
+                                                  req_start_addr);
+               platform_assert_status_ok(rc);
+               pages_in_req   = 0;
+               req_start_addr = CC_UNMAPPED_ADDR;
+            }
+            clockcache_log(addr,
+                           entry_no,
+                           "prefetch (cached): entry %lu addr %lu\n",
+                           entry_no,
+                           addr);
+            break;
+         case GET_RC_EVICTED:
+         {
+            // need to prefetch
+            uint64 free_entry_no = clockcache_get_free_page(
+               cc, CC_READ_LOADING_STATUS, FALSE, TRUE);
+            clockcache_entry *entry = &cc->entry[free_entry_no];
+            entry->page.disk_addr   = addr;
+            entry->type             = type;
+            uint64 lookup_no        = clockcache_divide_by_page_size(cc, addr);
+            if (iceberg_insert(&cc->lookup, lookup_no, free_entry_no))
+            {
+               if (pages_in_req == 0) {
+                  debug_assert(req_start_addr == CC_UNMAPPED_ADDR);
+                  // start a new IO req
+                  req                          = io_get_async_req(cc->io, TRUE);
+                  void *req_metadata           = io_get_metadata(cc->io, req);
+                  *(clockcache **)req_metadata = cc;
+                  iovec                        = io_get_iovec(cc->io, req);
+                  req_start_addr               = addr;
+               }
+               iovec[pages_in_req++].iov_base = entry->page.data;
+               clockcache_log(addr,
+                              entry_no,
+                              "prefetch (load): entry %lu addr %lu\n",
+                              entry_no,
+                              addr);
+               // Need to reset the hash to zero
+               // for the prefetched pages
+               memset(entry->sig, 0, HASH_SIZE);
+            } else {
+               /*
+                * someone else is already loading this page, release the free
+                * entry and retry
+                */
+               entry->page.disk_addr = CC_UNMAPPED_ADDR;
+               entry->status         = CC_FREE_STATUS;
+               // Need to reset the hash to zero
+               // for the prefetched pages
+               memset(entry->sig, 0, HASH_SIZE);
+               page_off--;
+            }
+            break;
+         }
+         default:
+            platform_assert(0);
       }
    }
-
-   if(curr_size > 0) {
-      req_arr[curr_index] = curr_base;
-      req_arr[curr_index + 1] = curr_size;
-      curr_index += 2;
-   } 
-
-   if(curr_index > 0) {
-      ocall_prefetch(req_arr, curr_index, (int)type);  // prefetch into untrusted cache only.
+   // issue IO req if started
+   if (pages_in_req != 0) {
+      req->bytes         = clockcache_multiply_by_page_size(cc, pages_in_req);
+      platform_status rc = io_read_async(cc->io,
+                                         req,
+                                         clockcache_prefetch_callback,
+                                         pages_in_req,
+                                         req_start_addr);
+      pages_in_req       = 0;
+      req_start_addr     = CC_UNMAPPED_ADDR;
+      platform_assert_status_ok(rc);
    }
-
-   // platform_free(cc->heap_id, arr);
 }
 
 /*
@@ -3595,9 +3655,10 @@ void reset_enable_print()
  *======================================================================
  * 
  * The following functions are specialized versions of clockcache 
- * operations designed for use within secure enclaves. These functions
- * differ from their standard counterparts primarily in how they handle
- * thread ID and syscall.
+
+ * functions designed to manupulate untrusted clockcache within enclave. 
+ * These functions differ from their standard counterparts primarily 
+ * in how they handle thread ID and avoid syscall.
  *
  * Key differences from standard clockcache functions:
  * - Thread ID (tid) must be passed as a parameter if required in non-enclave version
@@ -3711,7 +3772,7 @@ int clockcache_try_copy_page_into_enclave(clockcache   *untrusted_cc,        // 
                platform_assert(0);
          }
          while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
-            continue;
+            continue; // busy wait.
          }
 
          entry = clockcache_get_entry(untrusted_cc, entry_number);
