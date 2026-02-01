@@ -715,7 +715,7 @@ void* ocall_register_thread() {
       platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
-   g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size * 256);
+   g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size);
 
    return slot;
 }

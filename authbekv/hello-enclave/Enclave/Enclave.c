@@ -116,7 +116,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long curr_addr = addr;
    unsigned long total_read = 0;
    char *dest_buf = (char *)buf;
-   const unsigned long CHUNK_SIZE = 1024 * 1024;
+   const unsigned long CHUNK_SIZE = 4096;
 
    per_thread_request *req = platform_get_request();
    
