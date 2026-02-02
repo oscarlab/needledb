@@ -49,6 +49,8 @@ typedef struct mini_allocator {
    uint64          num_batches;
    volatile uint64 next_addr[MINI_MAX_BATCHES];
    uint64          next_extent[MINI_MAX_BATCHES];
+   uint64          version;
+   char            meta_tail_hash[HASH_SIZE];
 } mini_allocator;
 
 uint64
@@ -59,7 +61,9 @@ mini_init(mini_allocator *mini,
           uint64          meta_tail,
           uint64          num_batches,
           page_type       type,
-          bool            keyed);
+          bool            keyed,
+          uint64          mini_version,
+          char           *meta_tail_hash);
 void
 mini_release(mini_allocator *mini, const slice key);
 
@@ -79,7 +83,7 @@ mini_alloc(mini_allocator *mini,
 uint8
 mini_unkeyed_inc_ref(cache *cc, uint64 meta_head);
 uint8
-mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned);
+mini_unkeyed_dec_ref(cache *cc, uint64 meta_head, page_type type, bool pinned, char *meta_tail_hash, uint64 version);
 
 void
 mini_keyed_inc_ref(cache       *cc,
@@ -87,14 +91,18 @@ mini_keyed_inc_ref(cache       *cc,
                    page_type    type,
                    uint64       meta_head,
                    const slice  start_key,
-                   const slice  end_key);
+                   const slice  end_key,
+                   char        *meta_tail_hash,
+                   uint64       version);
 bool
 mini_keyed_dec_ref(cache       *cc,
                    data_config *data_cfg,
                    page_type    type,
                    uint64       meta_head,
                    const slice  start_key,
-                   const slice  end_key);
+                   const slice  end_key, 
+                   char        *meta_tail_hash,
+                   uint64       version);
 
 void
 mini_block_dec_ref(cache *cc, uint64 meta_head);
@@ -108,9 +116,11 @@ mini_keyed_extent_count(cache       *cc,
                         page_type    type,
                         uint64       meta_head,
                         const slice  start_key,
-                        const slice  end_key);
+                        const slice  end_key, 
+                        char        *meta_tail_hash,
+                        uint64       version);
 void
-mini_unkeyed_prefetch(cache *cc, page_type type, uint64 meta_head);
+mini_unkeyed_prefetch(cache *cc, page_type type, uint64 meta_head, char *meta_tail_hash, uint64 version);
 
 void
 mini_unkeyed_print(cache *cc, uint64 meta_head, page_type type);
@@ -118,7 +128,9 @@ void
 mini_keyed_print(cache       *cc,
                  data_config *data_cfg,
                  uint64       meta_head,
-                 page_type    type);
+                 page_type    type,
+                 char        *meta_tail_hash,
+                 uint64       version);
 
 static inline uint64
 mini_meta_tail(mini_allocator *mini)
@@ -130,6 +142,12 @@ static inline uint64
 mini_num_extents(mini_allocator *mini)
 {
    return mini->num_extents;
+}
+
+static inline uint64
+mini_version(mini_allocator *mini)
+{
+   return mini->version;
 }
 
 #endif // __MINI_ALLOCATOR_H

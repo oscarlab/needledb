@@ -438,6 +438,7 @@ typedef struct ONDISK trunk_super_block {
    page_reference root_ref; // Address of the root of the trunk for the instance
                             // referenced by this superblock.
    uint64      meta_tail;
+   uint64      mini_version;
    uint64      log_addr;
    uint64      log_meta_addr;
    uint64      timestamp;
@@ -445,8 +446,10 @@ typedef struct ONDISK trunk_super_block {
    uint64      latest_log_gen_id;
    bool        checkpointed;
    bool        dismounted;
+   char        meta_tail_hash[HASH_SIZE];
    //checksum128 checksum;
    char        hash[HASH_SIZE];
+   char        iv[IV_SIZE];
 } trunk_super_block;
 
 /*
@@ -804,13 +807,14 @@ trunk_set_super_block(trunk_handle *spl,
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
    super->dismounted   = is_dismount;
+   super->mini_version = mini_version(&spl->mini);
+   memcpy(super->meta_tail_hash, spl->mini.meta_tail_hash, HASH_SIZE);
+   generate_page_iv(super->root_ref.addr, super->iv);
    //super->checksum =
    //   platform_checksum128(super,
    //                        sizeof(trunk_super_block) - sizeof(checksum128),
    //                        TRUNK_SUPER_CSUM_SEED);
-   trunk_hmac((char*)super, sizeof(trunk_super_block) - sizeof(super->hash),
-               super->hash, sizeof(super->hash), PAGE_TYPE_SUPERBLOCK);
-
+   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - HASH_SIZE - IV_SIZE, super->iv, IV_SIZE, super->hash, sizeof(super->hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
    cache_mark_dirty(spl->cc, super_page);
    cache_unlock(spl->cc, super_page);
    cache_unclaim(spl->cc, super_page);
@@ -830,8 +834,7 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
    super       = (trunk_super_block *)(*super_page)->data;
 
    char hash[HASH_SIZE];
-   trunk_hmac((char*)super, sizeof(trunk_super_block) - sizeof(super->hash),
-               hash, sizeof(hash), PAGE_TYPE_SUPERBLOCK);
+   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - HASH_SIZE- IV_SIZE, super->iv, IV_SIZE, hash, sizeof(hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
    if (0 != memcmp(super->hash, hash, sizeof(hash))) {
       cache_unget(spl->cc, *super_page);
       platform_default_log("super block auth failed\n");
@@ -1035,7 +1038,7 @@ trunk_node_unlock(trunk_handle *spl, page_handle *node, page_reference *ref, int
 {
    if (ref != NULL) {
       cache_hash(spl->cc, node, node->disk_addr);
-      memcpy(ref->hash, cache_get_page_hash(spl->cc, node), ENCRYPTION_META_SIZE);
+      memcpy(ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
       trunk_default_log_if_enabled(spl, "%s pid=%lu: unlock node addr=%ld\n", __func__, platform_get_tid(), ref->addr);
       print_sig_if_enabled(spl, ref->hash, "unlock node sig");
    }
@@ -2579,7 +2582,7 @@ trunk_bundle_inc_pivot_rc(trunk_handle *spl,
          const char *key = trunk_get_pivot(spl, node, pivot_no);
          btree_inc_ref_range(cc,
                              btree_cfg,
-                             branch->root_addr,
+                             (page_reference *)branch,
                              trunk_key_slice(spl, key),
                              NULL_SLICE);
       }
@@ -2938,7 +2941,7 @@ trunk_inc_branch_range(trunk_handle *spl,
    if (branch->root_addr) {
       btree_inc_ref_range(spl->cc,
                           &spl->cfg.btree_cfg,
-                          branch->root_addr,
+                          (page_reference *)branch,
                           trunk_key_slice(spl, start_key),
                           trunk_key_slice(spl, end_key));
    }
@@ -2973,7 +2976,7 @@ trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
                btree_dec_ref_range(
                   spl->cc,
                   &spl->cfg.btree_cfg,
-                  task->args.btree_dec_ref_range.root_addr,
+                  &task->args.btree_dec_ref_range.root_ref,
                   task->args.btree_dec_ref_range.min_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.min_key.default_buffer),
                   task->args.btree_dec_ref_range.max_key.wb.length == 0 ? trunk_key_slice(spl, NULL) : trunk_key_slice(spl, task->args.btree_dec_ref_range.max_key.default_buffer),
                   PAGE_TYPE_BRANCH);
@@ -3012,10 +3015,10 @@ trunk_enqueue_routing_filter_zap(trunk_handle *spl, routing_filter *filter)
 
 static inline void
 trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
-                                  uint64        btree_root_addr,
-                                  slice           start_key,
-                                  slice           end_key,
-                    page_type           type)
+                                  page_reference *root_ref,
+                                  slice         start_key,
+                                  slice         end_key,
+                                  page_type     type)
 {
    debug_assert(type == PAGE_TYPE_BRANCH);
    trunk_perform_gc_tasks(spl, FALSE);
@@ -3027,7 +3030,7 @@ trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
    platform_assert(task->enqueue_time == 0);
 
    task->type                               = TRUNK_GC_TYPE_BTREE_DEC_REF_RANGE;
-   task->args.btree_dec_ref_range.root_addr = btree_root_addr;
+   task->args.btree_dec_ref_range.root_ref = *root_ref;
    key_buffer_init_from_key(
       &task->args.btree_dec_ref_range.min_key, spl->heap_id, start_key);
    key_buffer_init_from_key(
@@ -3049,7 +3052,7 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    btree_dec_ref_range(spl->cc,
                        &spl->cfg.btree_cfg,
-                       branch->root_addr,
+                       (page_reference *)branch,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
@@ -3057,10 +3060,10 @@ trunk_zap_branch_range(trunk_handle *spl,
 
 static inline void
 trunk_zap_branch_range_async(trunk_handle *spl,
-                       trunk_branch *branch,
-                       const char   *start_key,
-                       const char   *end_key,
-                       page_type     type)
+                             trunk_branch *branch,
+                             const char   *start_key,
+                             const char   *end_key,
+                             page_type     type)
 {
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
@@ -3068,7 +3071,7 @@ trunk_zap_branch_range_async(trunk_handle *spl,
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    trunk_enqueue_btree_dec_ref_range(
-      spl, branch->root_addr, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
+      spl, (page_reference *)branch, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -3491,7 +3494,7 @@ trunk_node_pre_unlock(trunk_handle *spl, page_handle *node,
    } else {
       trunk_update_ancestor_hash(spl, node, ref_array, new_root_ref, idx, node_height, root_height);
    }
-   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node), ENCRYPTION_META_SIZE);
+   memcpy(node_ref->hash, cache_get_page_hash(spl->cc, node), HASH_SIZE);
 }
 
 /*
@@ -3551,7 +3554,7 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
 
    // TODO(yizheng.jiao): maybe use a function to do this
    new_branch->root_addr = req.root_ref.addr;
-   memcpy(&new_branch->sig, req.root_ref.hash, ENCRYPTION_META_SIZE);
+   memcpy(&new_branch->sig, req.root_ref.hash, HASH_SIZE);
    trunk_default_log_if_enabled(spl, "%s pid=%lu: generation=%ld\n", __func__, platform_get_tid(), generation);
    print_sig_if_enabled(spl, req.root_ref.hash, "compacted memtable hash:");
 
@@ -3943,7 +3946,7 @@ trunk_memtable_root_addr_for_lookup(trunk_handle *spl,
       trunk_compacted_memtable *cmt =
          trunk_get_compacted_memtable(spl, generation);
       // copy the signature from the cmt to `sig`
-      memcpy(sig, cmt->branch.sig, ENCRYPTION_META_SIZE);
+      memcpy(sig, cmt->branch.sig, HASH_SIZE);
       return cmt->branch.root_addr;
    } else {
       *is_compacted = FALSE;
@@ -4754,7 +4757,7 @@ trunk_flush(trunk_handle     *spl,
    pdata->ref.addr = cow_node->disk_addr;
    page_reference tmp_ref = pdata->ref;
    trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
-   memcpy(pdata->ref.hash, tmp_ref.hash, ENCRYPTION_META_SIZE);
+   memcpy(pdata->ref.hash, tmp_ref.hash, HASH_SIZE);
    trunk_node_unget(spl, &child);
 
    if (!trunk_room_to_flush(spl, parent, cow_node, pdata)) {
@@ -4852,7 +4855,7 @@ trunk_flush(trunk_handle     *spl,
    }
    tmp_ref = pdata->ref;
    trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
-   memcpy(pdata->ref.hash, tmp_ref.hash, ENCRYPTION_META_SIZE);
+   memcpy(pdata->ref.hash, tmp_ref.hash, HASH_SIZE);
    trunk_node_unclaim(spl, cow_node);
    trunk_node_unget(spl, &cow_node);
 
@@ -4970,7 +4973,7 @@ trunk_branch_iterator_init(trunk_handle   *spl,
    if (root_addr != 0 && should_inc_ref) {
       btree_inc_ref_range(cc,
                           btree_cfg,
-                          root_addr,
+                          (page_reference *)branch,
                           trunk_key_slice(spl, min_key),
                           trunk_key_slice(spl, max_key));
    }
@@ -5001,7 +5004,7 @@ trunk_branch_iterator_deinit(trunk_handle   *spl,
    btree_iterator_deinit(itor);
    if (should_dec_ref) {
       btree_dec_ref_range(
-         cc, btree_cfg, itor->root_ref.addr, min_key, max_key, PAGE_TYPE_BRANCH);
+         cc, btree_cfg, &itor->root_ref, min_key, max_key, PAGE_TYPE_BRANCH);
    }
 }
 
@@ -5442,7 +5445,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
 
    trunk_branch new_branch;
    new_branch.root_addr = pack_req.root_ref.addr;
-   memcpy(new_branch.sig, pack_req.root_ref.hash, ENCRYPTION_META_SIZE);
+   memcpy(new_branch.sig, pack_req.root_ref.hash, HASH_SIZE);
    req->fp_arr = pack_req.fingerprint_arr;
 
    trunk_log_stream_if_enabled(
@@ -6029,7 +6032,7 @@ trunk_split_leaf(trunk_handle *spl,
          //branches[branch_offset] = *branch;
          // Copy addr and signature
          page_reference root_ref = { .addr = branch->root_addr };
-         memcpy(root_ref.hash, branch->sig, ENCRYPTION_META_SIZE);
+         memcpy(root_ref.hash, branch->sig, HASH_SIZE);
          btree_iterator_init(spl->cc,
                              &spl->cfg.btree_cfg,
                              &rough_btree_itor[branch_offset],
@@ -6427,7 +6430,7 @@ trunk_range_iterator_init(trunk_handle         *spl,
          // We need to pass page reference for compacted memtable
          // fill the page reference with previously calculated hash
          //    otherwise will fail at authentication
-         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, ENCRYPTION_META_SIZE);
+         memcpy(range_itor->branch[range_itor->num_branches].sig, ref.hash, HASH_SIZE);
          btree_block_dec_ref(spl->cc, &spl->cfg.btree_cfg, root_addr);
       } else {
          trunk_memtable_inc_ref(spl, mt_gen);
@@ -7796,8 +7799,10 @@ trunk_create(trunk_config     *cfg,
    // get a free node for the root
    //    we don't use the mini allocator for this, since the root doesn't
    //    maintain constant height
+   uint64 addr_copy = spl->root_ref.addr;
    platform_status rc =
-      allocator_alloc(spl->al, &spl->root_ref.addr, PAGE_TYPE_TRUNK);
+      allocator_alloc(spl->al, &addr_copy, PAGE_TYPE_TRUNK);
+   spl->root_ref.addr = addr_copy;
    platform_assert_status_ok(rc);
    page_handle *root = cache_alloc(spl->cc, spl->root_ref.addr, PAGE_TYPE_TRUNK);
    trunk_hdr   *root_hdr = (trunk_hdr *)root->data;
@@ -7814,7 +7819,9 @@ trunk_create(trunk_config     *cfg,
              0,
              TRUNK_MAX_HEIGHT,
              PAGE_TYPE_TRUNK,
-             FALSE);
+             FALSE,
+             0,
+             NULL);
 
    // set up the memtable context
    memtable_config *mt_cfg = &spl->cfg.mt_cfg;
@@ -7852,7 +7859,7 @@ trunk_create(trunk_config     *cfg,
 
    // compute the hash of the root node
    cache_hash(spl->cc, root, root->disk_addr);
-   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root), ENCRYPTION_META_SIZE);
+   memcpy(spl->root_ref.hash, cache_get_page_hash(spl->cc, root), HASH_SIZE);
 
    trunk_node_unlock(spl, leaf, NULL, __LINE__);
    trunk_node_unclaim(spl, leaf);
@@ -7951,7 +7958,9 @@ trunk_mount(trunk_config     *cfg,
              meta_tail,
              TRUNK_MAX_HEIGHT,
              PAGE_TYPE_TRUNK,
-             FALSE);
+             FALSE,
+             super->mini_version,
+             super->meta_tail_hash);
    if (spl->cfg.use_log) {
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
@@ -8083,7 +8092,7 @@ trunk_destroy(trunk_handle *spl)
       trunk_perform_gc_tasks(spl, TRUE);
    }
 
-   mini_unkeyed_dec_ref(spl->cc, spl->mini.meta_head, PAGE_TYPE_TRUNK, FALSE);
+   mini_unkeyed_dec_ref(spl->cc, spl->mini.meta_head, PAGE_TYPE_TRUNK, FALSE, spl->mini.meta_tail_hash, spl->mini.version);
 
    // clear out this splinter table from the meta page.
    allocator_remove_super_addr(spl->al, spl->id);
@@ -8653,10 +8662,12 @@ trunk_node_space_use(trunk_handle *spl, page_reference *ref, void *arg)
          } else {
             if (start_key != NULL) {
                end_key = trunk_get_pivot(spl, node, pivot_no);
+               page_reference root_ref = { .addr = branch->root_addr };
+               memcpy(root_ref.hash, branch->sig, HASH_SIZE);
                uint64 bytes_used_in_branch_range =
                   btree_space_use_in_range(spl->cc,
                                            &spl->cfg.btree_cfg,
-                                           branch->root_addr,
+                                           &root_ref,
                                            PAGE_TYPE_BRANCH,
                                            trunk_key_slice(spl, start_key),
                                            trunk_key_slice(spl, end_key));
@@ -9665,6 +9676,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
                          - trunk_cfg->max_pivot_keys * trunk_pivot_size);
    trunk_cfg->hard_max_branches_per_node =
       bytes_for_branches / sizeof(trunk_branch) - 1;
+   platform_default_log("max branches per node %lu\n", trunk_cfg->hard_max_branches_per_node);
 
    // Initialize point message btree
    btree_config_init(&trunk_cfg->btree_cfg,

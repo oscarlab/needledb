@@ -158,7 +158,7 @@ typedef struct trunk_stats {
 // splinter refers to btrees as branches
 typedef struct trunk_branch {
    uint64 root_addr; // root address of point btree
-   char   sig[ENCRYPTION_META_SIZE];
+   char   sig[HASH_SIZE];
 } trunk_branch;
 
 typedef struct trunk_handle             trunk_handle;
@@ -196,7 +196,7 @@ typedef struct trunk_gc_task {
    union {
       routing_filter filter;
       struct {
-         uint64     root_addr;
+         page_reference     root_ref;
          gc_key_buffer min_key;
          gc_key_buffer max_key;
       } btree_dec_ref_range;

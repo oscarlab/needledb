@@ -40,6 +40,8 @@ struct ONDISK btree_hdr {
    // Only the root node will persist this information
    uint64      invalid_next_extent_addr[BTREE_MAX_HEIGHT];
    uint64      generation;
+   uint64      mini_version;
+   char        mini_meta_tail_hash[HASH_SIZE];
    uint8       height;
    node_offset next_entry;
    table_index num_entries;
@@ -64,7 +66,7 @@ typedef struct ONDISK index_entry {
 } index_entry;
 
 _Static_assert(sizeof(index_entry)
-                  == sizeof(uint64) + ENCRYPTION_META_SIZE * sizeof(char) + 3 * sizeof(uint32)
+                  == sizeof(uint64) + HASH_SIZE * sizeof(char) + 3 * sizeof(uint32)
                         + sizeof(inline_key_size),
                "index_entry has wrong size");
 _Static_assert(offsetof(index_entry, key) == sizeof(index_entry),
@@ -214,7 +216,7 @@ static inline void
 btree_init_hdr(const btree_config *cfg, btree_hdr *hdr)
 {
    ZERO_CONTENTS(hdr);
-   hdr->next_entry = btree_page_size(cfg);
+   hdr->next_entry = btree_page_size(cfg) - IV_SIZE;
 }
 
 static inline uint64

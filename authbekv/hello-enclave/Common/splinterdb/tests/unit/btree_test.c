@@ -163,7 +163,7 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
    char *leaf_buffer =
       TYPED_MALLOC_MANUAL(hid, leaf_buffer, btree_page_size(cfg));
    btree_hdr *hdr  = (btree_hdr *)leaf_buffer;
-   int        nkvs = 240;
+   int        nkvs = 238;
 
    btree_init_hdr(cfg, hdr);
 
