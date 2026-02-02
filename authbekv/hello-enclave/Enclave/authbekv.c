@@ -25,7 +25,7 @@
 ////////////////////////////////////////////////////
 splinterdb_config         splinterdb_cfg;
 data_config               data_cfg;
-splinterdb                *spl; 
+splinterdb                *spl;
 platform_heap_handle      hh;
 platform_heap_id          hid;
 static uint64             assignment_counter;
@@ -49,16 +49,16 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_handle = &hh;
   splinterdb_cfg.heap_id = &hid;
 
-  // unsigned long untrusted_tid;
   per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
   sgx_status_t status = ocall_register_thread((void**)&ptr);
+
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
-  
-  /* 
+
+  /*
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
-    
+
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
@@ -81,13 +81,12 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 int authbekv_teardown() {
   splinterdb_close(spl);
   ocall_deregister_thread(platform_get_request());
-
   return 0;
 }
 
 int authbekv_init() {
-  splinterdb_register_thread(spl); 
-  
+  splinterdb_register_thread(spl);
+
   // unsigned long untrusted_tid;
   per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
@@ -95,9 +94,9 @@ int authbekv_init() {
 
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
-  /* 
+  /*
     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
-    
+
     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
     when the thread ocalls out into untrusted space.
   */
@@ -105,6 +104,7 @@ int authbekv_init() {
   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
   platform_set_tid_untrusted(ptr->tid);
   platform_set_request(ptr);
+
   uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
   platform_set_async_id(async_id);
   platform_default_log("async id is set to be %lu\n", platform_get_async_id());
@@ -169,4 +169,3 @@ int authbekv_delete(const char *key, int keylen) {
   platform_assert(!splinterdb_delete(spl, key_slice));
   return 0;
 }
-

@@ -21,7 +21,7 @@ typedef struct {
 } worker_thread_arg;
 
 typedef struct {
-   uint64              addr;                    
+   uint64              addr;
    uint64              number;       // just to keep track which entry it is
    uint64              trusted_req_ptr;         // For trusted callback
    struct iovec        iovec;
