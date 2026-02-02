@@ -141,6 +141,20 @@ platform_get_tid()
 }
 
 static inline void
+platform_set_request(void *request_ptr)
+{
+   extern __thread void *request;
+   request = request_ptr;
+}
+
+static inline void*
+platform_get_request()
+{
+   extern __thread void *request;
+   return request;
+}
+
+static inline void
 platform_set_tid(threadid t)
 {
    extern __thread threadid xxxtid;

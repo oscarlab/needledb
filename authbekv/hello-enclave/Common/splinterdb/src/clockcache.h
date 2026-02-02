@@ -146,7 +146,7 @@ struct clockcache {
       bool            enable_sync_get;
    } PLATFORM_CACHELINE_ALIGNED per_thread[MAX_THREADS];
 
-   // shared semaphore for asynchronous read 
+   // shared semaphore for asynchronous read
    platform_semaphore sem;
 
    // Stats
@@ -182,9 +182,6 @@ clockcache_init(clockcache          *cc,   // OUT
 
 void
 clockcache_deinit(clockcache *cc); // IN
-
-page_handle *
-clockcache_get_claim_lock_for_overwrite(clockcache *cc, page_reference *ref, page_type type);
 
 int
 clockcache_prefetch_with_semaphore_and_size(clockcache *cc, uint64 base_addr, uint64 num_page, page_type type);
