@@ -146,9 +146,6 @@ struct clockcache {
       bool            enable_sync_get;
    } PLATFORM_CACHELINE_ALIGNED per_thread[MAX_THREADS];
 
-   // shared semaphore for asynchronous read
-   platform_semaphore sem;
-
    // Stats
    cache_stats stats[MAX_THREADS];
 

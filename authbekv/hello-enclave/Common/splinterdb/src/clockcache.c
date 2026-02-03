@@ -1541,8 +1541,10 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            if (next_entry->type == PAGE_TYPE_MEMTABLE) {
-               generate_page_iv(next_entry->page.disk_addr, next_entry->page.data + clockcache_page_size(cc) - IV_SIZE);
+            char *iv = next_entry->page.data + clockcache_page_size(cc) - IV_SIZE;
+            if (next_entry->type == PAGE_TYPE_MEMTABLE 
+                || (next_entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+               generate_page_iv(next_entry->page.disk_addr, iv);
             }
             char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
             int ret = encrypt_page_data(next_entry->page.data,
@@ -2064,9 +2066,6 @@ clockcache_init(clockcache          *cc,   // OUT
    /* Separate ref counts for pins */
    cc->pincount =
       TYPED_ARRAY_ZALLOC(cc->heap_id, cc->pincount, cc->cfg->page_capacity);
-
-   /* initialize semaphore for async read */
-   platform_semaphore_init(&cc->sem, 0, platform_get_heap_id());
 
    /* The hands and associated page */
    cc->free_hand  = 0;
@@ -3128,6 +3127,10 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
+   char *iv = page->data + clockcache_page_size(cc) - IV_SIZE;
+   if (type == PAGE_TYPE_MEMTABLE || (type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+      generate_page_iv(page->disk_addr, iv);
+   }
    int ret = encrypt_page_data(page->data, clockcache_page_size(cc), page->disk_addr, type, encrypt_buffer, NULL, HASH_SIZE);
    // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
    if (ret != 0) {
@@ -3265,6 +3268,10 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+         char *iv = entry->page.data + clockcache_page_size(cc) - IV_SIZE;
+         if (entry->type == PAGE_TYPE_MEMTABLE || (entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+            generate_page_iv(page_addr, iv);
+         }
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr,
                                      entry->type, encrypted_buffer_start,

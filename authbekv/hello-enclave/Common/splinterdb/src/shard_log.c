@@ -407,9 +407,8 @@ bool
 shard_log_valid(shard_log_config *cfg, page_handle *page, uint64 magic)
 {
    shard_log_hdr *hdr = (shard_log_hdr *)page->data;
-   return hdr->magic == magic
-          && platform_checksum_is_equal(hdr->checksum,
-                                        shard_log_checksum(cfg, page));
+   bool pass_auth = shard_log_page_authenticate(cfg, page);
+   return hdr->magic == magic && pass_auth;
 }
 
 uint64
