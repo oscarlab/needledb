@@ -27,16 +27,6 @@
 // refs
 #define MINI_NO_REFS 2
 
-char* print_hash_mini(const char* hash) {
-   #include <stdio.h>
-  char buffer[HASH_SIZE * 2 + 1];
-  for (int i = 0; i < HASH_SIZE; i++) {
-      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)hash[i]);
-  }
-  buffer[HASH_SIZE * 2] = '\0';
-  return strdup(buffer);
-}
-
 
 /*
  *-----------------------------------------------------------------------------
@@ -183,8 +173,16 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
          PAGE_TYPE_MINI_KEYED_META,
          version);
       if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
-         platform_default_log("calculated hash %s\n", print_hash_mini(hash));
-         platform_default_log("saved hash %s\n", print_hash_mini(meta_page->data));
+         // "0x" prefix + "\0" suffix + 2 chars per byte
+         char calculated_hash[3 + 2 * HASH_SIZE];
+         char saved_hash[3 + 2 * HASH_SIZE];
+         debug_hex_encode(calculated_hash, sizeof(calculated_hash), hash, HASH_SIZE);
+         debug_hex_encode(saved_hash,
+                          sizeof(saved_hash),
+                          meta_page->data,
+                          HASH_SIZE);
+         platform_default_log("calculated hash %s\n", calculated_hash);
+         platform_default_log("saved hash %s\n", saved_hash);
          platform_default_log("mini_get_meta_page: self authentication failed\n");
          platform_default_log("meta_addr %lu version %lu\n", meta_addr, version);
          platform_assert(0);
