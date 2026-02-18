@@ -818,15 +818,14 @@ trunk_set_super_block(trunk_handle *spl,
    //   platform_checksum128(super,
    //                        sizeof(trunk_super_block) - sizeof(checksum128),
    //                        TRUNK_SUPER_CSUM_SEED);
-   aes_gcm_encrypt((char *)super,
-                   PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
-                   super->iv,
-                   IV_SIZE,
-                   super->hash,
-                   sizeof(super->hash),
-                   NULL,
-                   PAGE_TYPE_SUPERBLOCK,
-                   0);
+   compute_page_auth_tag((char *)super,
+                         PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
+                         super->iv,
+                         IV_SIZE,
+                         super->hash,
+                         sizeof(super->hash),
+                         PAGE_TYPE_SUPERBLOCK,
+                         0);
    cache_mark_dirty(spl->cc, super_page);
    cache_unlock(spl->cc, super_page);
    cache_unclaim(spl->cc, super_page);
@@ -846,15 +845,14 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
    super       = (trunk_super_block *)(*super_page)->data;
 
    char hash[HASH_SIZE];
-   aes_gcm_encrypt((char *)super,
-                   PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
-                   super->iv,
-                   IV_SIZE,
-                   hash,
-                   sizeof(hash),
-                   NULL,
-                   PAGE_TYPE_SUPERBLOCK,
-                   0);
+   compute_page_auth_tag((char *)super,
+                         PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
+                         super->iv,
+                         IV_SIZE,
+                         hash,
+                         sizeof(hash),
+                         PAGE_TYPE_SUPERBLOCK,
+                         0);
    if (0 != memcmp(super->hash, hash, sizeof(hash))) {
       cache_unget(spl->cc, *super_page);
       platform_default_log("super block auth failed\n");

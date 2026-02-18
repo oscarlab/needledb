@@ -74,14 +74,13 @@ shard_log_checksum(shard_log_config *cfg, page_handle *page)
 {
    checksum128 sig;
    generate_page_iv(page->disk_addr, PAGE_IV_PTR(page->data, 4096));
-   aes_gcm_encrypt(
+   compute_page_auth_tag(
       page->data + sizeof(checksum128),
       PAGE_PAYLOAD_SIZE_WITH_RESERVED(4096, sizeof(checksum128)),
       PAGE_IV_PTR(page->data, 4096),
       IV_SIZE,
-      (char*)&sig,
+      (char *)&sig,
       HASH_SIZE,
-      NULL,
       PAGE_TYPE_LOG,
       0);
    return sig;
@@ -255,14 +254,13 @@ static bool shard_log_page_authenticate(shard_log_config *cfg, page_handle *page
 {
    shard_log_hdr *hdr    = (shard_log_hdr *)page->data;
    checksum128 checksum;
-   aes_gcm_encrypt(
+   compute_page_auth_tag(
       page->data + sizeof(checksum128),
       PAGE_PAYLOAD_SIZE_WITH_RESERVED(4096, sizeof(checksum128)),
       PAGE_IV_PTR(page->data, 4096),
       IV_SIZE,
-      (char*)&checksum,
+      (char *)&checksum,
       HASH_SIZE,
-      NULL,
       PAGE_TYPE_LOG,
       0);
    if (memcmp(&checksum, &hdr->checksum, HASH_SIZE)) {

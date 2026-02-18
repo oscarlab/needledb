@@ -162,14 +162,13 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
    if (meta_page_type == PAGE_TYPE_MINI_KEYED_META) {
       char hash[HASH_SIZE] = {0};
       // self authenticate with version number
-      aes_gcm_encrypt(
+      compute_page_auth_tag(
          meta_page->data + HASH_SIZE + sizeof(uint64),
          PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_page_size(cc), HASH_SIZE + sizeof(uint64)),
          PAGE_IV_PTR(meta_page->data, cache_page_size(cc)),
          IV_SIZE,
          hash,
          HASH_SIZE,
-         NULL,
          PAGE_TYPE_MINI_KEYED_META,
          version);
       if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
@@ -245,17 +244,15 @@ mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
 {
    if (mini->type == PAGE_TYPE_BRANCH) {
       generate_page_iv(meta_page->disk_addr, PAGE_IV_PTR(meta_page->data, cache_page_size(mini->cc)));
-      aes_gcm_encrypt(
+      compute_page_auth_tag(
          meta_page->data + HASH_SIZE + sizeof(uint64),
          PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_page_size(mini->cc), HASH_SIZE + sizeof(uint64)),
          PAGE_IV_PTR(meta_page->data, cache_page_size(mini->cc)),
          IV_SIZE,
          meta_page->data,
          HASH_SIZE,
-         NULL,
          PAGE_TYPE_MINI_KEYED_META,
-         mini->version
-      );
+         mini->version);
       // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       if (mini->meta_tail == meta_page->disk_addr) {
          memcpy(mini->meta_tail_hash, ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);

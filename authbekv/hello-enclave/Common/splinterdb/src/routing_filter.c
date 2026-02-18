@@ -644,7 +644,7 @@ routing_filter_add(cache           *cc,
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
          if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
             generate_page_iv(filter_page->disk_addr, PAGE_IV_PTR(filter_page->data, cache_page_size(cc)));
-            aes_gcm_encrypt(
+            compute_page_auth_tag(
                filter_page->data + HASH_SIZE,
                PAGE_PAYLOAD_SIZE_WITH_RESERVED(
                   cache_config_page_size(cfg->cache_cfg), HASH_SIZE),
@@ -652,7 +652,6 @@ routing_filter_add(cache           *cc,
                IV_SIZE,
                filter_hdr->sig,
                HASH_SIZE,
-               NULL,
                PAGE_TYPE_FILTER,
                0);
 
@@ -712,7 +711,7 @@ routing_filter_add(cache           *cc,
    }
    debug_assert(fp_no == num_new_unique_fp);
    generate_page_iv(filter_page->disk_addr, PAGE_IV_PTR(filter_page->data, cache_page_size(cc)));
-   aes_gcm_encrypt(
+   compute_page_auth_tag(
       filter_page->data + HASH_SIZE,
       PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_config_page_size(cfg->cache_cfg),
                                       HASH_SIZE),
@@ -720,7 +719,6 @@ routing_filter_add(cache           *cc,
       IV_SIZE,
       filter_hdr->sig,
       HASH_SIZE,
-      NULL,
       PAGE_TYPE_FILTER,
       0);
 

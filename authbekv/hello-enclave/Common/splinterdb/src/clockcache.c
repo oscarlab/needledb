@@ -2300,15 +2300,14 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, type=%d, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, type, entry);
 
-      aes_gcm_encrypt(entry->page.data,
-                      PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
-                      PAGE_IV_PTR(handle->data, clockcache_page_size(cc)),
-                      IV_SIZE,
-                      buf,
-                      HASH_SIZE,
-                      NULL,
-                      type,
-                      0);
+      compute_page_auth_tag(entry->page.data,
+                            PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                            PAGE_IV_PTR(handle->data, clockcache_page_size(cc)),
+                            IV_SIZE,
+                            buf,
+                            HASH_SIZE,
+                            type,
+                            0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2337,16 +2336,15 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      aes_gcm_encrypt(entry->page.data + HASH_SIZE,
-                      PAGE_PAYLOAD_SIZE_WITH_RESERVED(clockcache_page_size(cc),
-                                                      HASH_SIZE),
-                      PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc)),
-                      IV_SIZE,
-                      buf,
-                      HASH_SIZE,
-                      NULL,
-                      PAGE_TYPE_FILTER,
-                      0);
+      compute_page_auth_tag(
+         entry->page.data + HASH_SIZE,
+         PAGE_PAYLOAD_SIZE_WITH_RESERVED(clockcache_page_size(cc), HASH_SIZE),
+         PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc)),
+         IV_SIZE,
+         buf,
+         HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -3789,15 +3787,14 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = aes_gcm_encrypt(page->data,
-                       (int)PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
-                       PAGE_IV_PTR(page->data, cache_page_size(c)),
-                       IV_SIZE,
-                       entry->sig,
-                       HASH_SIZE,
-                       NULL,
-                       PAGE_TYPE_INVALID,
-                       0);
+   r = compute_page_auth_tag(page->data,
+                             (int)PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                             PAGE_IV_PTR(page->data, cache_page_size(c)),
+                             IV_SIZE,
+                             entry->sig,
+                             HASH_SIZE,
+                             PAGE_TYPE_INVALID,
+                             0);
    return r;
 }
 
