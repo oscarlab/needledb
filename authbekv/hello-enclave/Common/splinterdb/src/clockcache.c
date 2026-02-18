@@ -1541,7 +1541,7 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            char *iv = next_entry->page.data + clockcache_page_size(cc) - IV_SIZE;
+            char *iv = PAGE_IV_PTR(next_entry->page.data, clockcache_page_size(cc));
             if (next_entry->type == PAGE_TYPE_MEMTABLE 
                 || (next_entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
                generate_page_iv(next_entry->page.disk_addr, iv);
@@ -2300,7 +2300,15 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, type=%d, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, type, entry);
 
-      aes_gcm_encrypt(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, handle->data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, type, 0);
+      aes_gcm_encrypt(entry->page.data,
+                      PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                      PAGE_IV_PTR(handle->data, clockcache_page_size(cc)),
+                      IV_SIZE,
+                      buf,
+                      HASH_SIZE,
+                      NULL,
+                      type,
+                      0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2329,7 +2337,16 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      aes_gcm_encrypt(entry->page.data + HASH_SIZE, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, entry->page.data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
+      aes_gcm_encrypt(entry->page.data + HASH_SIZE,
+                      PAGE_PAYLOAD_SIZE_WITH_RESERVED(clockcache_page_size(cc),
+                                                      HASH_SIZE),
+                      PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc)),
+                      IV_SIZE,
+                      buf,
+                      HASH_SIZE,
+                      NULL,
+                      PAGE_TYPE_FILTER,
+                      0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -3127,7 +3144,7 @@ clockcache_page_sync(clockcache  *cc,
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
    }
-   char *iv = page->data + clockcache_page_size(cc) - IV_SIZE;
+   char *iv = PAGE_IV_PTR(page->data, clockcache_page_size(cc));
    if (type == PAGE_TYPE_MEMTABLE || (type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
       generate_page_iv(page->disk_addr, iv);
    }
@@ -3268,7 +3285,7 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
-         char *iv = entry->page.data + clockcache_page_size(cc) - IV_SIZE;
+         char *iv = PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc));
          if (entry->type == PAGE_TYPE_MEMTABLE || (entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
             generate_page_iv(page_addr, iv);
          }
@@ -3769,12 +3786,20 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
-   generate_page_iv(page->disk_addr, page->data + cache_page_size(c) - IV_SIZE);
+   generate_page_iv(page->disk_addr, PAGE_IV_PTR(page->data, cache_page_size(c)));
    
    platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = aes_gcm_encrypt(page->data, (int)clockcache_page_size(cc) - IV_SIZE, page->data + cache_page_size(c) - IV_SIZE, IV_SIZE, entry->sig, HASH_SIZE, NULL, PAGE_TYPE_INVALID, 0);
+   r = aes_gcm_encrypt(page->data,
+                       (int)PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                       PAGE_IV_PTR(page->data, cache_page_size(c)),
+                       IV_SIZE,
+                       entry->sig,
+                       HASH_SIZE,
+                       NULL,
+                       PAGE_TYPE_INVALID,
+                       0);
    return r;
 }
 

@@ -216,7 +216,7 @@ static inline void
 btree_init_hdr(const btree_config *cfg, btree_hdr *hdr)
 {
    ZERO_CONTENTS(hdr);
-   hdr->next_entry = btree_page_size(cfg) - IV_SIZE;
+   hdr->next_entry = PAGE_PAYLOAD_SIZE(btree_page_size(cfg));
 }
 
 static inline uint64
