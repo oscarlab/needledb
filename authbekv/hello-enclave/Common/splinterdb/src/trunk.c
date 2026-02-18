@@ -2967,6 +2967,17 @@ trunk_inc_branch_range(trunk_handle *spl,
    }
 }
 
+static inline page_reference
+trunk_branch_as_page_reference(const trunk_branch *branch)
+{
+   union {
+      trunk_branch   branch;
+      page_reference ref;
+   } converted = {.branch = *branch};
+
+   return converted.ref;
+}
+
 static inline void
 trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
 {
@@ -3065,6 +3076,8 @@ trunk_zap_branch_range(trunk_handle *spl,
                        const char   *end_key,
                        page_type     type)
 {
+   page_reference branch_ref = trunk_branch_as_page_reference(branch);
+
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
    platform_assert((start_key == NULL && end_key == NULL)
@@ -3072,7 +3085,7 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    btree_dec_ref_range(spl->cc,
                        &spl->cfg.btree_cfg,
-                       (page_reference *)branch,
+                       &branch_ref,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
@@ -3085,13 +3098,15 @@ trunk_zap_branch_range_async(trunk_handle *spl,
                              const char   *end_key,
                              page_type     type)
 {
+   page_reference branch_ref = trunk_branch_as_page_reference(branch);
+
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
    platform_assert((start_key == NULL && end_key == NULL)
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    trunk_enqueue_btree_dec_ref_range(
-      spl, (page_reference *)branch, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
+      spl, &branch_ref, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
