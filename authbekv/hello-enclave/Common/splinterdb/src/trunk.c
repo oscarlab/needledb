@@ -784,13 +784,13 @@ trunk_set_super_block(trunk_handle *spl,
    }
    platform_assert_status_ok(rc);
    super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL);
-   cache_pin(spl->cc, super_page);
    while (!cache_claim(spl->cc, super_page)) {
       platform_sleep(wait);
       wait *= 2;
    }
    wait = 1;
    cache_lock(spl->cc, super_page);
+   cache_pin(spl->cc, super_page);
 
    super            = (trunk_super_block *)super_page->data;
    super->root_ref = spl->root_ref;

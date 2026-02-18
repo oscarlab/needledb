@@ -3064,7 +3064,7 @@ clockcache_pin(clockcache *cc, page_handle *page)
 {
    debug_only clockcache_entry *entry = clockcache_page_to_entry(cc, page);
    uint64 entry_number = clockcache_page_to_entry_number(cc, page);
-   // debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
+   debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
    clockcache_inc_pin(cc, entry_number);
 
    clockcache_log(entry->page.disk_addr,
