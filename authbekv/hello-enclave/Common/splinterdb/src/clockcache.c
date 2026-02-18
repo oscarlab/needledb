@@ -2601,9 +2601,9 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
    bool         retry;
    page_handle *handle;
 
-   // debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
-   //              || type == PAGE_TYPE_MEMTABLE
-   //              || type == PAGE_TYPE_LOCK_NO_DATA);
+   debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
+                || type == PAGE_TYPE_MEMTABLE
+                || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, !clockcache_page_skip_check(type), type, &handle);
       if (!retry) {
@@ -3300,10 +3300,8 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             platform_assert(0);
          }
          iovec[req_count].iov_base = encrypted_buffer_start;
-         io_req->req_data_ptr_arr[req_count] =
-            clockcache_get_entry(cc, entry_number)->page.data;
-         // iovec[req_count++].iov_base =
-         //    clockcache_get_entry(cc, entry_number)->page.data;
+         io_req->req_data_ptr_arr[req_count] = entry->page.data;
+         req_count++;
       } else {
          // ALEX: There is maybe a race with eviction with this assertion
          debug_assert(entry_number == CC_UNMAPPED_ENTRY
