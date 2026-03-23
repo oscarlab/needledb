@@ -141,6 +141,20 @@ platform_get_tid()
 }
 
 static inline void
+platform_set_request(void *request_ptr)
+{
+   extern __thread void *request;
+   request = request_ptr;
+}
+
+static inline void*
+platform_get_request()
+{
+   extern __thread void *request;
+   return request;
+}
+
+static inline void
 platform_set_tid(threadid t)
 {
    extern __thread threadid xxxtid;
@@ -167,6 +181,20 @@ platform_set_tid_untrusted(threadid t)
 {
    extern __thread threadid untrusted_tid;
    untrusted_tid = t;
+}
+
+static inline threadid
+platform_get_async_id()
+{
+   extern __thread uint64 async_id;
+   return async_id;
+}
+
+static inline void
+platform_set_async_id(uint64 t)
+{
+   extern __thread threadid  async_id;
+   async_id = t;
 }
 
 static inline void
