@@ -259,14 +259,14 @@ btree_print_ref(cache              *cc,
 void
 btree_inc_ref_range(cache              *cc,
                     const btree_config *cfg,
-                    uint64              root_addr,
+                    page_reference     *root_ref,
                     const slice         start_key,
                     const slice         end_key);
 
 bool
 btree_dec_ref_range(cache              *cc,
                     const btree_config *cfg,
-                    uint64              root_addr,
+                    page_reference     *root_ref,
                     const slice         start_key,
                     const slice         end_key,
                     page_type           type);
@@ -443,12 +443,12 @@ uint64
 btree_extent_count(cache *cc, btree_config *cfg, uint64 root_addr);
 
 uint64
-btree_space_use_in_range(cache        *cc,
-                         btree_config *cfg,
-                         uint64        root_addr,
-                         page_type     type,
-                         slice         start_key,
-                         slice         end_key);
+btree_space_use_in_range(cache            *cc,
+                         btree_config     *cfg,
+                         page_reference   *root_ref,
+                         page_type         type,
+                         slice             start_key,
+                         slice             end_key);
 
 void
 btree_config_init(btree_config *btree_cfg,

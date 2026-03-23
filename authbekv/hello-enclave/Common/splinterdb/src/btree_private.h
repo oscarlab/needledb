@@ -40,6 +40,8 @@ struct ONDISK btree_hdr {
    // Only the root node will persist this information
    uint64      invalid_next_extent_addr[BTREE_MAX_HEIGHT];
    uint64      generation;
+   uint64      mini_version;
+   char        mini_meta_tail_hash[HASH_SIZE];
    uint8       height;
    node_offset next_entry;
    table_index num_entries;
@@ -214,7 +216,7 @@ static inline void
 btree_init_hdr(const btree_config *cfg, btree_hdr *hdr)
 {
    ZERO_CONTENTS(hdr);
-   hdr->next_entry = btree_page_size(cfg);
+   hdr->next_entry = PAGE_PAYLOAD_SIZE(btree_page_size(cfg));
 }
 
 static inline uint64

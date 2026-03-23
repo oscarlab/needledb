@@ -22,6 +22,8 @@ struct io_async_req {
    unsigned long   bytes;
    char            metadata[64];
    unsigned long   count;
+   char*           encrypted_buffer;
+   char**         req_data_ptr_arr; // array of pointers to data in clockcache
    struct iovec    iovec[];
 };
 
