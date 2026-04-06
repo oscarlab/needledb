@@ -191,6 +191,11 @@ leaf_hdr_tests(btree_config *cfg, btree_scratch *scratch, platform_heap_id hid)
    char *leaf_buffer =
       TYPED_MALLOC_MANUAL(hid, leaf_buffer, btree_page_size(cfg));
    btree_hdr *hdr  = (btree_hdr *)leaf_buffer;
+   /*
+    * Applies to NeedleDB only: 
+    * IV bytes and meta pages hash make a btree node page accommodate less entries than before. 
+    * So we can only insert 238 pairs to one page.
+    */
    int        nkvs = 238;
 
    btree_init_hdr(cfg, hdr);

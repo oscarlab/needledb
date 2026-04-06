@@ -582,7 +582,6 @@ exit:
 
    return rc;
 }
-#ifndef SGX_TEST
 #define READER_BATCH_SIZE 32
 
 typedef struct {
@@ -962,7 +961,6 @@ test_cache_async(cache             *cc,
 
    return rc;
 }
-#endif
 
 static void
 usage(const char *argv0)
@@ -1009,11 +1007,7 @@ cache_test(int argc, char *argv[])
    // Create a heap for io, allocator, cache and splinter
    platform_heap_handle hh;
    platform_heap_id     hid;
-#ifdef SGX_TEST
    rc = platform_heap_create(platform_get_module_id(), 1 * GiB, &hh, &hid);
-#else
-   rc = platform_heap_create(platform_get_module_id(), 1 * GiB, &hh, &hid);
-#endif
    platform_assert_status_ok(rc);
 
    trunk_config *splinter_cfg = TYPED_MALLOC(hid, splinter_cfg);
@@ -1086,7 +1080,6 @@ cache_test(int argc, char *argv[])
    if (benchmark) {
       rc = test_cache_flush(ccp, &cache_cfg, hid, al_cfg.extent_capacity);
    } else if (async) {
-#ifndef SGX_TEST
       // Single thread, no cache pressure
       rc = test_cache_async(ccp,
                             &cache_cfg,
@@ -1140,7 +1133,6 @@ cache_test(int argc, char *argv[])
                             0,   // num writers
                             96); // per-thread working set
       platform_assert(SUCCESS(rc));
-#endif
    } else {
       platform_default_log("testt_cache_basic is called\n");
       rc = test_cache_basic(ccp, &cache_cfg, hid);

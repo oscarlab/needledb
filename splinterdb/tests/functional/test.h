@@ -233,9 +233,10 @@ test_config_init(trunk_config           *splinter_cfg,  // OUT
                           io_cfg,
                           master_cfg->cache_capacity,
                           master_cfg->cache_logfile,
-                          master_cfg->use_stats);
+                          master_cfg->use_stats,
+                          FALSE);
 
-   shard_log_config_init(log_cfg, &cache_cfg->super, *data_cfg);
+   shard_log_config_init(log_cfg, &cache_cfg->super, *data_cfg, FALSE);
 
    trunk_config_init(splinter_cfg,
                      &cache_cfg->super,

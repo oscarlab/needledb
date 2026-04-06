@@ -655,9 +655,6 @@ routing_filter_add(cache           *cc,
                PAGE_TYPE_FILTER,
                0);
 
-            // char hash_str[3 + 2 * HASH_SIZE];
-            // debug_hex_encode(hash_str, sizeof(hash_str), filter_hdr->sig, HASH_SIZE);
-            // platform_default_log("Filter page: %lu, hash: %s\n", filter_page->disk_addr, hash_str);
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
             filter_page = cache_alloc(cc, addr, PAGE_TYPE_FILTER);
@@ -722,9 +719,6 @@ routing_filter_add(cache           *cc,
       PAGE_TYPE_FILTER,
       0);
 
-   // char hash_str[3 + 2 * HASH_SIZE];
-   // debug_hex_encode(hash_str, sizeof(hash_str), filter_hdr->sig, HASH_SIZE);
-   // platform_default_log("Filter page: %lu, hash: %s\n", filter_page->disk_addr, hash_str);
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
    for (uint64 i = 0; i < pages_per_extent; i++) {

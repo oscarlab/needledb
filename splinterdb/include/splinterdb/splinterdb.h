@@ -73,6 +73,9 @@ typedef struct {
    uint64 max_branches_per_node;
    uint64 use_stats;
    uint64 reclaim_threshold;
+   
+   // Enables verbose logging for authentication-related operations.
+   bool authentication_debug_mode;
 } splinterdb_config;
 
 // Opaque handle to an opened instance of SplinterDB

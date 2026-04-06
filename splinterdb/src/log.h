@@ -26,6 +26,7 @@ typedef int (*log_write_fn)(log_handle *log,
 typedef void (*log_release_fn)(log_handle *log);
 typedef uint64 (*log_addr_fn)(log_handle *log);
 typedef uint64 (*log_magic_fn)(log_handle *log);
+typedef bool (*log_used_fn)(log_handle *log);
 
 typedef struct log_ops {
    log_write_fn   write;
@@ -33,6 +34,7 @@ typedef struct log_ops {
    log_addr_fn    addr;
    log_addr_fn    meta_addr;
    log_magic_fn   magic;
+   log_used_fn    used;
 } log_ops;
 
 // to sub-class log, make a log_handle your first field
@@ -70,7 +72,16 @@ log_magic(log_handle *log)
    return log->ops->magic(log);
 }
 
+static inline bool
+log_used(log_handle *log)
+{
+   return log->ops->used(log);
+}
+
 log_handle *
 log_create(cache *cc, log_config *cfg, uint64 log_gen_id, platform_heap_id hid);
+
+bool
+log_valid(cache *cc, log_config *cfg, platform_heap_id hid, uint64 addr, uint64 magic);
 
 #endif //__LOG_H

@@ -21,6 +21,8 @@ UNITDIR              = unit
 UNIT_TESTSDIR        = $(TESTS_DIR)/$(UNITDIR)
 
 SRC := $(shell find $(SRCDIR) -name "*.c")
+CXXSRC := $(shell find $(SRCDIR) -name "*.cpp")
+ASMSRC := $(shell find $(SRCDIR) -name "*.S" -o -name "*.s")
 
 # Generate list of common test source files, only from tests/ dir. Hence '-maxdepth 1'.
 # These objects are shared between functional/ and unit/ test binaries.
@@ -62,7 +64,7 @@ endif
 
 LDFLAGS += -ggdb3 -pthread
 
-LIBS      = -lm -lpthread -laio -lxxhash -lssl -lcrypto
+LIBS      = -lm -lpthread -laio -lxxhash -lssl -lcrypto -lstdc++
 DEPFLAGS  = -MMD -MP
 
 #*************************************************************#
@@ -184,6 +186,9 @@ BINDIR = $(BUILD_DIR)/bin
 LIBDIR = $(BUILD_DIR)/lib
 
 OBJ := $(SRC:%.c=$(OBJDIR)/%.o)
+CXXOBJ := $(CXXSRC:%.cpp=$(OBJDIR)/%.o)
+ASMOBJ := $(ASMSRC:%.S=$(OBJDIR)/%.o)
+ASMOBJ := $(ASMOBJ:%.s=$(OBJDIR)/%.o)
 
 # Objects from test sources in tests/ that are shared by functional/ and unit/ tests
 COMMON_TESTOBJ= $(COMMON_TESTSRC:%.c=$(OBJDIR)/%.o)
@@ -267,6 +272,24 @@ $(BINDIR)/%/.:
 #
 
 COMPILE.c = $(CC) $(DEPFLAGS) -MT $@ -MF $(OBJDIR)/$*.d $(CFLAGS) $(GIT_VERSION_CFLAGS) $(INCLUDE) $(TARGET_ARCH) -c
+COMPILE.cpp = $(CXX) $(DEPFLAGS) -MT $@ -MF $(OBJDIR)/$*.d $(CFLAGS) $(GIT_VERSION_CFLAGS) $(INCLUDE) $(TARGET_ARCH) -Wno-class-memaccess -c
+
+COMPILE.S = $(CC) $(DEPFLAGS) -MT $@ -MF $(OBJDIR)/$*.d $(CFLAGS) $(GIT_VERSION_CFLAGS) $(INCLUDE) $(TARGET_ARCH) -c
+
+$(OBJDIR)/%.o: %.S | $$(@D)/. $(CONFIG_FILE)
+	$(BRIEF_FORMATTED) "%-20s %-50s [%s]\n" "Assembling" $< $@
+	$(COMMAND) $(COMPILE.S) $< -o $@
+	$(PROLIX) # blank line
+
+$(OBJDIR)/%.o: %.s | $$(@D)/. $(CONFIG_FILE)
+	$(BRIEF_FORMATTED) "%-20s %-50s [%s]\n" "Assembling" $< $@
+	$(COMMAND) $(COMPILE.S) $< -o $@
+	$(PROLIX) # blank line
+
+$(OBJDIR)/%.o: %.cpp | $$(@D)/. $(CONFIG_FILE)
+	$(BRIEF_FORMATTED) "%-20s %-50s [%s]\n" "Compiling C++" $< $@
+	$(COMMAND) $(COMPILE.cpp) $< -o $@
+	$(PROLIX) # blank line
 
 $(OBJDIR)/%.o: %.c | $$(@D)/. $(CONFIG_FILE)
 	$(BRIEF_FORMATTED) "%-20s %-50s [%s]\n" Compiling $< $@
@@ -278,14 +301,14 @@ $(BINDIR)/%: | $$(@D)/. $(CONFIG_FILE)
 	$(COMMAND) $(LD) $(LDFLAGS) -o $@ $^ $(LIBS)
 	$(PROLIX) # blank line
 
-$(LIBDIR)/libsplinterdb.so : $(OBJ) | $$(@D)/. $(CONFIG_FILE)
+$(LIBDIR)/libsplinterdb.so : $(OBJ) $(CXXOBJ) $(ASMOBJ) | $$(@D)/. $(CONFIG_FILE)
 	$(BRIEF_FORMATTED) "%-20s %s\n" Linking $@
 	$(COMMAND) $(LD) $(LDFLAGS) -shared -o $@ $^ $(LIBS)
 	$(PROLIX) # blank line
 
 # -c: Create an archive if it does not exist. -r, replacing objects
 # -s: Create/update an index to the archive
-$(LIBDIR)/libsplinterdb.a : $(OBJ) | $$(@D)/. $(CONFIG_FILE)
+$(LIBDIR)/libsplinterdb.a : $(OBJ) $(CXXOBJ) $(ASMOBJ) | $$(@D)/. $(CONFIG_FILE)
 	$(BRIEF_FORMATTED) "%-20s %s\n" "Building archive" $@
 	$(COMMAND) $(AR) -crs $@ $^
 	$(PROLIX) # blank line
@@ -295,7 +318,7 @@ $(LIBDIR)/libsplinterdb.a : $(OBJ) | $$(@D)/. $(CONFIG_FILE)
 #
 
 # Automatically generated .o dependencies on .c and .h files
--include $(SRC:%.c=$(OBJDIR)/%.d) $(TESTSRC:%.c=$(OBJDIR)/%.d)
+-include $(SRC:%.c=$(OBJDIR)/%.d) $(TESTSRC:%.c=$(OBJDIR)/%.d) $(CXXSRC:%.cpp=$(OBJDIR)/%.d) $(ASMSRC:%.S=$(OBJDIR)/%.d)
 
 # Dependencies for the main executables
 $(BINDIR)/driver_test: $(FUNCTIONAL_TESTOBJ) $(COMMON_TESTOBJ) $(LIBDIR)/libsplinterdb.so
@@ -369,6 +392,8 @@ $(BINDIR)/$(UNITDIR)/btree_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o 
 $(BINDIR)/$(UNITDIR)/btree_stress_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o  \
                                         $(OBJDIR)/$(TESTS_DIR)/config.o                 \
                                         $(OBJDIR)/$(SRCDIR)/sig.o                       \
+										$(OBJDIR)/$(SRCDIR)/sgxaes.o                    \
+                                        $(OBJDIR)/$(SRCDIR)/sgxaes_asm.o				\
                                         $(OBJDIR)/$(TESTS_DIR)/test_data.o              \
                                         $(BTREE_SYS)
 
