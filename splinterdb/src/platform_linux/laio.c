@@ -92,10 +92,13 @@ io_handle_init(laio_handle         *io,
    } else {
       io->fd = open(cfg->filename, cfg->flags);
       if (io->fd == -1) {
-	platform_error_log("Failed to open %s\n", cfg->filename);
+	   platform_error_log("Failed to open %s\n", cfg->filename);
       }
    }
-   platform_assert(io->fd != -1);
+   if (io->fd == -1){
+      platform_error_log("Failed to open database file %s with error: %s\n", cfg->filename, strerror(errno));
+      platform_assert(0);
+   }
 
    req_size =
       sizeof(io_async_req) + cfg->async_max_pages * sizeof(struct iovec);
@@ -158,7 +161,6 @@ laio_write(io_handle *ioh, void *buf, uint64 bytes, uint64 addr)
    int          ret;
 
    io  = (laio_handle *)ioh;
-   //platform_default_log("%s addr=%lu\n", __func__, addr);
    ret = pwrite(io->fd, buf, bytes, addr);
    if (ret == bytes) {
       return STATUS_OK;

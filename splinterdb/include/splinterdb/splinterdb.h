@@ -74,7 +74,7 @@ typedef struct {
    uint64 use_stats;
    uint64 reclaim_threshold;
    
-   // attack flag
+   // Enables verbose logging for authentication-related operations.
    bool authentication_debug_mode;
 } splinterdb_config;
 

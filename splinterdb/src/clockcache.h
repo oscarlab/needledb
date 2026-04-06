@@ -25,8 +25,6 @@
 /* how distributed the rw locks are */
 #define CC_RC_WIDTH 4
 
-#define ENCLAVE_CACHE_MAX_SIZE 80 * MiB
-
 /*
  * Configuration struct to setup the clock cache sub-system.
  */
@@ -151,7 +149,6 @@ struct clockcache {
 
    task_system *ts;
 };
-
 
 /*
  *-----------------------------------------------------------------------------

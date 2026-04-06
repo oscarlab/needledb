@@ -441,12 +441,14 @@ typedef struct ONDISK trunk_super_block {
    uint64      mini_version;
    uint64      log_addr;
    uint64      log_meta_addr;
+   uint64      previous_log_magic;
    uint64      timestamp;
    uint64      latest_filter_id;
    uint64      latest_log_gen_id;
    bool        checkpointed;
    bool        dismounted;
    char        meta_tail_hash[HASH_SIZE];
+   bool        previous_log_used; // If false, don't validate
    //checksum128 checksum;
    char        hash[HASH_SIZE];
    char        iv[IV_SIZE];
@@ -782,13 +784,13 @@ trunk_set_super_block(trunk_handle *spl,
    }
    platform_assert_status_ok(rc);
    super_page = cache_get(spl->cc, &super_ref, TRUE, PAGE_TYPE_SUPERBLOCK, NULL);
-   cache_pin(spl->cc, super_page);
    while (!cache_claim(spl->cc, super_page)) {
       platform_sleep(wait);
       wait *= 2;
    }
    wait = 1;
    cache_lock(spl->cc, super_page);
+   cache_pin(spl->cc, super_page);
 
    super            = (trunk_super_block *)super_page->data;
    super->root_ref = spl->root_ref;
@@ -803,6 +805,8 @@ trunk_set_super_block(trunk_handle *spl,
    if (spl->cfg.use_log) {
       super->log_addr      = log_addr(spl->log);
       super->log_meta_addr = log_meta_addr(spl->log);
+      super->previous_log_magic = log_magic(spl->log);
+      super->previous_log_used = log_used(spl->log);
    }
    super->timestamp    = platform_get_real_time();
    super->checkpointed = is_checkpoint;
@@ -814,7 +818,14 @@ trunk_set_super_block(trunk_handle *spl,
    //   platform_checksum128(super,
    //                        sizeof(trunk_super_block) - sizeof(checksum128),
    //                        TRUNK_SUPER_CSUM_SEED);
-   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - HASH_SIZE - IV_SIZE, super->iv, IV_SIZE, super->hash, sizeof(super->hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
+   compute_page_auth_tag((char *)super,
+                         PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
+                         super->iv,
+                         IV_SIZE,
+                         super->hash,
+                         sizeof(super->hash),
+                         PAGE_TYPE_SUPERBLOCK,
+                         0);
    cache_mark_dirty(spl->cc, super_page);
    cache_unlock(spl->cc, super_page);
    cache_unclaim(spl->cc, super_page);
@@ -834,7 +845,14 @@ trunk_get_super_block_if_valid(trunk_handle *spl, page_handle **super_page)
    super       = (trunk_super_block *)(*super_page)->data;
 
    char hash[HASH_SIZE];
-   aes_gcm_encrypt((char*)super, sizeof(trunk_super_block) - HASH_SIZE- IV_SIZE, super->iv, IV_SIZE, hash, sizeof(hash), NULL, PAGE_TYPE_SUPERBLOCK, 0);
+   compute_page_auth_tag((char *)super,
+                         PAGE_PAYLOAD_SIZE_WITH_RESERVED(sizeof(trunk_super_block), HASH_SIZE),
+                         super->iv,
+                         IV_SIZE,
+                         hash,
+                         sizeof(hash),
+                         PAGE_TYPE_SUPERBLOCK,
+                         0);
    if (0 != memcmp(super->hash, hash, sizeof(hash))) {
       cache_unget(spl->cc, *super_page);
       platform_default_log("super block auth failed\n");
@@ -2947,6 +2965,17 @@ trunk_inc_branch_range(trunk_handle *spl,
    }
 }
 
+static inline page_reference
+trunk_branch_as_page_reference(const trunk_branch *branch)
+{
+   union {
+      trunk_branch   branch;
+      page_reference ref;
+   } converted = {.branch = *branch};
+
+   return converted.ref;
+}
+
 static inline void
 trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
 {
@@ -3045,6 +3074,8 @@ trunk_zap_branch_range(trunk_handle *spl,
                        const char   *end_key,
                        page_type     type)
 {
+   page_reference branch_ref = trunk_branch_as_page_reference(branch);
+
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
    platform_assert((start_key == NULL && end_key == NULL)
@@ -3052,7 +3083,7 @@ trunk_zap_branch_range(trunk_handle *spl,
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    btree_dec_ref_range(spl->cc,
                        &spl->cfg.btree_cfg,
-                       (page_reference *)branch,
+                       &branch_ref,
                        trunk_key_slice(spl, start_key),
                        trunk_key_slice(spl, end_key),
                        PAGE_TYPE_BRANCH);
@@ -3065,13 +3096,15 @@ trunk_zap_branch_range_async(trunk_handle *spl,
                              const char   *end_key,
                              page_type     type)
 {
+   page_reference branch_ref = trunk_branch_as_page_reference(branch);
+
    trunk_default_log_if_enabled(spl, "%s: pid=%lu, root_addr=%lu\n", __func__, platform_get_tid(), branch->root_addr);
    platform_assert(type == PAGE_TYPE_BRANCH);
    platform_assert((start_key == NULL && end_key == NULL)
                    || (type != PAGE_TYPE_MEMTABLE && start_key != NULL));
    platform_assert(branch->root_addr != 0, "root_addr=%lu", branch->root_addr);
    trunk_enqueue_btree_dec_ref_range(
-      spl, (page_reference *)branch, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
+      spl, &branch_ref, trunk_key_slice(spl, start_key), trunk_key_slice(spl, end_key), PAGE_TYPE_BRANCH);
 }
 
 /*
@@ -6989,11 +7022,7 @@ trunk_compacted_subbundle_lookup(trunk_handle      *spl,
          }
          routing_filter *filter =
             trunk_subbundle_filter(spl, node, sb, filter_no);
-#ifdef SGX_TEST
-         debug_assert(filter->ref.addr != 0);
-#else
          debug_assert(filter->addr != 0);
-#endif
          platform_status rc = routing_filter_lookup(
             spl->cc, &spl->cfg.filter_cfg, filter, key_slice, &found_values);
          platform_assert_status_ok(rc);
@@ -7045,11 +7074,7 @@ trunk_bundle_lookup(trunk_handle      *spl,
       } else {
          routing_filter *filter = trunk_subbundle_filter(spl, node, sb, 0);
          routing_config *cfg    = &spl->cfg.filter_cfg;
-#ifdef SGX_TEST
-         debug_assert(filter->ref.addr != 0);
-#else
          debug_assert(filter->addr != 0);
-#endif
          should_continue = trunk_filter_lookup(
             spl, node, filter, cfg, sb->start_branch, key, data);
       }
@@ -7929,6 +7954,10 @@ trunk_mount(trunk_config     *cfg,
    uint64             latest_timestamp = 0;
    page_handle       *super_page;
    trunk_super_block *super = trunk_get_super_block_if_valid(spl, &super_page);
+   platform_default_log("log addr: %lu, log meta addr: %lu, log gen id: %lu\n",
+                        super->log_addr,
+                        super->log_meta_addr, 
+                        super->latest_log_gen_id);
    if (super != NULL) {
       if (super->dismounted && super->timestamp > latest_timestamp) {
          spl->root_ref   = super->root_ref;
@@ -7962,6 +7991,11 @@ trunk_mount(trunk_config     *cfg,
              super->mini_version,
              super->meta_tail_hash);
    if (spl->cfg.use_log) {
+      if (super->previous_log_used) {
+         platform_default_log("log valid: %d\n", log_valid(cc, spl->cfg.log_cfg, spl->heap_id, super->log_addr, super->previous_log_magic));
+      } else {
+         platform_default_log("Previous log not used, skipping validity check\n");
+      }
       uint64 log_gen_id = trunk_get_log_gen_id(spl);
       spl->log = log_create(cc, spl->cfg.log_cfg, log_gen_id, spl->heap_id);
    }

@@ -91,7 +91,10 @@ io_handle_init(laio_handle         *io,
    } else {
       io->fd = open(cfg->filename, cfg->flags);
    }
-   platform_assert(io->fd != -1);
+   if (io->fd == -1){
+      platform_error_log("Failed to open database file %s with error: %s\n", cfg->filename, strerror(errno));
+      platform_assert(0);
+   }
 
    req_size =
       sizeof(io_async_req) + cfg->async_max_pages * sizeof(struct iovec);

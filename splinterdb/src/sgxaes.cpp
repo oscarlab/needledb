@@ -145,7 +145,7 @@ static uint8_t aes_key[16] = {
     'c', 'd', 'e', 'f'
 };
 
-extern "C" void opaque_ghash_4kib(const unsigned char *plaintext, int plaintext_len, uint8_t *iv, int iv_len, char *sig, unsigned char *ciphertext, unsigned long long version) {
+extern "C" void opaque_ghash_4kib(const unsigned char *plaintext, int plaintext_len, const unsigned char *iv, int iv_len, char *sig, unsigned char *ciphertext, unsigned long long version) {
    KeySchedule ks = KeySchedule(aes_key, 16);
    AesGcm gcm = AesGcm(&ks, iv, iv_len);
    if (version != 0) {
@@ -163,7 +163,7 @@ extern "C" void opaque_ghash_4kib(const unsigned char *plaintext, int plaintext_
    }
 }
 
-extern "C" void opaque_ghash_4kib_decrypt(const unsigned char*ciphertext, int ciphertext_len, uint8_t *iv, int iv_len, char *sig, unsigned char *plaintext, unsigned long long version) {
+extern "C" void opaque_ghash_4kib_decrypt(const unsigned char*ciphertext, int ciphertext_len, const unsigned char *iv, int iv_len, char *sig, unsigned char *plaintext, unsigned long long version) {
   KeySchedule ks = KeySchedule(aes_key, 16);
   AesGcm gcm = AesGcm(&ks, iv, iv_len);
   

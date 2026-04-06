@@ -36,7 +36,7 @@ void print_hash_counters() {
    init_hash_counters();
 }
 
-int aes_gcm_encrypt(char *plaintext, int plaintext_len, char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version)
+int aes_gcm_encrypt(const char *plaintext, int plaintext_len, const char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version)
 {
   hash_compute_count += 1;
   if (type == PAGE_TYPE_BRANCH) {
@@ -50,11 +50,17 @@ int aes_gcm_encrypt(char *plaintext, int plaintext_len, char *iv, int iv_len, ch
   }
   platform_assert(plaintext_len <= 4096);
   platform_assert(sig_len == 16);
-  opaque_ghash_4kib(plaintext, plaintext_len, iv, iv_len, sig, ciphertext, version);
+  opaque_ghash_4kib((const unsigned char *)plaintext,
+                    plaintext_len,
+                    (const unsigned char *)iv,
+                    iv_len,
+                    sig,
+                    (unsigned char *)ciphertext,
+                    version);
   return 0;
 }
 
-int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, char *sig, int sig_len, char *plaintext, page_type type, uint64 version)
+int aes_gcm_decrypt(const char *ciphertext, int ciphertext_len, const char *iv, int iv_len, char *sig, int sig_len, char *plaintext, page_type type, uint64 version)
 {
   hash_compute_count += 1;
   if (type == PAGE_TYPE_BRANCH) {
@@ -68,7 +74,13 @@ int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, 
   }
   platform_assert(ciphertext_len <= 4096);
   platform_assert(sig_len == 16);
-  opaque_ghash_4kib_decrypt(ciphertext, ciphertext_len, iv, iv_len, sig, plaintext, version);
+  opaque_ghash_4kib_decrypt((const unsigned char *)ciphertext,
+                            ciphertext_len,
+                            (const unsigned char *)iv,
+                            iv_len,
+                            sig,
+                            (unsigned char *)plaintext,
+                            version);
   return 0;
 }
 
@@ -103,10 +115,10 @@ char* print_iv(const char* iv) {
   buffer[IV_SIZE * 2] = '\0';
   return strdup(buffer);
 }
-void generate_page_iv(uint64_t page_addr, char *iv) 
+void generate_page_iv(uint64_t page_addr, char *iv)
 {
    int status;
-   status = RAND_bytes((unsigned char*)iv, IV_SIZE);
+   status = RAND_bytes((unsigned char *)iv, IV_SIZE);
    if (status != 0) {
       // Fallback to deterministic IV if random generation fails
       memset(iv, 0, IV_SIZE);
@@ -120,12 +132,12 @@ void generate_page_iv(uint64_t page_addr, char *iv)
    //  platform_default_log("Generate page iv for page_addr: %lu, iv: %s\n", page_addr, print_iv((char*)iv));
 }
 
-bool is_zero_iv(const uint8_t *iv) {
-   static const uint8_t zero_iv[IV_SIZE] = {0};
+bool is_zero_iv(const char *iv) {
+   static const unsigned char zero_iv[IV_SIZE] = {0};
    return memcmp(iv, zero_iv, IV_SIZE) == 0;
 }
 
-int encrypt_page_data(char *plaintext_page, 
+int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
                       page_type type,
@@ -198,7 +210,7 @@ int encrypt_page_data(char *plaintext_page,
       return 0;
    }
 
-   if (is_zero_iv((const uint8_t*)(plaintext_page + page_size - IV_SIZE))) {
+   if (is_zero_iv(plaintext_page + page_size - IV_SIZE)) {
       platform_default_log("Encrypt page data failed: IV is zero for page_addr: %lu\n", page_addr);
       return -1;
    }
@@ -211,7 +223,7 @@ int encrypt_page_data(char *plaintext_page,
    return 0;
 }
 
-int decrypt_page_data(char *encrypted_page,
+int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
                       page_type type,

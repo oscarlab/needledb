@@ -7,13 +7,8 @@
 
 #include "poison.h"
 
-#ifdef SGX_TEST
-int
-sgx_driver_test(int argc, char *argv[])
-#else
 int
 main(int argc, char *argv[])
-#endif
 {
    return test_dispatcher(argc, argv);
 }

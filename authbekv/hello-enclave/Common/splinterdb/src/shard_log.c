@@ -319,9 +319,6 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
 
    if (free_space < new_entry_size) {
       memset(cursor, 0, free_space);
-      // char buf[64] = { 0 };
-      // snprintf(buf, 64, "hdr checksum addr=%lu:\n", page->disk_addr);
-      // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
       page_handle* old_page = page;
 
       if (get_new_page_for_thread(log, thread_data, &page)) {
@@ -357,12 +354,8 @@ shard_log_write(log_handle *logh, slice key, message msg, uint64 generation)
    thread_data->offset += new_entry_size;
    debug_assert(thread_data->offset <= PAGE_PAYLOAD_SIZE(shard_log_page_size(log->cfg)));
 
-   // hdr->next_log_page_addr = 0;
    // Caclculate the hash for every write
    hdr->checksum = shard_log_checksum(log->cfg, page);
-   // char buf[64] = { 0 };
-   // snprintf(buf, 64, "Shared log write, hdr checksum addr=%lu:\n", page->disk_addr);
-   // print_sig((char*)&hdr->checksum, HASH_SIZE, buf);
    cache_unlock(cc, page);
    cache_unclaim(cc, page);
    cache_unget(cc, page);

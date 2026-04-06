@@ -27,16 +27,6 @@
 // refs
 #define MINI_NO_REFS 2
 
-char* print_hash_mini(const char* hash) {
-   #include <stdio.h>
-  char buffer[HASH_SIZE * 2 + 1];
-  for (int i = 0; i < HASH_SIZE; i++) {
-      snprintf(buffer + i * 2, 3, "%02x", (unsigned char)hash[i]);
-  }
-  buffer[HASH_SIZE * 2] = '\0';
-  return strdup(buffer);
-}
-
 
 /*
  *-----------------------------------------------------------------------------
@@ -172,20 +162,26 @@ mini_get_meta_page(cache *cc, uint64 meta_addr, page_type type, char* meta_tail_
    if (meta_page_type == PAGE_TYPE_MINI_KEYED_META) {
       char hash[HASH_SIZE] = {0};
       // self authenticate with version number
-      aes_gcm_encrypt(
-            meta_page->data + HASH_SIZE + sizeof(uint64),
-            cache_page_size(cc) - HASH_SIZE - sizeof(uint64) - IV_SIZE,
-            meta_page->data + cache_page_size(cc) - IV_SIZE,
-            IV_SIZE,
-            hash,
-            HASH_SIZE,
-            NULL,
-            PAGE_TYPE_MINI_KEYED_META,
-            version
-         );
+      compute_page_auth_tag(
+         meta_page->data + HASH_SIZE + sizeof(uint64),
+         PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_page_size(cc), HASH_SIZE + sizeof(uint64)),
+         PAGE_IV_PTR(meta_page->data, cache_page_size(cc)),
+         IV_SIZE,
+         hash,
+         HASH_SIZE,
+         PAGE_TYPE_MINI_KEYED_META,
+         version);
       if (memcmp(hash, meta_page->data, HASH_SIZE) != 0) {
-         platform_default_log("calculated hash %s\n", print_hash_mini(hash));
-         platform_default_log("saved hash %s\n", print_hash_mini(meta_page->data));
+         // "0x" prefix + "\0" suffix + 2 chars per byte
+         char calculated_hash[3 + 2 * HASH_SIZE];
+         char saved_hash[3 + 2 * HASH_SIZE];
+         debug_hex_encode(calculated_hash, sizeof(calculated_hash), hash, HASH_SIZE);
+         debug_hex_encode(saved_hash,
+                          sizeof(saved_hash),
+                          meta_page->data,
+                          HASH_SIZE);
+         platform_default_log("calculated hash %s\n", calculated_hash);
+         platform_default_log("saved hash %s\n", saved_hash);
          platform_default_log("mini_get_meta_page: self authentication failed\n");
          platform_default_log("meta_addr %lu version %lu\n", meta_addr, version);
          platform_assert(0);
@@ -247,18 +243,16 @@ static void
 mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
 {
    if (mini->type == PAGE_TYPE_BRANCH) {
-      generate_page_iv(meta_page->disk_addr, meta_page->data + cache_page_size(mini->cc) - IV_SIZE);
-      aes_gcm_encrypt(
+      generate_page_iv(meta_page->disk_addr, PAGE_IV_PTR(meta_page->data, cache_page_size(mini->cc)));
+      compute_page_auth_tag(
          meta_page->data + HASH_SIZE + sizeof(uint64),
-         cache_page_size(mini->cc) - HASH_SIZE - sizeof(uint64) - IV_SIZE,
-         meta_page->data + cache_page_size(mini->cc) - IV_SIZE,
+         PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_page_size(mini->cc), HASH_SIZE + sizeof(uint64)),
+         PAGE_IV_PTR(meta_page->data, cache_page_size(mini->cc)),
          IV_SIZE,
          meta_page->data,
          HASH_SIZE,
-         NULL,
          PAGE_TYPE_MINI_KEYED_META,
-         mini->version
-      );
+         mini->version);
       // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       if (mini->meta_tail == meta_page->disk_addr) {
          memcpy(mini->meta_tail_hash, ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
@@ -471,7 +465,7 @@ mini_keyed_append_entry(mini_allocator *mini,
 
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
-   if (!entry_fits_in_page(cache_page_size(mini->cc)- IV_SIZE,
+   if (!entry_fits_in_page(PAGE_PAYLOAD_SIZE(cache_page_size(mini->cc)),
                            hdr->pos,
                            keyed_meta_entry_size(start_key)))
    {
@@ -502,7 +496,9 @@ mini_unkeyed_append_entry(mini_allocator *mini,
    mini_meta_hdr *hdr = (mini_meta_hdr *)meta_page->data;
 
    if (!entry_fits_in_page(
-          cache_page_size(mini->cc) - IV_SIZE, hdr->pos, sizeof(unkeyed_meta_entry)))
+          PAGE_PAYLOAD_SIZE(cache_page_size(mini->cc)),
+          hdr->pos,
+          sizeof(unkeyed_meta_entry)))
    {
       return FALSE;
    }

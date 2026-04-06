@@ -1006,7 +1006,6 @@ clockcache_assert_no_refs_and_pins(clockcache *cc)
 void
 clockcache_assert_me_no_refs_and_pins(clockcache *cc)
 {
-   // threadid i;
    uint32   j;
    const threadid tid = platform_get_tid();
    for (j = 0; j < cc->cfg->page_capacity; j++) {
@@ -1018,7 +1017,6 @@ clockcache_assert_me_no_refs_and_pins(clockcache *cc)
 void
 clockcache_assert_me_refs_and_pins(clockcache *cc, uint64_t count)
 {
-   // threadid i;
    uint32   j;
    const threadid tid = platform_get_tid();
    uint64_t my_sum = 0;
@@ -1451,11 +1449,6 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
    platform_status status;
 
    clockcache_entry *entry, *next_entry;
-
-#ifndef SGX_TEST
-   //platform_default_log("batch=%lu, tid=%d\n", batch, platform_get_tid());
-#endif
-
    debug_assert(tid < MAX_THREADS - 1);
    debug_assert(cc != NULL);
    debug_assert(batch < cc->cfg->page_capacity / CC_ENTRIES_PER_BATCH);
@@ -1541,8 +1534,10 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                                   addr);
 
             // encrypt the page
-            if (next_entry->type == PAGE_TYPE_MEMTABLE) {
-               generate_page_iv(next_entry->page.disk_addr, next_entry->page.data + clockcache_page_size(cc) - IV_SIZE);
+            char *iv = PAGE_IV_PTR(next_entry->page.data, clockcache_page_size(cc));
+            if (next_entry->type == PAGE_TYPE_MEMTABLE 
+                || (next_entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+               generate_page_iv(next_entry->page.disk_addr, iv);
             }
             char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
             int ret = encrypt_page_data(next_entry->page.data,
@@ -1566,9 +1561,6 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
          platform_assert_status_ok(status);
       }
    }
-#ifndef SGX_TEST
-   //platform_default_log("%s is done\n", __func__);
-#endif
    clockcache_close_log_stream();
 }
 
@@ -1738,17 +1730,7 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
    if (evict_hand != CC_UNMAPPED_ENTRY) {
       evict_batch_busy = &cc->batch_busy[evict_hand];
       was_busy = __sync_bool_compare_and_swap(evict_batch_busy, TRUE, FALSE);
-#ifdef SGX_TEST
-      //platform_default_log("%s: was_busy=%d\n", __func__, was_busy);
-      debug_assert(was_busy);
-#else
-      //platform_default_log("%s: outside sgx was_busy=%d\n", __func__, was_busy);
-#endif
    }
-
-#ifdef SGX_TEST
-   //platform_default_log("%s start\n", __func__);
-#endif
 
    do {
       evict_hand =
@@ -1759,21 +1741,13 @@ clockcache_move_hand(clockcache *cc, bool is_urgent)
       clean_batch_busy = &cc->batch_busy[cleaner_hand];
       if (__sync_bool_compare_and_swap(clean_batch_busy, FALSE, TRUE)) {
          clockcache_batch_start_writeback(cc, cleaner_hand, is_urgent);
-#ifndef SGX_TEST
-         //platform_default_log("%s: clockcache_batch_start_writeback end\n", __func__);
-#endif
          was_busy = __sync_bool_compare_and_swap(clean_batch_busy, TRUE, FALSE);
          debug_assert(was_busy);
       }
    } while (!__sync_bool_compare_and_swap(evict_batch_busy, FALSE, TRUE));
    clockcache_evict_batch(cc, evict_hand % cc->cfg->batch_capacity);
    cc->per_thread[tid].free_hand = evict_hand % cc->cfg->batch_capacity;
-
-#ifdef SGX_TEST
-   //platform_default_log("%s end\n", __func__);
-#endif
 }
-
 
 /*
  *----------------------------------------------------------------------
@@ -1805,17 +1779,9 @@ clockcache_get_free_page(clockcache *cc,
     * not give up after 3 passes on the cache. At least wait for the
     * max latency of an IO and keep making passes.
     */
-#ifdef SGX_TEST
-   while (num_passes < 10000 || blocking)
-#else
    while (num_passes < 3
           || (blocking && !io_max_latency_elapsed(cc->io, wait_start)))
-#endif
    {
-#ifndef SGX_TEST
-      //platform_default_log("%s is at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
-#endif
-
       uint64 start_entry = cc->per_thread[tid].free_hand * CC_ENTRIES_PER_BATCH;
       uint64 end_entry   = start_entry + CC_ENTRIES_PER_BATCH;
       for (entry_no = start_entry; entry_no < end_entry; entry_no++) {
@@ -1828,10 +1794,8 @@ clockcache_get_free_page(clockcache *cc,
                clockcache_inc_ref(cc, entry_no, tid);
             }
             entry->status = status;
+
             debug_assert(entry->page.disk_addr == CC_UNMAPPED_ADDR);
-#ifdef SGX_TEST
-            //platform_default_log("%s is  exit at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
-#endif
             return entry_no;
          }
       }
@@ -1853,11 +1817,6 @@ clockcache_get_free_page(clockcache *cc,
          clockcache_wait(cc);
       }
       max_hand = cc->per_thread[tid].free_hand;
-
-      //platform_default_log("%s is at %d, tid=%d, num_passes=%d\n", __func__, __LINE__, platform_get_tid(), num_passes);
-#ifndef SGX_TEST
-      //platform_default_log("%s is at %d, tid=%d\n", __func__, __LINE__, platform_get_tid());
-#endif
    }
    if (blocking) {
       platform_error_log("cache locked (num_passes=%lu time=%lu nsecs)\n",
@@ -1949,7 +1908,7 @@ clockcache_config_init(clockcache_config *cache_cfg,
                        uint64             capacity,
                        const char        *cache_logfile,
                        uint64             use_stats,
-                       bool               authentication_debug_mode)   
+                       bool               authentication_debug_mode)
 {
    int rc;
    ZERO_CONTENTS(cache_cfg);
@@ -2004,15 +1963,6 @@ clockcache_init(clockcache          *cc,   // OUT
    platform_assert(cc->cfg->capacity == debug_capacity);
    platform_assert(cc->cfg->page_capacity % CC_ENTRIES_PER_BATCH == 0);
    platform_default_log("Cache Capacity: %lu\n", cc->cfg->capacity);
-#ifdef SGX_TEST
-   if (cc->cfg->capacity > ENCLAVE_CACHE_MAX_SIZE) {
-      platform_error_log(
-         "Cache size %lu is larger than max %lu\n",
-         cc->cfg->capacity,
-         ENCLAVE_CACHE_MAX_SIZE);
-      platform_assert(0);
-   }
-#endif
    cc->cleaner_gap = CC_CLEANER_GAP;
 
 #if defined(CC_LOG) || defined(ADDR_TRACING)
@@ -2298,7 +2248,14 @@ clockcache_authenticate_page(clockcache *cc, page_handle *handle,
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, type=%d, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, type, entry);
 
-      aes_gcm_encrypt(entry->page.data, (int)clockcache_page_size(cc) - IV_SIZE, handle->data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, type, 0);
+      compute_page_auth_tag(entry->page.data,
+                            PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                            PAGE_IV_PTR(handle->data, clockcache_page_size(cc)),
+                            IV_SIZE,
+                            buf,
+                            HASH_SIZE,
+                            type,
+                            0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2327,7 +2284,15 @@ clockcache_self_authenticate_page(clockcache *cc, page_handle *handle, bool *suc
       platform_default_log("pid=%ld, Signature verification failed in %s for addr=%lu, entry=%p\n",
                             platform_get_tid(), __func__, handle->disk_addr, entry);
 
-      aes_gcm_encrypt(entry->page.data + HASH_SIZE, clockcache_page_size(cc) - HASH_SIZE - IV_SIZE, entry->page.data + clockcache_page_size(cc) - IV_SIZE, IV_SIZE, buf, HASH_SIZE, NULL, PAGE_TYPE_FILTER, 0);
+      compute_page_auth_tag(
+         entry->page.data + HASH_SIZE,
+         PAGE_PAYLOAD_SIZE_WITH_RESERVED(clockcache_page_size(cc), HASH_SIZE),
+         PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc)),
+         IV_SIZE,
+         buf,
+         HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0);
       print_sig(buf, HASH_SIZE, "newly-computed hmac");
 
       if (!succeed) {
@@ -2580,16 +2545,16 @@ clockcache_get(clockcache *cc, page_reference *ref, bool blocking, page_type typ
    bool         retry;
    page_handle *handle;
 
-   // debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
-   //              || type == PAGE_TYPE_MEMTABLE
-   //              || type == PAGE_TYPE_LOCK_NO_DATA);
+   debug_assert(cc->per_thread[platform_get_tid()].enable_sync_get
+                || type == PAGE_TYPE_MEMTABLE
+                || type == PAGE_TYPE_LOCK_NO_DATA);
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, !clockcache_page_skip_check(type), type, &handle);
       if (!retry) {
          if (!clockcache_page_skip_check(type)) {
             clockcache_authenticate_page(cc, handle, ref, type, succeed);
          }
-         if (cc->cfg->authentication_debug_mode) 
+         if (cc->cfg->authentication_debug_mode)
             platform_default_log("get page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
@@ -2620,7 +2585,7 @@ clockcache_get_self_auth(clockcache *cc, page_reference *ref, bool blocking, pag
       retry = clockcache_get_internal(cc, ref, blocking, FALSE, TRUE, type, &handle);
       if (!retry) {
          clockcache_self_authenticate_page(cc, handle, succeed);
-         if (cc->cfg->authentication_debug_mode) 
+         if (cc->cfg->authentication_debug_mode)
             platform_default_log("get self_auth page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
@@ -2654,7 +2619,7 @@ clockcache_get_no_auth(clockcache *cc, page_reference *ref, bool blocking, page_
    while (1) {
       retry = clockcache_get_internal(cc, ref, blocking, TRUE, need_decrypt, type, &handle);
       if (!retry) {
-         if (cc->cfg->authentication_debug_mode) 
+         if (cc->cfg->authentication_debug_mode)
             platform_default_log("get no auth page type %u at disk_addr %lu, entry %lu\n",
                                  type, handle->disk_addr, clockcache_page_to_entry_number(cc, handle));
          return handle;
@@ -3060,7 +3025,7 @@ clockcache_pin(clockcache *cc, page_handle *page)
 {
    debug_only clockcache_entry *entry = clockcache_page_to_entry(cc, page);
    uint64 entry_number = clockcache_page_to_entry_number(cc, page);
-   // debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
+   debug_assert(clockcache_test_flag(cc, entry_number, CC_WRITELOCKED));
    clockcache_inc_pin(cc, entry_number);
 
    clockcache_log(entry->page.disk_addr,
@@ -3121,6 +3086,10 @@ clockcache_page_sync(clockcache  *cc,
    if (!encrypt_buffer) {
       platform_default_log("Failed to allocate memory in %s\n", __func__);
       platform_assert(0);
+   }
+   char *iv = PAGE_IV_PTR(page->data, clockcache_page_size(cc));
+   if (type == PAGE_TYPE_MEMTABLE || (type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+      generate_page_iv(page->disk_addr, iv);
    }
    int ret = encrypt_page_data(page->data, clockcache_page_size(cc), page->disk_addr, type, encrypt_buffer, NULL, HASH_SIZE);
    // platform_default_log("Encrypt page %lu in %s\n", page->disk_addr, __func__);
@@ -3259,6 +3228,10 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
 
          char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+         char *iv = PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc));
+         if (entry->type == PAGE_TYPE_MEMTABLE || (entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+            generate_page_iv(page_addr, iv);
+         }
          int ret = encrypt_page_data(entry->page.data, clockcache_page_size(cc),
                                      page_addr,
                                      entry->type, encrypted_buffer_start,
@@ -3270,8 +3243,7 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             platform_assert(0);
          }
          iovec[req_count].iov_base = encrypted_buffer_start;
-         io_req->req_data_ptr_arr[req_count] =
-            clockcache_get_entry(cc, entry_number)->page.data;
+         io_req->req_data_ptr_arr[req_count] = entry->page.data;
          req_count++;
       } else {
          // ALEX: There is maybe a race with eviction with this assertion
@@ -3755,12 +3727,19 @@ int clockcache_page_hash(cache *c, page_handle *page, uint64 addr)
    clockcache *cc = (clockcache *)c;
    clockcache_entry *entry = clockcache_lookup_entry(cc, page->disk_addr);
 
-   generate_page_iv(page->disk_addr, page->data + cache_page_size(c) - IV_SIZE);
+   generate_page_iv(page->disk_addr, PAGE_IV_PTR(page->data, cache_page_size(c)));
    
    platform_assert(entry->type != PAGE_TYPE_FILTER);
    debug_assert(memcmp(page, &entry->page, sizeof(*page)) == 0);
    memset(entry->sig, 0, HASH_SIZE);
-   r = aes_gcm_encrypt(page->data, (int)clockcache_page_size(cc) - IV_SIZE, page->data + cache_page_size(c) - IV_SIZE, IV_SIZE, entry->sig, HASH_SIZE, NULL, PAGE_TYPE_INVALID, 0);
+   r = compute_page_auth_tag(page->data,
+                             (int)PAGE_PAYLOAD_SIZE(clockcache_page_size(cc)),
+                             PAGE_IV_PTR(page->data, cache_page_size(c)),
+                             IV_SIZE,
+                             entry->sig,
+                             HASH_SIZE,
+                             PAGE_TYPE_INVALID,
+                             0);
    return r;
 }
 

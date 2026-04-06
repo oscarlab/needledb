@@ -352,7 +352,7 @@ splinterdb_init_config(const splinterdb_config *kvs_cfg, // IN
                           cfg.authentication_debug_mode);
 
    shard_log_config_init(
-      &kvs->log_cfg, &kvs->cache_cfg.super, &kvs->shim_data_cfg.super);
+      &kvs->log_cfg, &kvs->cache_cfg.super, &kvs->shim_data_cfg.super, cfg.authentication_debug_mode);
 
    trunk_config_init(&kvs->trunk_cfg,
                      &kvs->cache_cfg.super,
@@ -387,7 +387,6 @@ splinterdb_create_or_open(const splinterdb_config *kvs_cfg,      // IN
    platform_status status;
 
    platform_assert(kvs_out != NULL);
-
    kvs = TYPED_ZALLOC(kvs_cfg->heap_id, kvs);
    if (kvs == NULL) {
       status = STATUS_NO_MEMORY;
