@@ -253,7 +253,6 @@ mini_full_unlock_meta_page(mini_allocator *mini, page_handle *meta_page)
          HASH_SIZE,
          PAGE_TYPE_MINI_KEYED_META,
          mini->version);
-      // memcpy(cache_get_page_hash(mini->cc, meta_page), ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       if (mini->meta_tail == meta_page->disk_addr) {
          memcpy(mini->meta_tail_hash, ((mini_meta_hdr *)meta_page->data)->hash, HASH_SIZE);
       }

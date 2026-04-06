@@ -15,7 +15,7 @@
 #include <cassert>
 #include "utils.h"
 
-extern "C" int sgx_print(const char *fmt, ...);
+extern "C" int sgx_printf(const char *fmt, ...);
 
 namespace utils {
 
@@ -125,7 +125,7 @@ inline bool Properties::Load(std::string type) {
     properties_["maxscanlength"]= "100";
     properties_["scanlengthdistribution"] = "uniform";
   } else {
-    sgx_print("wrong workload type=%s\n", type);
+    sgx_printf("wrong workload type=%s\n", type);
     *((int*)0) = 0;
   }
   return true;

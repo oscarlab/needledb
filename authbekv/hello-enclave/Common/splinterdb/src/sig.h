@@ -48,7 +48,7 @@ int decrypt_page_data(const char *encrypted_page,
 
 // Generate deterministic IV from page address
 void generate_page_iv(uint64_t page_addr, uint8_t *iv);
-bool is_zero_iv(const uint8_t *iv);
+bool is_zero_iv(const char *iv);
 // Extract authentication tag from encrypted page data
 int extract_page_tag(const uint8_t *encrypted_page_with_tag,
                      int page_size,

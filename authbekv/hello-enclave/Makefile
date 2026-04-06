@@ -83,7 +83,7 @@ endif
 
 App_Cpp_Flags := $(App_C_Flags) -std=c++11
 App_Link_Flags := $(SGX_COMMON_CFLAGS) -L$(SGX_LIBRARY_PATH) -L/opt/intel/sgxssl/lib64 -lsgx_usgxssl \
-                  -l$(Urts_Library_Name) -lpthread -lxxhash -laio -lssl -lcrypto
+                  -l$(Urts_Library_Name) -lpthread -lxxhash -laio
 
 ifneq ($(SGX_MODE), HW)
 	App_Link_Flags += -lsgx_uae_service_sim
@@ -117,13 +117,11 @@ Enclave_Cpp_Files := Enclave/Sealing/Sealing.cpp \
                      Enclave/YCSB-C/db/hashtable_db.cpp \
                      Enclave/YCSB-C/db/authbekv_db.cpp \
                      Enclave/YCSB-C/core/core_workload.cpp \
-                     Enclave/crypto/ks_crypto.cpp \
-                     Enclave/crypto/sgxaes.cpp \
-                     Enclave/crypto/util.cpp
 
-Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tlibc \
+Enclave_Include_Paths := -include "tsgxsslio.h" \
+		-IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tlibc \
        	-I$(SGX_SDK)/include/stlport \
-        -I/opt/intel/sgxssl/include \
+		-I/opt/intel/sgxssl/include \
        	-I$(SGX_SDK)/include/libcxx \
         -IEnclave/platform_sgx \
         -IEnclave/sort_r \
@@ -134,7 +132,6 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
 	-IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
-        -IEnclave/crypto \
         -IEnclave/tests/unit \
         -IEnclave/YCSB-C
 
@@ -198,7 +195,7 @@ Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
 Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefaultlibs -nostartfiles -L$(SGX_LIBRARY_PATH) \
 	-Wl,--whole-archive -l$(Trts_Library_Name) -Wl,--no-whole-archive \
 	-Wl,--start-group -lsgx_tstdc -lsgx_tcxx -l$(Crypto_Library_Name) -l$(Service_Library_Name) -Wl,--end-group \
-        -L/opt/intel/sgxssl/lib64  -lsgx_tsgxssl_crypto   -lsgx_tsgxssl -lsgx_pthread -lsgx_tstdc \
+        -L/opt/intel/sgxssl/lib64  -Wl,--whole-archive -lsgx_tsgxssl -Wl,--no-whole-archive -lsgx_tsgxssl_crypto -lsgx_pthread  -lsgx_tstdc \
 	-Wl,-Bstatic -Wl,-Bsymbolic -Wl,--no-undefined \
 	-Wl,-pie,-eenclave_entry -Wl,--export-dynamic  \
 	-Wl,--defsym,__ImageBase=0
@@ -237,7 +234,7 @@ endif
 ######## App Objects ########
 
 App/Enclave_u.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
+	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SSL)/include --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
 App/Enclave_u.o: App/Enclave_u.c
@@ -273,7 +270,7 @@ $(App_Name): App/Enclave_u.o $(App_Cpp_Objects) $(App_C_Objects)
 ######## Enclave Objects ########
 
 Enclave/Enclave_t.c: $(SGX_EDGER8R) Enclave/Enclave.edl
-	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/filefunc
+	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl  --search-path ../Enclave --search-path $(SGX_SSL)/include --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
 Enclave/Enclave_t.o: Enclave/Enclave_t.c
@@ -530,7 +527,7 @@ Enclave/%.o: Enclave/%.cpp
 	@$(CXX) $(Enclave_Cpp_Flags) -c $< -o $@
 	@echo "CXX  <=  $<"
 
-$(Enclave_Name): Enclave/Enclave_t.o $(Enclave_C_Objects) $(Enclave_Cpp_Objects) Enclave/crypto/sgxaes_asm.o
+$(Enclave_Name): Enclave/Enclave_t.o $(Enclave_C_Objects) $(Enclave_Cpp_Objects)
 	@$(CXX) $^ -o $@ $(Enclave_Link_Flags)
 	@echo "LINK =>  $@"
 
