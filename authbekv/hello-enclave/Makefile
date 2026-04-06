@@ -127,8 +127,8 @@ Enclave_Include_Paths := -IEnclave -I$(SGX_SDK)/include -I$(SGX_SDK)/include/tli
        	-I$(SGX_SDK)/include/libcxx \
         -IEnclave/platform_sgx \
         -IEnclave/sort_r \
+		-I/usr/lib/gcc/x86_64-linux-gnu/13/include \
         -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
-        -I/usr/lib/gcc/x86_64-linux-gnu/13/include \
 	-ICommon/async \
 	-ICommon/lockfree_queue \
 	-IEnclave/src \
