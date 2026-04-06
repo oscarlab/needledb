@@ -16,6 +16,9 @@ uint64 hash_compute_filter_count;
 uint64 hash_compute_cow_btree_pack_count;
 uint64 total_ns_compute_hash;
 
+// Demonstration-only fixed 32-byte AES-256 key used by the
+// encrypt/decrypt functions below. This is a literal byte array and
+// should be replaced by real key management in production.
 static uint8_t aes_key[32] = {
    '0','1','2','3','4','5','6','7',
    '8','9','a','b','c','d','e','f',
