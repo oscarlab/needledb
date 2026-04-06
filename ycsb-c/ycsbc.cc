@@ -62,6 +62,7 @@ std::map<string, string> default_props = {
   {"splinterdb.max_branches_per_node", "0"},
   {"splinterdb.use_stats", "0"},
   {"splinterdb.reclaim_threshold", "0"},
+  {"splinterdb.authentication_debug_mode", "0"},
 
   {"rocksdb.database_filename", "rocksdb.db"},
 };

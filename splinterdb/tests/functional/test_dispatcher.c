@@ -46,9 +46,7 @@ test_dispatcher(int argc, char *argv[])
          return 0;
 #ifdef PLATFORM_LINUX
       } else if (STRING_EQUALS_LITERAL(test_name, "ycsb_test")) {
-#ifndef SGX_TEST
          return ycsb_test(argc - 1, &argv[1]);
-#endif
 #endif
       } else {
          // error test not found

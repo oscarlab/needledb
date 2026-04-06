@@ -789,7 +789,7 @@ test_btree_basic(cache             *cc,
 
    btree_dec_ref_range(cc,
                        btree_cfg,
-                       packed_root_ref.addr,
+                       &packed_root_ref,
                        NULL_SLICE,
                        NULL_SLICE,
                        PAGE_TYPE_BRANCH);
@@ -1011,7 +1011,7 @@ test_btree_merge_basic(cache             *cc,
 
    test_btree_create_packed_trees(cc, cfg, hid, arity, root_ref);
 
-   uint64 *output_addr = TYPED_ARRAY_MALLOC(hid, output_addr, arity);
+   page_reference *output_addr = TYPED_ARRAY_MALLOC(hid, output_addr, arity);
    platform_assert(output_addr);
 
    platform_status rc;
@@ -1074,7 +1074,7 @@ test_btree_merge_basic(cache             *cc,
                           0,
                           hid);
       btree_pack(&req);
-      output_addr[pivot_no] = req.root_ref.addr;
+      output_addr[pivot_no] = req.root_ref;
 
       for (uint64 tree_no = 0; tree_no < arity; tree_no++) {
          btree_iterator_deinit(&btree_itor_arr[tree_no]);
@@ -1128,13 +1128,13 @@ destroy_btrees:
    for (uint64 tree_no = 0; tree_no < arity; tree_no++) {
       btree_dec_ref_range(cc,
                           btree_cfg,
-                          root_ref[tree_no].addr,
+                          &root_ref[tree_no],
                           NULL_SLICE,
                           NULL_SLICE,
                           PAGE_TYPE_BRANCH);
       btree_dec_ref_range(cc,
                           btree_cfg,
-                          output_addr[tree_no],
+                          &output_addr[tree_no],
                           NULL_SLICE,
                           NULL_SLICE,
                           PAGE_TYPE_BRANCH);
@@ -1228,7 +1228,7 @@ test_btree_count_in_range(cache             *cc,
 
 destroy_btree:
    btree_dec_ref_range(
-      cc, btree_cfg, root_ref.addr, NULL_SLICE, NULL_SLICE, PAGE_TYPE_BRANCH);
+      cc, btree_cfg, &root_ref, NULL_SLICE, NULL_SLICE, PAGE_TYPE_BRANCH);
 
    platform_free(hid, bound_key);
    if (SUCCESS(rc))
@@ -1394,7 +1394,7 @@ test_btree_merge_perf(cache             *cc,
    uint64 total_tuples =
       test_btree_create_packed_trees(cc, cfg, hid, num_trees, root_ref);
 
-   uint64 *output_addr = TYPED_ARRAY_MALLOC(hid, output_addr, num_trees);
+   page_reference *output_addr = TYPED_ARRAY_MALLOC(hid, output_addr, num_trees);
    platform_assert(output_addr);
 
    platform_status rc = STATUS_OK;
@@ -1461,7 +1461,7 @@ test_btree_merge_perf(cache             *cc,
                              0,
                              hid);
          btree_pack(&req);
-         output_addr[merge_no * num_merges + pivot_no] = req.root_ref.addr;
+         output_addr[merge_no * num_merges + pivot_no] = req.root_ref;
          for (uint64 tree_no = 0; tree_no < arity; tree_no++) {
             btree_iterator_deinit(&btree_itor_arr[tree_no]);
          }
@@ -1476,13 +1476,13 @@ destroy_btrees:
    for (uint64 tree_no = 0; tree_no < num_trees; tree_no++) {
       btree_dec_ref_range(cc,
                           btree_cfg,
-                          root_ref[tree_no].addr,
+                          &root_ref[tree_no],
                           NULL_SLICE,
                           NULL_SLICE,
                           PAGE_TYPE_BRANCH);
       btree_dec_ref_range(cc,
                           btree_cfg,
-                          output_addr[tree_no],
+                          &output_addr[tree_no],
                           NULL_SLICE,
                           NULL_SLICE,
                           PAGE_TYPE_BRANCH);

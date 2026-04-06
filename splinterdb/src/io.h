@@ -32,6 +32,8 @@ typedef struct io_config {
 typedef void (*io_callback_fn)(void           *metadata,
                                struct iovec   *iovec,
                                uint64          count,
+                               char           *encrypted_buffer,
+                               char           **req_data_ptr_arr,
                                platform_status status);
 
 typedef platform_status (*io_read_fn)(io_handle *io,

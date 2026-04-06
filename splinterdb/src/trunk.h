@@ -196,7 +196,7 @@ typedef struct trunk_gc_task {
    union {
       routing_filter filter;
       struct {
-         uint64     root_addr;
+         page_reference     root_ref;
          gc_key_buffer min_key;
          gc_key_buffer max_key;
       } btree_dec_ref_range;
@@ -204,7 +204,7 @@ typedef struct trunk_gc_task {
 } trunk_gc_task;
 
 #define TRUNK_GC_TASK_QUEUE_SIZE (10 * 1024)
-#define TRUNK_GC_DELAY           (5ULL * 1000 * 1000 * 1000) // 5s
+#define TRUNK_GC_DELAY           (10ULL * 1000 * 1000 * 1000) // 10s
 
 
 struct trunk_handle {

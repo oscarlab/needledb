@@ -46,6 +46,7 @@ SplinterDB::SplinterDB(utils::Properties &props, bool preloaded) {
   splinterdb_cfg.max_branches_per_node    = props.GetIntProperty("splinterdb.max_branches_per_node");
   splinterdb_cfg.use_stats                = props.GetIntProperty("splinterdb.use_stats");
   splinterdb_cfg.reclaim_threshold        = props.GetIntProperty("splinterdb.reclaim_threshold");
+  splinterdb_cfg.authentication_debug_mode = props.GetIntProperty("splinterdb.authentication_debug_mode") == 1;
 
   if (!splinterdb_cfg.use_filter) {
     cout << "Filter is disabled" << endl;

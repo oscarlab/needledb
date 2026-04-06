@@ -25,11 +25,7 @@ _Static_assert(TEST_CONFIG_DEFAULT_PAGES_PER_EXTENT <= MAX_PAGES_PER_EXTENT,
 // Provide sufficient disk, cache and memtable capacity to get somewhat
 // realistic configuration for most tests.
 #define TEST_CONFIG_DEFAULT_DISK_SIZE_GB         30
-#ifdef SGX_TEST
-#define TEST_CONFIG_DEFAULT_CACHE_SIZE_MB        1
-#else
 #define TEST_CONFIG_DEFAULT_CACHE_SIZE_GB        1
-#endif
 #define TEST_CONFIG_DEFAULT_MEMTABLE_CAPACITY_MB 24
 
 // Setup reasonable BTree and branch tree configurations
@@ -61,11 +57,7 @@ config_set_defaults(master_config *cfg)
       .io_perms                 = 0755,
       .io_async_queue_depth     = TEST_CONFIG_DEFAULT_IO_ASYNC_Q_DEPTH,
       .allocator_capacity       = GiB_TO_B(TEST_CONFIG_DEFAULT_DISK_SIZE_GB),
-#ifdef SGX_TEST
-      .cache_capacity           = MiB_TO_B(TEST_CONFIG_DEFAULT_CACHE_SIZE_MB),
-#else
       .cache_capacity           = GiB_TO_B(TEST_CONFIG_DEFAULT_CACHE_SIZE_GB),
-#endif
       .btree_rough_count_height = 1,
       .use_filter               = TRUE,
       .filter_remainder_size    = 6,
@@ -108,15 +100,10 @@ config_usage()
    platform_error_log("\t--db-capacity-mib (%d)\n",
                       (int)(TEST_CONFIG_DEFAULT_DISK_SIZE_GB * KiB));
    platform_error_log("\t--libaio-queue-depth\n");
-#ifdef SGX_TEST
-   platform_error_log("\t--cache-capacity-mib (%d)\n",
-                      TEST_CONFIG_DEFAULT_CACHE_SIZE_MB);
-#else
    platform_error_log("\t--cache-capacity-gib (%d)\n",
                       TEST_CONFIG_DEFAULT_CACHE_SIZE_GB);
    platform_error_log("\t--cache-capacity-mib (%d)\n",
                       (int)(TEST_CONFIG_DEFAULT_CACHE_SIZE_GB * KiB));
-#endif
    platform_error_log("\t--cache-debug-log\n");
    platform_error_log("\t--memtable-capacity-gib\n");
    platform_error_log("\t--memtable-capacity-mib (%d)\n",
@@ -217,9 +204,7 @@ config_parse(master_config *cfg, const uint8 num_config, int argc, char *argv[])
          config_set_gib("db-capacity", cfg, allocator_capacity) {}
          config_set_uint64("libaio-queue-depth", cfg, io_async_queue_depth) {}
          config_set_mib("cache-capacity", cfg, cache_capacity) {}
-#ifndef SGX_TEST
          config_set_gib("cache-capacity", cfg, cache_capacity) {}
-#endif
          config_set_string("cache-debug-log", cfg, cache_logfile) {}
          config_set_mib("memtable-capacity", cfg, memtable_capacity) {}
          config_set_gib("memtable-capacity", cfg, memtable_capacity) {}
