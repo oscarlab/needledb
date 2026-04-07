@@ -43,6 +43,9 @@
 /* number of events to poll for during clockcache_wait */
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 
+/* Max pages to encrypt and submit per async write request during writeback. */
+#define CC_WRITE_PIPELINE_CHUNK_PAGES 4
+
 /*
  *-----------------------------------------------------------------------------
  * Clockcache Operations Logging and Address Tracing
@@ -867,6 +870,20 @@ clockcache_extent_size(const clockcache *cc)
    return clockcache_config_extent_size(cc->cfg);
 }
 
+static inline uint64
+clockcache_writeback_chunk_pages(const clockcache *cc)
+{
+   uint64 chunk_pages = cc->cfg->pages_per_extent;
+
+   if (chunk_pages > CC_WRITE_PIPELINE_CHUNK_PAGES) {
+      chunk_pages = CC_WRITE_PIPELINE_CHUNK_PAGES;
+   }
+   if (chunk_pages > cc->cfg->io_cfg->async_max_pages) {
+      chunk_pages = cc->cfg->io_cfg->async_max_pages;
+   }
+   return chunk_pages;
+}
+
 /*
  *-----------------------------------------------------------------------------
  * clockcache_wait --
@@ -1397,13 +1414,6 @@ clockcache_write_callback(void           *metadata,
    platform_assert(count > 0);
    platform_assert(count <= cc->cfg->pages_per_extent);
 
-   static int cnt = 0;
-   if (cnt % 100 == 0) {
-      cnt += 1;
-      platform_default_log("%s is called\n", __func__);
-   }
-   // free the encrypted buffer
-   platform_free(platform_get_heap_id(), encrypted_buffer);
    for (i = 0; i < count; i++) {
       entry_number =
          clockcache_data_to_entry_number(cc, req_data_ptr_arr[i]);
@@ -1421,6 +1431,7 @@ clockcache_write_callback(void           *metadata,
       debug_status = clockcache_clear_flag(cc, entry_number, CC_WRITEBACK);
       debug_assert(debug_status);
    }
+   platform_free(platform_get_heap_id(), encrypted_buffer);
    platform_free(platform_get_heap_id(), req_data_ptr_arr);
 }
 
@@ -1494,71 +1505,84 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
             next_entry_no != CC_UNMAPPED_ENTRY
             && clockcache_try_set_writeback(cc, next_entry_no, is_urgent));
 
-         io_async_req *req            = io_get_async_req(cc->io, TRUE);
-         void         *req_metadata   = io_get_metadata(cc->io, req);
-         *(clockcache **)req_metadata = cc;
-         struct iovec *iovec          = io_get_iovec(cc->io, req);
-         uint64        req_count =
-            clockcache_divide_by_page_size(cc, end_addr - first_addr);
-         req->bytes = clockcache_multiply_by_page_size(cc, req_count);
-         // allocate req data pointer arr
-         char **req_data_ptr_arr = TYPED_MALLOC_MANUAL(
-            platform_get_heap_id(), req_data_ptr_arr, req_count * sizeof(char *));
-         if (req_data_ptr_arr == NULL) {
-            platform_default_log("Error allocating req data pointer arr for writeback\n");
-            platform_assert(0);
-         }
-         req->req_data_ptr_arr = req_data_ptr_arr;
-         // we allocate encrypted buffer here
-         char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
-                                                      req->bytes);
-         if (encrypted_buffer == NULL) {
-            platform_default_log("Error allocating encrypted buffer for writeback\n");
-            platform_assert(0);
-         }
-         req->encrypted_buffer = encrypted_buffer;
-         platform_assert(encrypted_buffer != NULL);
+         uint64 total_req_count = clockcache_divide_by_page_size(cc, end_addr - first_addr);
+         uint64 chunk_pages = clockcache_writeback_chunk_pages(cc);
+         uint64 chunk_start = 0;
+
          if (cc->cfg->use_stats) {
-            cc->stats[tid].page_writes[entry->type] += req_count;
-            cc->stats[tid].writes_issued++;
+            cc->stats[tid].page_writes[entry->type] += total_req_count;
          }
 
-         for (i = 0; i < req_count; i++) {
-            addr       = first_addr + clockcache_multiply_by_page_size(cc, i);
-            next_entry = clockcache_lookup_entry(cc, addr);
-            next_entry_no = clockcache_lookup(cc, addr);
-            clockcache_log_stream(addr,
-                                  next_entry_no,
-                                  "flush: entry %lu addr %lu\n",
-                                  next_entry_no,
-                                  addr);
-
-            // encrypt the page
-            char *iv = PAGE_IV_PTR(next_entry->page.data, clockcache_page_size(cc));
-            if (next_entry->type == PAGE_TYPE_MEMTABLE 
-                || (next_entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
-               generate_page_iv(next_entry->page.disk_addr, iv);
+         while (chunk_start < total_req_count) {
+            uint64 chunk_count = total_req_count - chunk_start;
+            if (chunk_count > chunk_pages) {
+               chunk_count = chunk_pages;
             }
-            char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
-            int ret = encrypt_page_data(next_entry->page.data,
-                              clockcache_page_size(cc),
-                              next_entry->page.disk_addr,
-                              next_entry->type,
-                              encrypted_buffer_start,
-                              NULL,
-                              HASH_SIZE);
-            // platform_default_log("Encrypt page %lu in %s\n", next_entry->page.disk_addr, __func__);
-            if (ret != 0) {
-               platform_default_log("Error encrypting page %lu\n", next_entry->page.disk_addr);
+
+            io_async_req *req            = io_get_async_req(cc->io, TRUE);
+            void         *req_metadata   = io_get_metadata(cc->io, req);
+            *(clockcache **)req_metadata = cc;
+            struct iovec *iovec          = io_get_iovec(cc->io, req);
+            req->bytes = clockcache_multiply_by_page_size(cc, chunk_count);
+            // allocate req data pointer arr
+            char **req_data_ptr_arr = TYPED_MALLOC_MANUAL(
+               platform_get_heap_id(), req_data_ptr_arr, chunk_count * sizeof(char *));
+            if (req_data_ptr_arr == NULL) {
+               platform_default_log("Error allocating req data pointer arr for writeback\n");
                platform_assert(0);
             }
-            iovec[i].iov_base = encrypted_buffer_start;
-            req->req_data_ptr_arr[i] = next_entry->page.data;
-         }
+            req->req_data_ptr_arr  = req_data_ptr_arr;
+            // we allocate encrypted buffer here
+            char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
+                                                         clockcache_multiply_by_page_size(cc, chunk_count));
+            if (encrypted_buffer == NULL) {
+               platform_default_log("Error allocating encrypted buffer for writeback\n");
+               platform_assert(0);
+            }
+            req->encrypted_buffer = encrypted_buffer;
 
-         status = io_write_async(
-            cc->io, req, clockcache_write_callback, req_count, first_addr);
-         platform_assert_status_ok(status);
+            for (i = 0; i < chunk_count; i++) {
+               uint64 page_idx = chunk_start + i;
+
+               addr          = first_addr + clockcache_multiply_by_page_size(cc, page_idx);
+               next_entry    = clockcache_lookup_entry(cc, addr);
+               next_entry_no = clockcache_lookup(cc, addr);
+               clockcache_log_stream(addr,
+                                     next_entry_no,
+                                     "flush: entry %lu addr %lu\n",
+                                     next_entry_no,
+                                     addr);
+
+               char *iv = PAGE_IV_PTR(next_entry->page.data, clockcache_page_size(cc));
+               if (next_entry->type == PAGE_TYPE_MEMTABLE
+                   || (next_entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
+                  generate_page_iv(next_entry->page.disk_addr, iv);
+               }
+
+               char* encrypted_buffer_start = encrypted_buffer + i * cc->cfg->io_cfg->page_size;
+               int ret = encrypt_page_data(next_entry->page.data,
+                                           clockcache_page_size(cc),
+                                           next_entry->page.disk_addr,
+                                           next_entry->type,
+                                           encrypted_buffer_start,
+                                           NULL,
+                                           HASH_SIZE);
+               if (ret != 0) {
+                  platform_default_log("Error encrypting page %lu\n", next_entry->page.disk_addr);
+                  platform_assert(0);
+               }
+               iovec[i].iov_base = encrypted_buffer_start;
+               req_data_ptr_arr[i] = next_entry->page.data;
+            }
+
+            status = io_write_async(
+               cc->io, req, clockcache_write_callback, chunk_count, first_addr + clockcache_multiply_by_page_size(cc, chunk_start));
+            platform_assert_status_ok(status);
+            if (cc->cfg->use_stats) {
+               cc->stats[tid].writes_issued++;
+            }
+            chunk_start += chunk_count;
+         }
       }
    }
    clockcache_close_log_stream();
@@ -3165,8 +3189,8 @@ clockcache_sync_callback(void           *arg,
                          platform_status status)
 {
    clockcache_sync_callback_req *req = (clockcache_sync_callback_req *)arg;
-   uint64 pages_written = clockcache_divide_by_page_size(req->cc, count);
-   clockcache_write_callback(req->cc, iovec, count, encrypted_buffer, req_data_ptr_arr, status);
+   uint64 pages_written = count;
+   clockcache_write_callback(&req->cc, iovec, count, encrypted_buffer, req_data_ptr_arr, status);
    __sync_fetch_and_sub(req->pages_outstanding, pages_written);
 }
 
@@ -3194,22 +3218,8 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
    io_async_req   *io_req;
    struct iovec   *iovec;
    platform_status status;
+   uint64          chunk_pages = clockcache_writeback_chunk_pages(cc);
 
-   char* encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer,
-                                                 clockcache_page_size(cc) * cc->cfg->pages_per_extent);
-   if (!encrypted_buffer) {
-      platform_default_log("Failed to allocate memory in %s\n", __func__);
-      platform_assert(0);
-   }
-   io_req->encrypted_buffer = encrypted_buffer;
-   platform_assert(encrypted_buffer != NULL);
-   char** req_data_ptr_arr = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_data_ptr_arr,
-                                                sizeof(char*) * cc->cfg->pages_per_extent);
-   if (!req_data_ptr_arr) {
-      platform_default_log("Failed to allocate memory in %s\n", __func__);
-      platform_assert(0);
-   }
-   io_req->req_data_ptr_arr = req_data_ptr_arr;
    for (i = 0; i < cc->cfg->pages_per_extent; i++) {
       page_addr    = addr + clockcache_multiply_by_page_size(cc, i);
       entry_number = clockcache_lookup(cc, page_addr);
@@ -3224,9 +3234,21 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             cc_req->cc                = cc;
             cc_req->pages_outstanding = pages_outstanding;
             iovec                     = io_get_iovec(cc->io, io_req);
+            io_req->encrypted_buffer  = TYPED_MALLOC_MANUAL(
+               platform_get_heap_id(), io_req->encrypted_buffer, clockcache_multiply_by_page_size(cc, chunk_pages));
+            io_req->req_data_ptr_arr  = TYPED_MALLOC_MANUAL(
+               platform_get_heap_id(), io_req->req_data_ptr_arr, chunk_pages * sizeof(char *));
+            if (io_req->encrypted_buffer == NULL) {
+               platform_default_log("Failed to allocate memory in %s\n", __func__);
+               platform_assert(0);
+            }
+            if (io_req->req_data_ptr_arr == NULL) {
+               platform_default_log("Failed to allocate memory in %s\n", __func__);
+               platform_assert(0);
+            }
          }
 
-         char* encrypted_buffer_start = encrypted_buffer + req_count * clockcache_page_size(cc);
+         char* encrypted_buffer_start = io_req->encrypted_buffer + req_count * clockcache_page_size(cc);
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
          char *iv = PAGE_IV_PTR(entry->page.data, clockcache_page_size(cc));
          if (entry->type == PAGE_TYPE_MEMTABLE || (entry->type == PAGE_TYPE_LOCK_NO_DATA && is_zero_iv(iv))) {
@@ -3245,6 +3267,15 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
          iovec[req_count].iov_base = encrypted_buffer_start;
          io_req->req_data_ptr_arr[req_count] = entry->page.data;
          req_count++;
+         if (req_count == chunk_pages) {
+            __sync_fetch_and_add(pages_outstanding, req_count);
+            io_req->bytes = clockcache_multiply_by_page_size(cc, req_count);
+            status        = io_write_async(cc->io, io_req, clockcache_sync_callback, req_count, req_addr);
+            platform_assert_status_ok(status);
+            req_count = 0;
+            io_req    = NULL;
+            iovec     = NULL;
+         }
       } else {
          // ALEX: There is maybe a race with eviction with this assertion
          debug_assert(entry_number == CC_UNMAPPED_ENTRY
@@ -3256,11 +3287,14 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
                cc->io, io_req, clockcache_sync_callback, req_count, req_addr);
             platform_assert_status_ok(status);
             req_count = 0;
+            io_req    = NULL;
+            iovec     = NULL;
          }
       }
    }
    if (req_count != 0) {
       __sync_fetch_and_add(pages_outstanding, req_count);
+      io_req->bytes = clockcache_multiply_by_page_size(cc, req_count);
       status = io_write_async(
          cc->io, io_req, clockcache_sync_callback, req_count, req_addr);
       platform_assert_status_ok(status);
