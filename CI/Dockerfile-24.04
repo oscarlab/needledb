@@ -60,6 +60,8 @@ RUN apt-get clean    	   	      	    \
 
 # Install SGX SDK
 RUN git clone https://github.com/intel/linux-sgx.git
+# TODO: remove this pinning once the upstream issue is resolved:
+# https://github.com/oscarlab/needledb/issues/135
 RUN cd linux-sgx && git checkout sgx_2.27
 RUN cd linux-sgx && make preparation
 # Add `USE_OPT_LIBS=0` to build SDK using SGXSSL
