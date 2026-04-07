@@ -108,6 +108,14 @@ else
 	Service_Library_Name := sgx_tservice
 endif
 Crypto_Library_Name := sgx_tcrypto
+SGX_TCRYPTO_ARCHIVE := $(SGX_LIBRARY_PATH)/lib$(Crypto_Library_Name).a
+SGX_TCRYPTO_HAS_SGXSSL := $(shell ar t $(SGX_TCRYPTO_ARCHIVE) 2>/dev/null | grep -q '^tSgxSSL_api\.o$$' && echo 1 || echo 0)
+
+Enclave_OpenSSL_Link_Flags :=
+
+ifeq ($(SGX_TCRYPTO_HAS_SGXSSL),0)
+Enclave_OpenSSL_Link_Flags += -L/opt/intel/sgxssl/lib64 -Wl,--whole-archive -lsgx_tsgxssl -Wl,--no-whole-archive -lsgx_tsgxssl_crypto
+endif
 
 Enclave_Cpp_Files := $(wildcard Enclave/Edger8rSyntax/*.cpp) $(wildcard Enclave/TrustedLibrary/*.cpp)
 
@@ -195,7 +203,7 @@ Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
 Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefaultlibs -nostartfiles -L$(SGX_LIBRARY_PATH) \
 	-Wl,--whole-archive -l$(Trts_Library_Name) -Wl,--no-whole-archive \
 	-Wl,--start-group -lsgx_tstdc -lsgx_tcxx -l$(Crypto_Library_Name) -l$(Service_Library_Name) -Wl,--end-group \
-        -L/opt/intel/sgxssl/lib64  -Wl,--whole-archive -lsgx_tsgxssl -Wl,--no-whole-archive -lsgx_tsgxssl_crypto -lsgx_pthread  -lsgx_tstdc \
+        $(Enclave_OpenSSL_Link_Flags) -lsgx_pthread -lsgx_tstdc \
 	-Wl,-Bstatic -Wl,-Bsymbolic -Wl,--no-undefined \
 	-Wl,-pie,-eenclave_entry -Wl,--export-dynamic  \
 	-Wl,--defsym,__ImageBase=0
@@ -269,7 +277,7 @@ $(App_Name): App/Enclave_u.o $(App_Cpp_Objects) $(App_C_Objects)
 
 ######## Enclave Objects ########
 
-Enclave/Enclave_t.c: $(SGX_EDGER8R) Enclave/Enclave.edl
+Enclave/Enclave_t.c Enclave/Enclave_t.h: $(SGX_EDGER8R) Enclave/Enclave.edl
 	@cd Enclave && $(SGX_EDGER8R) --trusted ../Enclave/Enclave.edl  --search-path ../Enclave --search-path $(SGX_SSL)/include --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
@@ -277,6 +285,8 @@ Enclave/Enclave_t.o: Enclave/Enclave_t.c
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 	@echo "Yes 1"
 	@echo "CC   <= 1 $<"
+
+Enclave/Enclave.o Enclave/authbekv.o Enclave/enclave_timer.o Enclave/Sealing/Sealing.o: Enclave/Enclave_t.h
 
 Enclave/src/clockcache.c:
 	@echo "GEN  =>  $@"
