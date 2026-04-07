@@ -392,6 +392,8 @@ $(BINDIR)/$(UNITDIR)/btree_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o 
 $(BINDIR)/$(UNITDIR)/btree_stress_test: $(OBJDIR)/$(UNIT_TESTSDIR)/btree_test_common.o  \
                                         $(OBJDIR)/$(TESTS_DIR)/config.o                 \
                                         $(OBJDIR)/$(SRCDIR)/sig.o                       \
+										$(OBJDIR)/$(SRCDIR)/sgxaes.o                    \
+                                        $(OBJDIR)/$(SRCDIR)/sgxaes_asm.o				\
                                         $(OBJDIR)/$(TESTS_DIR)/test_data.o              \
                                         $(BTREE_SYS)
 
