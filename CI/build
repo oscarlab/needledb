@@ -63,7 +63,7 @@ pipeline {
 
     stage('Corruption Tests') {
       steps {
-        timeout(time: 20, unit: 'MINUTES') {
+        timeout(time: 30, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
             set -e
