@@ -71,6 +71,8 @@ RUN cd linux-sgx && source /opt/intel/sgxsdk/environment && make deb_psw_pkg
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-headers/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-enclave-common/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-epid/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-launch/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-quote-ex/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-uae-service/*.deb
 
