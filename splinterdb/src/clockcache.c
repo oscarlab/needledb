@@ -2430,7 +2430,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
             memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
 
             int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, entry->page.data, ref->hash, HASH_SIZE);
-            if (ret < 0) {
+            if (ret <= 0) {
                platform_default_log("Failed to decrypt page data in %s\n", __func__);
                platform_assert(0);
             }
@@ -2501,7 +2501,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       platform_assert_status_ok(status);
 
       int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), addr, type, entry->page.data, ref->hash, HASH_SIZE);
-      if (ret < 0) {
+      if (ret <= 0) {
          platform_default_log("Failed to decrypt page data in %s\n", __func__);
          platform_assert(0);
       }
@@ -2677,7 +2677,7 @@ clockcache_read_async_callback(void           *metadata,
    
    int ret = decrypt_page_data(encrypted_buffer, clockcache_page_size(cc), entry->page.disk_addr, entry->type, entry->page.data, entry->sig, HASH_SIZE);
    // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
-   if (ret < 0) {
+   if (ret <= 0) {
       platform_default_log("Failed to decrypt page data in %s\n", __func__);
       platform_assert(0);
    }

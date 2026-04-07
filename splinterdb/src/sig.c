@@ -182,7 +182,6 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
       if (ret > 0) {
          plaintext_len += len;
          ret = plaintext_len;
-      } else {
       }
       goto out;
    }
