@@ -3121,7 +3121,6 @@ clockcache_page_sync(clockcache  *cc,
    }
 
 
-   clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
    char* encrypt_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypt_buffer,
                                                 clockcache_page_size(cc));
    if (!encrypt_buffer) {
