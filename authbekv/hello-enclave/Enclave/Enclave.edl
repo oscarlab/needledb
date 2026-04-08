@@ -2,7 +2,7 @@ enclave {
     from "Sealing/Sealing.edl" import *;
     from "sgx_tstdc.edl" import *;
     from "sgx_pthread.edl" import *;
-    from "/opt/intel/sgxssl/include/sgx_tsgxssl.edl" import *;
+    from "sgx_tsgxssl.edl" import *;
 
     trusted {
         /* define ECALLs here. */

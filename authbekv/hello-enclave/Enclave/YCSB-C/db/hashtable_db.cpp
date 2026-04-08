@@ -16,7 +16,7 @@ using std::string;
 using std::vector;
 using vmp::StringHashtable;
 
-extern "C" int sgx_print(const char *fmt, ...);
+extern "C" int sgx_printf(const char *fmt, ...);
 
 namespace ycsbc {
 
@@ -101,7 +101,7 @@ int HashtableDB::Insert(const string &table, const string &key,
     vector<KVPair> &values) {
   string key_index(table + key);
   FieldHashtable *field_table = key_table_->Get(key_index.c_str());
-  sgx_print("key=%s\n", key.c_str());
+  sgx_printf("key=%s\n", key.c_str());
   if (!field_table) {
     field_table = NewFieldHashtable();
     key_table_->Insert(key_index.c_str(), field_table);
@@ -109,8 +109,8 @@ int HashtableDB::Insert(const string &table, const string &key,
 
   for (KVPair &field_pair : values) {
     const char *value = CopyString(field_pair.second);
-    sgx_print("key=%s\n", field_pair.first.c_str());
-    sgx_print("vale=%s\n", value);
+    sgx_printf("key=%s\n", field_pair.first.c_str());
+    sgx_printf("vale=%s\n", value);
     bool ok = field_table->Insert(field_pair.first.c_str(), value);
     if (!ok) {
       DeleteString(value);
