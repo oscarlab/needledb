@@ -7,8 +7,8 @@
 #define XXH_INLINE_ALL
 #include "xxhash.h"
 
-extern int sgx_print(const char* fmt, ...);
-extern void sgx_print_hex(const char* buf, int len);
+extern int sgx_printf(const char* fmt, ...);
+extern void sgx_printf_hex(const char* buf, int len);
 extern void sgx_platform_get_real_time(uint64 *ts);
 extern uint64 enclave_nanos();
 
@@ -240,11 +240,11 @@ platform_log_stream_to_log_handle(platform_stream_handle *stream)
 
 
 #ifdef SGX_MEMTABLE_DEBUG
-#define platform_print_hex     sgx_print_hex
+#define platform_print_hex     sgx_printf_hex
 
 #define platform_log(log_handle, ...)           \
    do {                                         \
-     sgx_print(__VA_ARGS__);                    \
+     sgx_printf(__VA_ARGS__);                    \
    } while (0)
 
 
@@ -255,14 +255,14 @@ platform_log_stream_to_log_handle(platform_stream_handle *stream)
       platform_log(log_handle, __VA_ARGS__);                                   \
    } while (0)
 
-#define platform_throttled_log sgx_print
+#define platform_throttled_log sgx_printf
 
 #define platform_default_log(...)   \
    do {                             \
-     sgx_print(__VA_ARGS__);        \
+     sgx_printf(__VA_ARGS__);        \
    } while (0)
 
-#define platform_error_log     sgx_print
+#define platform_error_log     sgx_printf
 
 #else /* SGX_MEMTABLE_DEBUG */
 #define platform_print_hex(buf, len)        	\

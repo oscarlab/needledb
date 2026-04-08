@@ -598,7 +598,7 @@ platform_assert_msg(platform_log_handle *log_handle,
    ((expr) ? (void)0                                                           \
            : (platform_assert_false(                                           \
                  __FILE__, __LINE__, __FUNCTION__, #expr, "" __VA_ARGS__),     \
-              (void)sgx_print("assertion failed for %s at %d", __FILE__, __LINE__ )))
+              (void)sgx_printf("assertion failed for %s at %d", __FILE__, __LINE__ )))
 
 /*
  * Section 5:
