@@ -5391,6 +5391,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    uint16 bundle_start_branch = trunk_bundle_start_branch(spl, node, bundle);
    uint16 bundle_end_branch   = trunk_bundle_end_branch(spl, node, bundle);
    uint16 num_branches        = trunk_bundle_branch_count(spl, node, bundle);
+   trunk_branch branch_snapshot[TRUNK_RANGE_ITOR_MAX_BRANCHES];
+   uint16       branch_snapshot_count = 0;
 
    /*
     * Update and delete messages need to be kept around until/unless they have
@@ -5443,6 +5445,8 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
                                   branch_no,
                                   scratch->saved_pivot_keys);
       itor_arr[tree_offset] = &skip_itor_arr[tree_offset].super;
+      branch_snapshot[tree_offset] = *trunk_get_branch(spl, node, branch_no);
+      branch_snapshot_count++;
       tree_offset++;
    }
    trunk_log_node_if_enabled(&stream, spl, node);
@@ -5452,6 +5456,13 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
     */
    platform_assert(node_ref.addr == node->disk_addr);
    trunk_node_unget(spl, &node);
+
+   /*
+    * Commit any COW-path updates made so far (including an optional flush) and
+    * release the update lock while we do the expensive compaction work.
+    */
+   spl->root_ref = new_root_ref;
+   trunk_update_unlock(spl);
 
    /*
     * 8. Perform compaction
@@ -5505,133 +5516,233 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    print_sig_if_enabled(spl, new_root_ref.hash, "root_root_hash");
 
    /*
-    * 11. Reacquire read lock
+    * 11. Reacquire update lock and validate that the input bundle did not
+    * change while we were running btree_pack() without the update lock held.
     */
-   // FIXME: For cow, node is a newly-created node
-   // Need more think about how to handle this
-   page_reference ref1 = node_ref;
-   node = trunk_node_get(spl, &ref1);
-   page_reference old_new_root_ref = new_root_ref;
+   trunk_update_lock(spl);
 
-   /*
-    * 12. For each newly split sibling replace bundle with new branch
-    */
    uint64 num_replacements = 0;
-   bool   should_continue  = TRUE;
-   while (should_continue) {
-      platform_assert(node != NULL);
-      trunk_node_claim(spl, &node);
-      trunk_node_lock(spl, node);
+   bool commit_ok            = TRUE;
+   bool found_live_input     = FALSE;
+   char validate_start_key[MAX_KEY_SIZE];
+   trunk_key_copy(spl, validate_start_key, req->start_key);
 
-      trunk_log_node_if_enabled(&stream, spl, node);
+   bool should_continue_validate = TRUE;
+   while (should_continue_validate) {
+      page_handle *validate_node = NULL;
+      rc = trunk_node_get_by_key_and_height(
+         spl, validate_start_key, req->height, &validate_node);
+      if (!SUCCESS(rc) || validate_node == NULL) {
+         commit_ok = FALSE;
+         break;
+      }
+
+      if (trunk_is_leaf(spl, validate_node)
+          && trunk_compact_bundle_node_has_split(spl, req, validate_node)) {
+         trunk_node_unget(spl, &validate_node);
+         commit_ok = FALSE;
+         break;
+      }
+
+      if (trunk_bundle_live(spl, validate_node, req->bundle_no)) {
+         trunk_bundle    *validate_bundle =
+            trunk_get_bundle(spl, validate_node, req->bundle_no);
+         trunk_subbundle *validate_sb =
+            trunk_get_subbundle(spl, validate_node, validate_bundle->start_subbundle);
+         if (validate_sb->state == SB_STATE_COMPACTED) {
+            trunk_node_unget(spl, &validate_node);
+            commit_ok = FALSE;
+            break;
+         }
+
+         uint16 validate_num_branches =
+            trunk_bundle_branch_count(spl, validate_node, validate_bundle);
+         if (validate_num_branches != branch_snapshot_count) {
+            trunk_node_unget(spl, &validate_node);
+            commit_ok = FALSE;
+            break;
+         }
+
+         uint16 validate_bundle_start =
+            trunk_bundle_start_branch(spl, validate_node, validate_bundle);
+         uint16 validate_bundle_end =
+            trunk_bundle_end_branch(spl, validate_node, validate_bundle);
+         uint16 validate_offset = 0;
+         for (uint16 branch_no = validate_bundle_start;
+              branch_no != validate_bundle_end;
+              branch_no = trunk_add_branch_number(spl, branch_no, 1)) {
+            trunk_branch *branch = trunk_get_branch(spl, validate_node, branch_no);
+            if (branch->root_addr != branch_snapshot[validate_offset].root_addr
+                || memcmp(branch->sig,
+                          branch_snapshot[validate_offset].sig,
+                          HASH_SIZE) != 0) {
+               commit_ok = FALSE;
+               break;
+            }
+            validate_offset++;
+         }
+         if (!commit_ok) {
+            trunk_node_unget(spl, &validate_node);
+            break;
+         }
+         found_live_input = TRUE;
+      }
+
+      should_continue_validate =
+         trunk_compact_bundle_node_has_split(spl, req, validate_node);
+      if (should_continue_validate) {
+         debug_assert(height != 0);
+         trunk_key_copy(spl, validate_start_key, trunk_max_key(spl, validate_node));
+      }
+      trunk_node_unget(spl, &validate_node);
+   }
+
+   if (commit_ok && found_live_input) {
+      // remaining is kept the same
+      memset(node_path, 0, sizeof(node_path));
+      memset(idx, 0, sizeof(idx));
+      memset(ref_array, 0, sizeof(ref_array));
+
+      trunk_get_cow_path(
+         spl,
+         &spl->root_ref,
+         req->start_key,
+         node_path,
+         ref_array,
+         idx,
+         &root_height,
+         req->height);
+
+      new_root_ref = ref_array[root_height];
+      node_ref     = ref_array[req->height];
+      node_height  = req->height;
+      node         = trunk_node_get(spl, &node_ref);
+      page_reference old_new_root_ref = new_root_ref;
+
 
       /*
-       * 12a. ...unless node is a leaf which has split, in which case discard
-       *      (interaction 6)
-       *
-       *      For leaves, the split will cover the compaction and we do not
-       *      need to look for the bundle in the split siblings, so simply
-       *      exit.
+       * 12. For each newly split sibling replace bundle with new branch
        */
-      if (trunk_is_leaf(spl, node)
-          && trunk_compact_bundle_node_has_split(spl, req, node))
-      {
-         trunk_log_stream_if_enabled(
-            spl,
-            &stream,
-            "compact_bundle discard split: range %s-%s, height %u, bundle %u\n",
-            key_string(trunk_data_config(spl),
-                       slice_create(trunk_key_size(spl), req->start_key)),
-            key_string(trunk_data_config(spl),
-                       slice_create(trunk_key_size(spl), req->end_key)),
-            req->height,
-            req->bundle_no);
-         if (spl->cfg.use_stats) {
-            spl->stats[tid].compactions_discarded_leaf_split[height]++;
-            spl->stats[tid].compaction_time_wasted_ns[height] +=
-               platform_timestamp_elapsed(compaction_start);
+      bool should_continue = TRUE;
+      while (should_continue) {
+         platform_assert(node != NULL);
+         trunk_node_claim(spl, &node);
+         trunk_node_lock(spl, node);
+
+         trunk_log_node_if_enabled(&stream, spl, node);
+
+         /*
+          * 12a. ...unless node is a leaf which has split, in which case discard
+          *      (interaction 6)
+          *
+          *      For leaves, the split will cover the compaction and we do not
+          *      need to look for the bundle in the split siblings, so simply
+          *      exit.
+          */
+         if (trunk_is_leaf(spl, node)
+             && trunk_compact_bundle_node_has_split(spl, req, node))
+         {
+            trunk_log_stream_if_enabled(
+               spl,
+               &stream,
+               "compact_bundle discard split: range %s-%s, height %u, bundle %u\n",
+               key_string(trunk_data_config(spl),
+                          slice_create(trunk_key_size(spl), req->start_key)),
+               key_string(trunk_data_config(spl),
+                          slice_create(trunk_key_size(spl), req->end_key)),
+               req->height,
+               req->bundle_no);
+            if (spl->cfg.use_stats) {
+               spl->stats[tid].compactions_discarded_leaf_split[height]++;
+               spl->stats[tid].compaction_time_wasted_ns[height] +=
+                  platform_timestamp_elapsed(compaction_start);
+            }
+            trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
+                                  node_height, root_height,
+                                  ref_array, idx, __LINE__);
+            trunk_node_unlock(spl, node, NULL, __LINE__);
+            trunk_node_unclaim(spl, node);
+            trunk_node_unget(spl, &node);
+
+            if (pack_req.num_tuples != 0) {
+               trunk_dec_ref(spl, &new_branch, FALSE);
+            }
+            platform_free(spl->heap_id, req->fp_arr);
+            platform_free(spl->heap_id, req);
+            // FIXME: release the node in node_path
+            // Use the old_new_root_addr for new_root_addr
+            new_root_ref = old_new_root_ref;
+            goto out;
          }
+
+         if (trunk_bundle_live(spl, node, req->bundle_no)) {
+            if (pack_req.num_tuples != 0) {
+               trunk_replace_bundle_branches(spl, node, &new_branch, req);
+               num_replacements++;
+               trunk_log_stream_if_enabled(spl,
+                                           &stream,
+                                           "inserted %lu into %lu\n",
+                                           new_branch.root_addr,
+                                           node->disk_addr);
+            } else {
+               trunk_replace_bundle_branches(spl, node, NULL, req);
+               trunk_log_stream_if_enabled(
+                  spl, &stream, "compact_bundle empty %lu\n", node->disk_addr);
+            }
+         } else {
+            /*
+             * 12b. ...unless node is internal and bundle has been flushed
+             */
+            platform_assert(height != 0);
+            trunk_log_stream_if_enabled(spl,
+                                        &stream,
+                                        "compact_bundle discarded flushed %lu\n",
+                                        node->disk_addr);
+         }
+         trunk_log_node_if_enabled(&stream, spl, node);
+         debug_assert(trunk_verify_node(spl, node));
+
+         should_continue = trunk_compact_bundle_node_has_split(spl, req, node);
+         if (!should_continue && num_replacements != 0 && pack_req.num_tuples != 0)
+         {
+            const char *max_key = trunk_max_key(spl, node);
+            trunk_zap_branch_range(
+               spl, &new_branch, max_key, NULL, PAGE_TYPE_BRANCH);
+         }
+
+         if (should_continue) {
+            debug_assert(height != 0);
+            trunk_key_copy(spl, req->start_key, trunk_max_key(spl, node));
+         }
+
          trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
                                node_height, root_height,
                                ref_array, idx, __LINE__);
          trunk_node_unlock(spl, node, NULL, __LINE__);
          trunk_node_unclaim(spl, node);
          trunk_node_unget(spl, &node);
+         if (should_continue) {
+            // FIXME(yizheng.jiao): This is to get the sibling node
+            // to replace its bundle. Do we need to path-copying again here?
+            // I guess so. We need to do path copying on top of the new tree
+            old_new_root_ref = new_root_ref;
+            memset(node_path, 0, sizeof(node_path));
+            memset(idx, 0, sizeof(idx));
+            memset(ref_array, 0, sizeof(ref_array));
 
-         if (pack_req.num_tuples != 0) {
-            trunk_dec_ref(spl, &new_branch, FALSE);
+            page_reference tmp_ref = new_root_ref;
+            trunk_get_cow_path(spl, &tmp_ref, req->start_key, node_path, ref_array, idx, &root_height, req->height);
+
+            new_root_ref = ref_array[root_height];
+            node_ref = ref_array[req->height];
+            node_height = req->height;
+            node = trunk_node_get(spl, &node_ref);
          }
-         platform_free(spl->heap_id, req->fp_arr);
-         platform_free(spl->heap_id, req);
-         // FIXME: release the node in node_path
-         // Use the old_new_root_addr for new_root_addr
-         new_root_ref = old_new_root_ref;
-         goto out;
       }
-
-      if (trunk_bundle_live(spl, node, req->bundle_no)) {
-         if (pack_req.num_tuples != 0) {
-            trunk_replace_bundle_branches(spl, node, &new_branch, req);
-            num_replacements++;
-            trunk_log_stream_if_enabled(spl,
-                                        &stream,
-                                        "inserted %lu into %lu\n",
-                                        new_branch.root_addr,
-                                        node->disk_addr);
-         } else {
-            trunk_replace_bundle_branches(spl, node, NULL, req);
-            trunk_log_stream_if_enabled(
-               spl, &stream, "compact_bundle empty %lu\n", node->disk_addr);
-         }
-      } else {
-         /*
-          * 12b. ...unless node is internal and bundle has been flushed
-          */
-         platform_assert(height != 0);
-         trunk_log_stream_if_enabled(spl,
-                                     &stream,
-                                     "compact_bundle discarded flushed %lu\n",
-                                     node->disk_addr);
-      }
-      trunk_log_node_if_enabled(&stream, spl, node);
-      debug_assert(trunk_verify_node(spl, node));
-
-      should_continue = trunk_compact_bundle_node_has_split(spl, req, node);
-      if (!should_continue && num_replacements != 0 && pack_req.num_tuples != 0)
-      {
-         const char *max_key = trunk_max_key(spl, node);
-         trunk_zap_branch_range(
-            spl, &new_branch, max_key, NULL, PAGE_TYPE_BRANCH);
-      }
-
-      if (should_continue) {
-         debug_assert(height != 0);
-         trunk_key_copy(spl, req->start_key, trunk_max_key(spl, node));
-      }
-
-      trunk_node_pre_unlock(spl, node, &new_root_ref, &node_ref,
-                            node_height, root_height,
-                            ref_array, idx, __LINE__);
-      trunk_node_unlock(spl, node, NULL, __LINE__);
-      trunk_node_unclaim(spl, node);
-      trunk_node_unget(spl, &node);
-      if (should_continue) {
-         // FIXME(yizheng.jiao): This is to get the sibling node
-         // to replace its bundle. Do we need to path-copying again here?
-         // I guess so. We need to do path copying on top of the new tree
-         old_new_root_ref = new_root_ref;
-         memset(node_path, 0, sizeof(node_path));
-         memset(idx, 0, sizeof(idx));
-         memset(ref_array, 0, sizeof(ref_array));
-
-         page_reference tmp_ref = new_root_ref;
-         trunk_get_cow_path(spl, &tmp_ref, req->start_key, node_path, ref_array, idx, &root_height, req->height);
-
-         new_root_ref = ref_array[root_height];
-         node_ref = ref_array[req->height];
-         node_height = req->height;
-         node = trunk_node_get(spl, &node_ref);
-      }
+   } else {
+      // No longer safe to install this compaction output.
+      new_root_ref = spl->root_ref;
+      platform_default_log("No longer safe to install, abandon\n");
    }
 
    if (spl->cfg.use_stats) {
@@ -5655,6 +5766,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->stats[tid].compaction_time_wasted_ns[height] +=
             platform_timestamp_elapsed(compaction_start);
       }
+      platform_free(spl->heap_id, req->fp_arr);
       platform_free(spl->heap_id, req);
    } else {
       if (spl->cfg.use_stats) {
