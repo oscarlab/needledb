@@ -11,7 +11,7 @@ extern "C" {
 #include "splinterdb/splinterdb.h"
 #include "splinterdb/default_data_config.h"
 
-int sgx_print(const char *fmt, ...);
+int sgx_printf(const char *fmt, ...);
 
 }
 
@@ -56,10 +56,10 @@ AuthBeKV::AuthBeKV(utils::Properties &props, bool preloaded) {
   assert(!authbekv_setup(&splinterdb_cfg, spl, preloaded));
 
   if (!splinterdb_cfg.use_filter) {
-    sgx_print("Filter is disabled in authbeKV\n");
+    sgx_printf("Filter is disabled in authbeKV\n");
   }
   if (splinterdb_cfg.authentication_debug_mode) {
-    sgx_print("splinterdb_cfg.authentication_debug_mode=%d\n", splinterdb_cfg.authentication_debug_mode);
+    sgx_printf("splinterdb_cfg.authentication_debug_mode=%d\n", splinterdb_cfg.authentication_debug_mode);
   }
 }
 
@@ -84,7 +84,7 @@ int AuthBeKV::Read(const string &table,
                      const vector<string> *fields,
                      vector<KVPair> &result) {
   if (authbekv_read(key.c_str(), key.size())) {
-    sgx_print("FAILED lookup\n");
+    sgx_printf("FAILED lookup\n");
     return DB::kErrorNoData;
   }
   return DB::kOK;

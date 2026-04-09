@@ -60,8 +60,12 @@ RUN apt-get clean    	   	      	    \
 
 # Install SGX SDK
 RUN git clone https://github.com/intel/linux-sgx.git
+# TODO: remove this pinning once the upstream issue is resolved:
+# https://github.com/oscarlab/needledb/issues/135
+RUN cd linux-sgx && git checkout sgx_2.27
 RUN cd linux-sgx && make preparation
-RUN cd linux-sgx && make sdk_install_pkg
+# Add `USE_OPT_LIBS=0` to build SDK using SGXSSL
+RUN cd linux-sgx && make sdk_install_pkg USE_OPT_LIBS=0
 RUN ./linux-sgx/linux/installer/bin/sgx_linux_x64_sdk_*.bin --prefix /opt/intel
 
 # (a) Install PSW
@@ -69,6 +73,8 @@ RUN cd linux-sgx && source /opt/intel/sgxsdk/environment && make deb_psw_pkg
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-headers/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-enclave-common/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-urts/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-epid/*.deb
+RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-launch/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-quote-ex/*.deb
 RUN dpkg -i linux-sgx/linux/installer/deb/libsgx-uae-service/*.deb
 

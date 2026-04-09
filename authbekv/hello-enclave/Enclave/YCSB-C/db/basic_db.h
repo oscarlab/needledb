@@ -16,7 +16,7 @@
 #include <mutex>
 #include "core/properties.h"
 
-extern "C" int sgx_print(const char *fmt, ...);
+extern "C" int sgx_printf(const char *fmt, ...);
 
 namespace ycsbc {
 
@@ -63,7 +63,7 @@ class BasicDB : public DB {
     if (verbose) {
       std::lock_guard<std::mutex> lock(mutex_);
     }
-    sgx_print("key=%s\n", key.c_str());
+    sgx_printf("key=%s\n", key.c_str());
     return 0;
   }
 
