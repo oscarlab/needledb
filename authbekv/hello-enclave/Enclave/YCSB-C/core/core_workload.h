@@ -156,10 +156,12 @@ class CoreWorkload {
   virtual void UpdateValues(std::vector<ycsbc::DB::KVPair> &values);
   virtual void BuildUpdate(std::vector<ycsbc::DB::KVPair> &update);
   
-  virtual std::string NextTable() { return table_name_; }
+  virtual const std::string &NextTable() const { return table_name_; }
   virtual void NextSequenceKey(std::string &buffer); /// Used for loading data
+  virtual void NextTransactionKey(std::string &buffer); /// Used for transactions (in-place)
   virtual std::string NextTransactionKey(); /// Used for transactions
   virtual Operation NextOperation() { return op_chooser_.Next(); }
+  virtual void NextFieldName(std::string &buffer);
   virtual std::string NextFieldName();
   virtual size_t NextScanLength() { return scan_len_chooser_->Next(); }
   
@@ -236,6 +238,18 @@ inline void CoreWorkload::NextSequenceKey(std::string &buffer) {
   UpdateKeyName(key_num, buffer);
 }
 
+inline void CoreWorkload::NextTransactionKey(std::string &buffer) {
+  uint64_t key_num;
+  do {
+    key_num = key_chooser_->Next();
+  } while (key_num > key_generator_->Last());
+  if (buffer.size() < 24) {
+    buffer = BuildKeyName(key_num);
+  } else {
+    UpdateKeyName(key_num, buffer);
+  }
+}
+
 inline std::string CoreWorkload::NextTransactionKey() {
   uint64_t key_num;
   do {
@@ -258,17 +272,41 @@ inline void CoreWorkload::UpdateKeyName(uint64_t key_num, std::string &buffer) {
   if (!ordered_inserts_) {
     key_num = utils::Hash(key_num);
   }
-  char internal_buffer[21];
-  snprintf(internal_buffer, sizeof(internal_buffer), "%020lu", key_num);
+  char digits[20];
+  uint64_t tmp = key_num;
+  for (int i = 19; i >= 0; --i) {
+    digits[i] = static_cast<char>('0' + (tmp % 10));
+    tmp /= 10;
+  }
+  assert(tmp == 0);
   int len = buffer.size();
   assert(24 <= len);
-  for (unsigned int i = 0; i < sizeof(internal_buffer) - 1; i++) {
-    buffer[len - 20 + i] = internal_buffer[i];
+  for (int i = 0; i < 20; i++) {
+    buffer[len - 20 + i] = digits[i];
+  }
+}
+
+inline void CoreWorkload::NextFieldName(std::string &buffer) {
+  uint64_t field_num = field_chooser_->Next();
+  buffer.clear();
+  buffer.reserve(8);
+  buffer.append("field");
+  char digits[20];
+  int pos = 0;
+  do {
+    digits[pos++] = static_cast<char>('0' + (field_num % 10));
+    field_num /= 10;
+  } while (field_num != 0);
+  while (pos > 0) {
+    buffer.push_back(digits[--pos]);
   }
 }
 
 inline std::string CoreWorkload::NextFieldName() {
-  return std::string("field").append(std::to_string(field_chooser_->Next()));
+  std::string buffer;
+  buffer.reserve(8);
+  NextFieldName(buffer);
+  return buffer;
 }
   
 } // ycsbc

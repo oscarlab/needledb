@@ -148,7 +148,6 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
-   unsigned long untrusted_buf;
    sgx_status_t ret;
 
    unsigned long written_bytes;
