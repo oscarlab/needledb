@@ -2769,21 +2769,28 @@ clockcache_read_async_callback(void           *metadata,
    debug_assert(addr != CC_UNMAPPED_ADDR);
 
 
-   // decrypt here
-   char *encrypted_buffer = clockcache_get_decrypt_buffer(cc);
-   memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
+   // SGX1 untrusted-cache reads use PAGE_TYPE_MISC as raw disk bytes; the
+   // enclave decrypts/authenticates them later with the real page type.
+   if (entry->type != PAGE_TYPE_MISC) {
+      // decrypt here
+      char *encrypted_buffer = clockcache_get_decrypt_buffer(cc);
+      memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
 
-   int ret = decrypt_page_data(encrypted_buffer,
-                               clockcache_page_size(cc),
-                               entry->page.disk_addr,
-                               entry->type,
-                               entry->page.data,
-                               entry->sig,
-                               HASH_SIZE);
-   // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
-   if (ret <= 0) {
-      platform_default_log("Failed to decrypt page data in %s\n", __func__);
-      platform_assert(0);
+      int ret = decrypt_page_data(encrypted_buffer,
+                                  clockcache_page_size(cc),
+                                  entry->page.disk_addr,
+                                  entry->type,
+                                  entry->page.data,
+                                  entry->sig,
+                                  HASH_SIZE);
+      // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, entry->page.disk_addr);
+      if (ret <= 0) {
+         platform_default_log("Failed to decrypt page data in %s, addr=%lu, type=%u\n",
+                              __func__,
+                              entry->page.disk_addr,
+                              entry->type);
+         platform_assert(0);
+      }
    }
    platform_free(platform_get_heap_id(), ref_iv);
    if (cc->cfg->use_stats) {
@@ -3907,3 +3914,142 @@ void reset_enable_print()
 {
    enable_print = FALSE;
 }
+
+#ifdef SGX1_OPTIMIZED
+/*
+ * Enclave helpers for the SGX1 two-level cache path.
+ *
+ * These functions are called from trusted code while operating on the
+ * untrusted cache metadata. They take the untrusted thread id explicitly and
+ * avoid platform thread-id lookup on behalf of the untrusted cache.
+ */
+static get_rc
+clockcache_try_get_read_from_enclave(clockcache *cc,
+                                     uint64      entry_number,
+                                     bool        set_access,
+                                     threadid    tid)
+{
+   uint32 cc_writing = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (UNLIKELY(cc_writing)) {
+      return GET_RC_CONFLICT;
+   }
+
+   clockcache_inc_ref(cc, entry_number, tid);
+
+   uint32 cc_free = clockcache_test_flag(cc, entry_number, CC_FREE);
+   cc_writing     = clockcache_test_flag(cc, entry_number, CC_WRITELOCKED);
+   if (LIKELY(!cc_free && !cc_writing)) {
+      if (set_access && !clockcache_test_flag(cc, entry_number, CC_ACCESSED)) {
+         clockcache_set_flag(cc, entry_number, CC_ACCESSED);
+      }
+      return GET_RC_SUCCESS;
+   }
+
+   clockcache_dec_ref(cc, entry_number, tid);
+
+   if (cc_free) {
+      return GET_RC_EVICTED;
+   }
+
+   debug_assert(cc_writing);
+   return GET_RC_CONFLICT;
+}
+
+int
+clockcache_try_copy_page_into_enclave(clockcache *untrusted_cc,
+                                      uint64      addr,
+                                      threadid    tid,
+                                      void       *buffer)
+{
+   debug_assert(addr % clockcache_page_size(untrusted_cc) == 0);
+
+   uint64 entry_number = clockcache_lookup(untrusted_cc, addr);
+   if (entry_number == CC_UNMAPPED_ENTRY) {
+      return 0;
+   }
+
+   switch (clockcache_try_get_read_from_enclave(
+      untrusted_cc, entry_number, TRUE, tid))
+   {
+      case GET_RC_CONFLICT:
+      case GET_RC_EVICTED:
+         return 0;
+      case GET_RC_SUCCESS:
+         if (clockcache_get_entry(untrusted_cc, entry_number)->page.disk_addr
+             != addr)
+         {
+            clockcache_dec_ref(untrusted_cc, entry_number, tid);
+            return 0;
+         }
+         break;
+      default:
+         platform_assert(0);
+   }
+
+   while (clockcache_test_flag(untrusted_cc, entry_number, CC_LOADING)) {
+      platform_pause();
+   }
+
+   clockcache_entry *entry = clockcache_get_entry(untrusted_cc, entry_number);
+   memcpy(buffer, entry->page.data, clockcache_page_size(untrusted_cc));
+
+   if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+      clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+   }
+   clockcache_dec_ref(untrusted_cc, entry_number, tid);
+
+   return (int)clockcache_page_size(untrusted_cc);
+}
+
+void
+clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+   clockcache_clear_flag(untrusted_cc, entry_number, CC_CLEAN);
+}
+
+void
+clockcache_mark_clean_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+   clockcache_set_flag(untrusted_cc, entry_number, CC_CLEAN);
+}
+
+void
+clockcache_unlock_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   debug_only uint32 was_writing =
+      clockcache_clear_flag(untrusted_cc, entry_number, CC_WRITELOCKED);
+   debug_assert(was_writing);
+}
+
+void
+clockcache_unclaim_from_enclave(clockcache *untrusted_cc, page_handle *page)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   debug_only uint32 status = clockcache_clear_flag(untrusted_cc, entry_number, CC_CLAIMED);
+   debug_assert(status);
+}
+
+void
+clockcache_unget_from_enclave(clockcache *untrusted_cc,
+                              page_handle *page,
+                              threadid     tid)
+{
+   uint64 entry_number = clockcache_page_to_entry_number(untrusted_cc, page);
+
+   clockcache_record_backtrace(untrusted_cc, entry_number);
+
+   if (!clockcache_test_flag(untrusted_cc, entry_number, CC_ACCESSED)) {
+      clockcache_set_flag(untrusted_cc, entry_number, CC_ACCESSED);
+   }
+
+   clockcache_dec_ref(untrusted_cc, entry_number, tid);
+}
+#endif

@@ -24,7 +24,9 @@
 #include "util.h"
 #include "poison.h"
 #include "async.h"
+#ifndef SGX1_OPTIMIZED
 #include "mpmc.h"
+#endif
 
 //////////////////////////////////
 ///////////////// Time //////////
@@ -40,17 +42,23 @@ struct timer_dev *timer = NULL;
 extern void laio_callback(io_async_req *req);
 
 // Global variables
+#ifdef SGX1_OPTIMIZED
+static async_write_param** untrusted_async_write_param_per_thread = NULL;
+#else
 static rc_allocator*         g_untrusted_al;
+#endif
 
 // For task_system initialization
 static bool use_stats = FALSE;
 static bool use_bg_threads = FALSE;
 static uint8 num_bg_threads[NUM_TASK_TYPES] = { 0 };
 
+#ifndef SGX1_OPTIMIZED
 static queue_entry*        untrusted_queue_entries;
 static mpmc_queue_t*       untrusted_submission_queue;
 static mpmc_queue_t*       untrusted_response_queue;
 static mpmc_queue_t*       untrusted_free_queue;
+#endif
 
 #define BUF_SIZE 2048
 
@@ -115,6 +123,15 @@ int authbekv_fs_close(int fd) {
 int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    sgx_status_t ret;
    unsigned long read_bytes;
+#ifdef SGX1_OPTIMIZED
+   void *untrusted_buf = NULL;
+   ret = ocall_pread(&read_bytes, &untrusted_buf, bytes, addr);
+   platform_assert(ret == SGX_SUCCESS);
+   platform_assert(read_bytes == bytes);
+   platform_assert(untrusted_buf != NULL);
+   memcpy(buf, untrusted_buf, bytes);
+   return bytes;
+#else
    unsigned long curr_addr = addr;
    unsigned long total_read = 0;
    char *dest_buf = (char *)buf;
@@ -145,6 +162,7 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    }
    
    return total_read;
+#endif
 }
 
 int authbekv_fs_pwrite(void *buf, unsigned long bytes, unsigned long addr) {
@@ -173,19 +191,82 @@ int authbekv_fs_io_destroy(void) {
    return 0;
 }
 
-int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, // allocator pointer
-                               unsigned long *untrusted_ts) {  // task system pointer 
-   sgx_status_t ret = ocall_get_untrusted_ptr(untrusted_al, untrusted_ts, (unsigned long*) &untrusted_submission_queue, (unsigned long*) &untrusted_response_queue, (unsigned long*) &untrusted_free_queue, (unsigned long*) &untrusted_queue_entries);
-   platform_assert(ret == SGX_SUCCESS &&
-                    *untrusted_al != 0 && *untrusted_ts != 0);
+int authbekv_fs_pread_buffer_setup() {
+#ifdef SGX1_OPTIMIZED
+   ocall_pread_buffer_setup();
+#endif
+   return 0;
+}
+
+int authbekv_fs_pread_buffer_destroy(void) {
+#ifdef SGX1_OPTIMIZED
+   ocall_pread_buffer_destroy();
+#endif
+   return 0;
+}
+
+int authbekv_get_untrusted_ptr(unsigned long *untrusted_cc, // clockcache pointer
+                               unsigned long *untrusted_al, // allocator pointer
+                               unsigned long *untrusted_ts, // task system pointer
+                               unsigned long *untrusted_async_write_params_per_thread) {
+   unsigned long unused_cc = 0;
+   unsigned long unused_async_write_params = 0;
+   unsigned long unused_submission_queue = 0;
+   unsigned long unused_response_queue = 0;
+   unsigned long unused_free_queue = 0;
+   unsigned long unused_queue_entries = 0;
+
+   if (untrusted_cc == NULL) {
+      untrusted_cc = &unused_cc;
+   }
+   if (untrusted_async_write_params_per_thread == NULL) {
+      untrusted_async_write_params_per_thread = &unused_async_write_params;
+   }
+
+   sgx_status_t ret = ocall_get_untrusted_ptr(
+      untrusted_cc,
+      untrusted_al,
+      untrusted_ts,
+      untrusted_async_write_params_per_thread,
+#ifdef SGX1_OPTIMIZED
+      &unused_submission_queue,
+      &unused_response_queue,
+      &unused_free_queue,
+      &unused_queue_entries
+#else
+      (unsigned long *)&untrusted_submission_queue,
+      (unsigned long *)&untrusted_response_queue,
+      (unsigned long *)&untrusted_free_queue,
+      (unsigned long *)&untrusted_queue_entries
+#endif
+   );
+   platform_assert(ret == SGX_SUCCESS && *untrusted_al != 0 && *untrusted_ts != 0);
+#ifdef SGX1_OPTIMIZED
+   platform_assert(*untrusted_cc != 0 && *untrusted_async_write_params_per_thread != 0);
+#else
    platform_assert(untrusted_submission_queue != NULL && untrusted_response_queue != NULL && untrusted_free_queue != NULL && untrusted_queue_entries != NULL);
 
    g_untrusted_al = (rc_allocator*)(*untrusted_al);
+#endif
    return 0;
+}
+
+void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread) {
+#ifdef SGX1_OPTIMIZED
+   untrusted_async_write_param_per_thread = (async_write_param **)async_write_param_per_thread;
+   platform_assert(untrusted_async_write_param_per_thread != NULL);
+#else
+   (void)async_write_param_per_thread;
+#endif
 }
 
 // equivalent to io_cleanup, clockcache_wait, etc.
 int authbekv_laio_cleanup(unsigned long count) {
+#ifdef SGX1_OPTIMIZED
+   sgx_status_t status = ocall_laio_cleanup(count);
+   platform_assert(status == SGX_SUCCESS);
+   return 0;
+#else
    uint64 index;
    uint64 async_id = platform_get_async_id();
    uint64 page_size = g_untrusted_al->cfg->io_cfg->page_size;
@@ -212,11 +293,18 @@ int authbekv_laio_cleanup(unsigned long count) {
    }
 
    return 0;
+#endif
 }
 
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {
+#ifdef SGX1_OPTIMIZED
+   int ptr;
+   sgx_status_t status = ocall_fs_read_async(&ptr, req_ptr, count, addr);
+   platform_assert(status == SGX_SUCCESS && ptr == 0);
+   return 0;
+#else
    uint64 async_id = platform_get_async_id();
    // platform_default_log("async id is set to be %lu\n");
 
@@ -245,12 +333,55 @@ int authbekv_fs_read_async(unsigned long req_ptr,
    }
 
    return 0;
+#endif
 }
 
 int authbekv_fs_write_async(unsigned long req_ptr,
                             unsigned long count,
                             unsigned long addr) {
 
+#ifdef SGX1_OPTIMIZED
+   threadid untrusted_tid = platform_get_tid_untrusted();
+   unsigned long written_bytes;
+   sgx_status_t status;
+   io_async_req *req = (io_async_req *)req_ptr;
+
+   platform_assert(req->count == count);
+   platform_assert(req->encrypted_buffer != NULL);
+
+   status = ocall_pwrite(&written_bytes, req->encrypted_buffer, req->bytes, addr);
+   platform_assert(status == SGX_SUCCESS);
+   platform_assert(written_bytes == req->bytes);
+
+   status = ocall_fs_write_async(count, addr);
+
+   platform_assert(status == SGX_SUCCESS);
+   platform_assert(untrusted_async_write_param_per_thread != NULL);
+
+   async_write_param *param =
+      untrusted_async_write_param_per_thread[untrusted_tid];
+   platform_assert(param != NULL);
+
+   page_handle **handles = param->handle_arr;
+   clockcache *cc = (clockcache *)param->cc;
+
+   for (int i = 0; i < count; i++) {
+      memcpy(handles[i]->data,
+             req->iovec[i].iov_base,
+             cc->cfg->io_cfg->page_size);
+   }
+   laio_callback(req);
+
+   for (int k = 0; k < count; k++) {
+      platform_assert(handles[k] != NULL);
+      clockcache_mark_clean_from_enclave(cc, handles[k]);
+      clockcache_unlock_from_enclave(cc, handles[k]);
+      clockcache_unclaim_from_enclave(cc, handles[k]);
+      clockcache_unget_from_enclave(cc, handles[k], untrusted_tid);
+   }
+
+   return 0;
+#else
    // threadid untrusted_tid = platform_get_tid_untrusted();
    // sgx_status_t status = ocall_fs_write_async(count, addr);
 
@@ -305,9 +436,15 @@ int authbekv_fs_write_async(unsigned long req_ptr,
    // }
 
    return 0;
+#endif
 }
 
 int authbekv_laio_cleanup_all() {
+#ifdef SGX1_OPTIMIZED
+   sgx_status_t status = ocall_laio_cleanup_all();
+   platform_assert(status == SGX_SUCCESS);
+   return 0;
+#else
    platform_assert(0); // not used in current implementation
    // platform_sleep(1000000);
    // uint32 index;
@@ -322,6 +459,7 @@ int authbekv_laio_cleanup_all() {
    // }
 
    return 0;
+#endif
 }
 
 int splinter_test_insert_lookup(int argc, const char **argv);
@@ -355,7 +493,9 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
   }
   platform_default_log("%s is called\n", __func__);
 
+#ifndef SGX1_OPTIMIZED
   bool did_register_thread = FALSE;
+#endif
 
   if (!strncmp(argv[1], "--splinter-test-insert-lookup", sizeof("--splinter-test-insert-lookup"))) {
      //rc = splinter_test_insert_lookup(argc-1, &argv[1]);
@@ -379,6 +519,7 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
      const char *argv_new[] = {"btree_stress_test"};
      rc = sgx_test_main(1, argv_new);
   } else if (!strncmp(argv[1], "--unit_test", sizeof("--unit_test"))) {
+#ifndef SGX1_OPTIMIZED
     if (platform_get_request() == NULL) {
       per_thread_request *ptr = NULL;
       sgx_status_t status      = ocall_register_thread((void **)&ptr);
@@ -390,6 +531,7 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
       platform_set_async_id(0);
       did_register_thread = TRUE;
     }
+#endif
     const char **argv_new = alloca(argc - 1);
     argv_new[0] = "unit_test";
     platform_assert(argc >= 2);
@@ -398,10 +540,12 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
     }
     rc = sgx_test_main(argc - 1, argv_new);
 
+#ifndef SGX1_OPTIMIZED
     if (did_register_thread) {
       ocall_deregister_thread(platform_get_request());
       platform_set_request(NULL);
     }
+#endif
   } else if (!strncmp(argv[1], "--util_test", sizeof("--util_test"))) {
      const char *argv_new[] = {"util_test"};
      rc = sgx_test_main(1, argv_new);

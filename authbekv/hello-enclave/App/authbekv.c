@@ -25,8 +25,10 @@
 #include "util.h"
 #include "timer_dev.h"
 #include "async.h"
+#ifndef SGX1_OPTIMIZED
 #include "mpmc.h"
 #include "x86intrin.h"
+#endif
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -34,6 +36,12 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define AUTHBEKV_MAX_SPLINTERS 1
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 #define LAIO_HAND_BATCH_SIZE 32
+
+#ifdef SGX1_OPTIMIZED
+#define NUM_ENCLAVE_THREADS MAX_THREADS
+static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
+static uint64 ocall_pread_buffer_sizes[NUM_ENCLAVE_THREADS];
+#endif
 
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
@@ -81,6 +89,9 @@ typedef struct {
    platform_semaphore  batch_sema;              // batch semaphore
 } async_param;
 
+#ifdef SGX1_OPTIMIZED
+static async_write_param* g_async_write_param_per_thread[MAX_THREADS];
+#else
 typedef struct {
    struct iocb    iocb;         // laio callback
    struct iocb   *iocb_p;       // laio callback pointer
@@ -109,12 +120,14 @@ static mpmc_queue_t*       submission_queue;
 static mpmc_queue_t*       response_queue;
 static mpmc_queue_t*       free_queue;
 static struct timespec     timeout = {0, 0};
+#endif
 
 
 #define ASYNC_OP_READ (1)
 #define ASYNC_OP_WRITE (0)
 
 //////////////////////////////////////
+#ifndef SGX1_OPTIMIZED
 #define MAX_WORKER_THREADS 64
 #define DEFAULT_WORKER_THREADS 4
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
@@ -171,6 +184,7 @@ static void sync_worker_thread(void *arg) {
          platform_sleep(1);
    }
 }
+#endif
 //////////////////////////////////////
 
 /////////////////////////////////////////////
@@ -219,6 +233,7 @@ void destroy_timer_task() {
    timer_dev_mem = NULL;
 }
 
+#ifndef SGX1_OPTIMIZED
 // callback to enqueue into response queue
 static inline void async_callback(io_context_t ctx, struct iocb *iocb, long res, long res2)
 {
@@ -303,6 +318,7 @@ static void async_worker_thread(void *arg) {
       alternate++; // This allows threads to start at different sub-queue for fairness.
    }
 }
+#endif
 
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    int                   config_argc = argc - 1;
@@ -311,6 +327,88 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    bool                  benchmark = FALSE, async = FALSE;
    uint64                seed;
 
+#ifdef SGX1_OPTIMIZED
+   /* Initialize untrusted cache on SGX1 platform */
+   if (argc > 1) {
+      if (strncmp(argv[1], "--perf", sizeof("--perf")) == 0) {
+         benchmark = TRUE;
+         config_argc--;
+         config_argv++;
+      } else if (strncmp(argv[1], "--async", sizeof("--async")) == 0) {
+         async = TRUE;
+         config_argc--;
+         config_argv++;
+      }
+   }
+   (void)benchmark;
+   (void)async;
+   (void)config_argc;
+   (void)config_argv;
+
+   platform_default_log("\nStarted cache_test!!\n");
+
+   rc = platform_heap_create(platform_get_module_id(), 2 * GiB, &g_hh, &g_hid);
+   platform_assert_status_ok(rc);
+
+   g_splinter_cfg = TYPED_MALLOC(g_hid, g_splinter_cfg);
+   rc = test_parse_args(g_splinter_cfg,
+                        &g_data_cfg,
+                        &g_io_cfg,
+                        &g_al_cfg,
+                        &g_cache_cfg,
+                        &g_log_cfg,
+                        &seed,
+                        &g_gen,
+                        0,
+                        NULL);
+   if (!SUCCESS(rc)) {
+      platform_assert(FALSE);
+   }
+
+   if (g_al_cfg.page_capacity < 5 * g_cache_cfg.page_capacity) {
+      platform_error_log("cache_test: disk capacity must be at least 5 times "
+                         "cache capacity\n");
+      platform_assert(FALSE);
+   }
+
+   g_io = TYPED_MALLOC(g_hid, g_io);
+   platform_assert(g_io != NULL);
+   rc = io_handle_init(g_io, &g_io_cfg, g_hh, g_hid);
+   platform_assert_status_ok(rc);
+
+   uint8 num_bg_threads[NUM_TASK_TYPES] = { 0, 1 };
+   rc = test_init_task_system(g_hid,
+                              g_io,
+                              &g_ts,
+                              g_splinter_cfg->use_stats,
+                              TRUE,
+                              num_bg_threads);
+   if (!SUCCESS(rc)) {
+      platform_error_log("Failed to init splinter state: %s\n",
+                         platform_status_to_string(rc));
+      platform_assert(FALSE);
+   }
+
+   rc_allocator_init(&g_al,
+                     &g_al_cfg,
+                     (io_handle *)g_io,
+                     g_hh,
+                     g_hid,
+                     platform_get_module_id());
+
+   g_cc = TYPED_MALLOC(g_hid, g_cc);
+   rc = clockcache_init(g_cc,
+                        &g_cache_cfg,
+                        (io_handle *)g_io,
+                        (allocator *)&g_al,
+                        "test",
+                        g_ts,
+                        g_hh,
+                        g_hid,
+                        platform_get_module_id());
+   platform_assert_status_ok(rc);
+#else
+   /* Initialize untrusted workers on SGX2 platform */
    for (int i = 1; i < argc; i++) {
       if (strcmp(argv[i], "-p") == 0) {
          if (i + 2 < argc) {
@@ -425,9 +523,41 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_thread_create(&g_async_worker[i], TRUE, async_worker_thread, 
                        (void*)(unsigned long)i, g_hid);
    }
+#endif
 }
 
 void authbekv_deinit_untrusted_cache() {
+#ifdef SGX1_OPTIMIZED
+   /* De-initialize untrusted cache on SGX1 platform */
+   platform_status rc = STATUS_OK;
+   (void)rc;
+
+   for (int i = 0; i < MAX_THREADS; i++) {
+      if (g_async_write_param_per_thread[i] != NULL) {
+         platform_assert(g_async_write_param_per_thread[i]->addr_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->addr_arr);
+         platform_assert(g_async_write_param_per_thread[i]->handle_arr != NULL);
+         platform_free(g_hid, g_async_write_param_per_thread[i]->handle_arr);
+
+         platform_free(g_hid, g_async_write_param_per_thread[i]);
+         g_async_write_param_per_thread[i] = NULL;
+      }
+   }
+
+   clockcache_deinit(g_cc);
+   platform_free(g_hid, g_cc);
+   g_cc = NULL;
+   rc_allocator_deinit(&g_al);
+   test_deinit_task_system(g_hid, g_ts);
+   g_ts = NULL;
+   io_handle_deinit(g_io);
+   platform_free(g_hid, g_io);
+   g_io = NULL;
+   platform_free(g_hid, g_splinter_cfg);
+   g_splinter_cfg = NULL;
+   platform_heap_destroy(&g_hh);
+#else
+   /* De-initialize untrusted workers on SGX2 platform */
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
       for(int i = 0; i < DEFAULT_NUM_ASYNC_WORKER; i++) {
@@ -461,6 +591,7 @@ void authbekv_deinit_untrusted_cache() {
    mpmc_queue_destroy(g_hid, submission_queue);
    mpmc_queue_destroy(g_hid, response_queue);
    mpmc_queue_destroy(g_hid, free_queue);
+#endif
 }
 
 // OCall implementations
@@ -499,24 +630,91 @@ uint64 ocall_host_nanos() {
 
 unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned long addr)
 {
-   // This code is unreachable
+#ifdef SGX1_OPTIMIZED
+   uint64 start = host_nanos();
+   uint64 tid = platform_get_tid();
+
+   platform_assert(bytes % g_al.cfg->io_cfg->page_size == 0);
+   platform_assert(addr  % g_al.cfg->io_cfg->page_size == 0);
+
+   cache *cc = (cache*) g_cc;
+
+   unsigned long copied_len = 0;
+   platform_assert(tid < NUM_ENCLAVE_THREADS);
+   if (bytes > ocall_pread_buffer_sizes[tid]) {
+      if (ocall_pread_buffers[tid] != NULL) {
+         platform_free(platform_get_heap_id(), ocall_pread_buffers[tid]);
+      }
+      ocall_pread_buffers[tid] =
+         TYPED_MALLOC_MANUAL(platform_get_heap_id(),
+                             ocall_pread_buffers[tid],
+                             bytes);
+      platform_assert(ocall_pread_buffers[tid] != NULL);
+      ocall_pread_buffer_sizes[tid] = bytes;
+   }
+   char *buf = ocall_pread_buffers[tid];
+   while (copied_len < bytes) {
+      page_reference ref = {.addr = addr + copied_len};
+      page_handle *ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+      memcpy(buf + copied_len, ph->data, g_al.cfg->io_cfg->page_size);
+      cache_unget(cc, ph);
+      copied_len += g_al.cfg->io_cfg->page_size;
+   }
+   read_count += 1;
+   *untrusted_buf = (void*)buf;
+
+   read_time_ns += (host_nanos() - start);
+   return bytes;
+#else
+   // This code is unreachble on SGX2 platform because NeedleDB uses exit-less I/O.
    platform_assert(FALSE);
    return bytes;
+#endif
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
 {
-   threadid tid = platform_get_tid();
    int page_size = g_al.cfg->io_cfg->page_size;
-   platform_default_log("%s at %d, bytes=%ld, addr=%lx\n", __func__, __LINE__, bytes, addr);
    // Make sure bytes and adddr are page-aligned
    platform_assert(bytes % page_size == 0);
    platform_assert(addr  % page_size == 0);
 
+#ifdef SGX1_OPTIMIZED
+   cache *cc = (cache *)g_cc;
+   unsigned long copied_len = 0;
+   ssize_t ret;
+
+   ret = pwrite(g_io->fd, buf, bytes, addr);
+   platform_assert(ret == (ssize_t)bytes);
+
+   while (copied_len < bytes) {
+      page_handle *ph;
+      page_handle tmp = { .disk_addr = addr + copied_len };
+      if (cache_present(cc, &tmp)) {
+         do {
+            page_reference ref = {.addr = addr + copied_len};
+            ph = cache_get_no_auth(cc, &ref, TRUE, PAGE_TYPE_MISC);
+            if (cache_claim(cc, ph)) {
+               break;
+            }
+            cache_unget(cc, ph);
+            ph = NULL;
+         } while (1);
+         cache_lock(cc, ph);
+         memcpy(ph->data, buf + copied_len, page_size);
+         clockcache_mark_clean_from_enclave((clockcache *)cc, ph);
+         cache_unlock(cc, ph);
+         cache_unclaim(cc, ph);
+         cache_unget(cc, ph);
+      }
+      copied_len += page_size;
+   }
+   return ret;
+#else
    int ret = pwrite(g_io->fd, buf, bytes, addr);
    platform_assert(ret == bytes);
-   platform_default_log("%s is done\n", __func__);
    return ret;
+#endif
 }
 
 unsigned long ocall_malloc(int bytes)
@@ -549,14 +747,61 @@ int ocall_io_destroy(void)
    return 0;
 }
 
-void ocall_get_untrusted_ptr(unsigned long *untrusted_al, unsigned long *untrusted_ts,
-                              unsigned long* untrusted_submission_queue, unsigned long* untrusted_response_queue, unsigned long* untrusted_free_queue, unsigned long* untrusted_queue_entries) {
+void ocall_get_untrusted_ptr(unsigned long *untrusted_cc,
+                             unsigned long *untrusted_al,
+                             unsigned long *untrusted_ts,
+                             unsigned long *untrusted_async_write_params_per_thread,
+                             unsigned long *untrusted_submission_queue,
+                             unsigned long *untrusted_response_queue,
+                             unsigned long *untrusted_free_queue,
+                             unsigned long *untrusted_queue_entries) {
+   *untrusted_cc = (uint64) g_cc;
    *untrusted_al = (uint64) &g_al;
    *untrusted_ts = (uint64) g_ts;
+   *untrusted_async_write_params_per_thread =
+#ifdef SGX1_OPTIMIZED
+      (uint64)g_async_write_param_per_thread;
+#else
+      0;
+#endif
+#ifndef SGX1_OPTIMIZED
    *untrusted_submission_queue = (uint64) submission_queue;
    *untrusted_response_queue = (uint64) response_queue;
    *untrusted_free_queue = (uint64) free_queue;
    *untrusted_queue_entries = (uint64) queue_entries;
+#else
+   *untrusted_submission_queue = 0;
+   *untrusted_response_queue = 0;
+   *untrusted_free_queue = 0;
+   *untrusted_queue_entries = 0;
+#endif
+}
+
+void ocall_pread_buffer_setup(void) {
+#ifdef SGX1_OPTIMIZED
+   platform_default_log("Setting up ocall buffers for pread\n");
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+      if (ocall_pread_buffers[i] == NULL) {
+         ocall_pread_buffer_sizes[i] = g_al.cfg->io_cfg->page_size * 256;
+         ocall_pread_buffers[i] = TYPED_MALLOC_MANUAL(platform_get_heap_id(),
+                                                      ocall_pread_buffers[i],
+                                                      ocall_pread_buffer_sizes[i]);
+         platform_assert(ocall_pread_buffers[i] != NULL);
+      }
+   }
+#endif
+}
+
+void ocall_pread_buffer_destroy(void) {
+#ifdef SGX1_OPTIMIZED
+   for (int i = 0; i < NUM_ENCLAVE_THREADS; i++) {
+      if (ocall_pread_buffers[i]) {
+         platform_free(platform_get_heap_id(), ocall_pread_buffers[i]);
+         ocall_pread_buffers[i] = NULL;
+         ocall_pread_buffer_sizes[i] = 0;
+      }
+   }
+#endif
 }
 
 void
@@ -680,10 +925,180 @@ test_do_read_batch(async_param *param)
    return FALSE;
 }
 
+#ifdef SGX1_OPTIMIZED
+void async_reader_thread(void *arg1, void *arg2)
+{
+   async_param *param = (async_param *)arg1;
+   bool need_retry;
+   int k;
+   uint64 *addr_arr = param->addr_arr;
+   page_handle **handle_arr = param->handle_arr;
+   cache *cc = param->cc;
+
+   (void)arg2;
+   cache_assert_me_no_refs(cc);
+
+   platform_semaphore_init(&param->batch_sema, 0, g_hid);
+
+   do {
+      need_retry = test_do_read_batch(param);
+      if (need_retry) {
+         cache_cleanup(cc);
+      }
+   } while (need_retry);
+
+   int ptr;
+   int ret = ecall_laio_callback(global_eid,
+                                 &ptr,
+                                 (uint64)param->handle_arr,
+                                 param->num_pages,
+                                 (uint64)param->req_ptr,
+                                 g_al.cfg->io_cfg->page_size,
+                                 ASYNC_OP_READ);
+   platform_assert(ret == SGX_SUCCESS);
+
+   platform_semaphore_destroy(&param->batch_sema);
+
+   for (k = 0; k < param->num_pages; k++) {
+      platform_assert(handle_arr[k] != NULL);
+      cache_unget(cc, handle_arr[k]);
+      cache_assert_ungot(cc, addr_arr[k]);
+   }
+   for (k = 0; k < param->num_pages; k++) {
+      cache_assert_ungot(cc, addr_arr[k]);
+   }
+
+   platform_free(g_hid, param->handle_arr);
+   platform_free(g_hid, param->addr_arr);
+   platform_free(g_hid, param->was_async_arr);
+   platform_free(g_hid, param->ctxt);
+   platform_free(g_hid, param);
+   cache_assert_me_no_refs(cc);
+}
+
+int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
+{
+   int i;
+   platform_status rc;
+   async_param *param;
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+
+   param = TYPED_ZALLOC(g_hid, param);
+   param->cc = (cache *)g_cc;
+   param->req_ptr = req_ptr;
+   param->num_pages = count;
+   param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, param->num_pages);
+   param->addr_arr = TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, param->num_pages);
+   param->was_async_arr = TYPED_ARRAY_ZALLOC(g_hid, param->was_async_arr, param->num_pages);
+   param->ctxt = TYPED_ARRAY_ZALLOC(g_hid, param->ctxt, param->num_pages);
+
+   for (i = 0; i < param->num_pages; i++) {
+      param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+   }
+
+   rc = task_enqueue(g_ts, TASK_TYPE_NORMAL, async_reader_thread, param, FALSE);
+   platform_assert(STATUS_IS_EQ(rc, STATUS_OK));
+
+   return 0;
+}
+
+void ocall_fs_write_async(unsigned long count, unsigned long addr)
+{
+   platform_assert(addr % g_al.cfg->io_cfg->page_size == 0);
+
+   int i;
+   threadid tid = platform_get_tid();
+
+   async_write_param *param = g_async_write_param_per_thread[tid];
+   if (param == NULL) {
+      param = TYPED_ZALLOC(g_hid, param);
+      g_async_write_param_per_thread[tid] = param;
+   }
+
+   param->cc = (cache *)g_cc;
+   param->ts = g_ts;
+
+   if (param->addr_arr == NULL && param->handle_arr == NULL) {
+      unsigned long num_pages = 128;
+      if (count > 128) {
+         num_pages = count;
+      }
+
+      param->addr_arr = TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, num_pages);
+      param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, num_pages);
+      param->curr_arr_size = num_pages;
+   } else if (param->addr_arr != NULL && param->handle_arr != NULL) {
+      if (param->curr_arr_size < count) {
+         platform_free(g_hid, param->addr_arr);
+         platform_free(g_hid, param->handle_arr);
+         param->addr_arr = TYPED_ARRAY_ZALLOC(g_hid, param->addr_arr, count);
+         param->handle_arr = TYPED_ARRAY_ZALLOC(g_hid, param->handle_arr, count);
+         param->curr_arr_size = count;
+      }
+   } else {
+      platform_assert(0);
+   }
+
+   for (i = 0; i < count; i++) {
+      param->addr_arr[i] = addr + g_al.cfg->io_cfg->page_size * i;
+   }
+
+   for (i = 0; i < count; i++) {
+      page_handle tmp = { .disk_addr = param->addr_arr[i] };
+      if (cache_present(param->cc, &tmp)) {
+         page_reference ref = {.addr = param->addr_arr[i]};
+         param->handle_arr[i] = cache_get_no_auth(param->cc, &ref, TRUE, PAGE_TYPE_MISC);
+         cache_claim(param->cc, param->handle_arr[i]);
+         cache_lock(param->cc, param->handle_arr[i]);
+      } else {
+         param->handle_arr[i] = cache_alloc(param->cc, param->addr_arr[i], PAGE_TYPE_MISC);
+      }
+   }
+}
+
+void ocall_laio_cleanup(unsigned long count)
+{
+   (void)count;
+   cache_cleanup((cache*)g_cc);
+}
+
+void ocall_laio_cleanup_all(void)
+{
+}
+#else
+int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
+{
+   (void)req_ptr;
+   (void)count;
+   (void)addr;
+   platform_assert(FALSE);
+   return EINVAL;
+}
+
+void ocall_fs_write_async(unsigned long count, unsigned long addr)
+{
+   (void)count;
+   (void)addr;
+   platform_assert(FALSE);
+}
+
+void ocall_laio_cleanup(unsigned long count)
+{
+   (void)count;
+}
+
+void ocall_laio_cleanup_all(void)
+{
+}
+#endif
+
 void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
    task_register_this_thread(g_ts, scratch_size);
 
+#ifdef SGX1_OPTIMIZED
+   return (void *)platform_get_tid();
+#else
    // untrusted worker polls from "slot" to see if there is any pending sync read request
    per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
    platform_assert(slot);
@@ -715,14 +1130,18 @@ void* ocall_register_thread() {
       platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
-   g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id, g_al.cfg->io_cfg->page_size, g_al.cfg->io_cfg->page_size);
+   g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id(),
+                                                                 g_al.cfg->io_cfg->page_size,
+                                                                 g_al.cfg->io_cfg->page_size);
 
    return slot;
+#endif
 }
 
 void ocall_deregister_thread(void *slot_ptr) {
    task_deregister_this_thread(g_ts);
 
+#ifndef SGX1_OPTIMIZED
    per_thread_request *slot = (per_thread_request *)slot_ptr;
    if (slot) {
       uint32 current_count = __atomic_load_n(&g_slot_count, __ATOMIC_ACQUIRE);
@@ -737,6 +1156,9 @@ void ocall_deregister_thread(void *slot_ptr) {
          }
       }
    }
+#else
+   (void)slot_ptr;
+#endif
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)
