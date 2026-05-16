@@ -28,7 +28,7 @@
 #ifndef SGX1_OPTIMIZED
 #include "mpmc.h"
 #include "x86intrin.h"
-#endif
+#endif // !SGX1_OPTIMIZED
 
 extern sgx_enclave_id_t global_eid;
 extern void print_hex(const char *buf, int length, int width, int error);
@@ -41,7 +41,7 @@ extern void print_hex(const char *buf, int length, int width, int error);
 #define NUM_ENCLAVE_THREADS MAX_THREADS
 static char *ocall_pread_buffers[NUM_ENCLAVE_THREADS];
 static uint64 ocall_pread_buffer_sizes[NUM_ENCLAVE_THREADS];
-#endif
+#endif // SGX1_OPTIMIZED
 
 static data_config          *g_data_cfg;
 static io_config             g_io_cfg;
@@ -91,7 +91,7 @@ typedef struct {
 
 #ifdef SGX1_OPTIMIZED
 static async_write_param* g_async_write_param_per_thread[MAX_THREADS];
-#else
+#else // !SGX1_OPTIMIZED
 typedef struct {
    struct iocb    iocb;         // laio callback
    struct iocb   *iocb_p;       // laio callback pointer
@@ -120,7 +120,7 @@ static mpmc_queue_t*       submission_queue;
 static mpmc_queue_t*       response_queue;
 static mpmc_queue_t*       free_queue;
 static struct timespec     timeout = {0, 0};
-#endif
+#endif // SGX1_OPTIMIZED
 
 
 #define ASYNC_OP_READ (1)
@@ -184,7 +184,7 @@ static void sync_worker_thread(void *arg) {
          platform_sleep(1);
    }
 }
-#endif
+#endif // !SGX1_OPTIMIZED
 //////////////////////////////////////
 
 /////////////////////////////////////////////
@@ -318,7 +318,7 @@ static void async_worker_thread(void *arg) {
       alternate++; // This allows threads to start at different sub-queue for fairness.
    }
 }
-#endif
+#endif // !SGX1_OPTIMIZED
 
 void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    int                   config_argc = argc - 1;
@@ -407,7 +407,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
                         g_hid,
                         platform_get_module_id());
    platform_assert_status_ok(rc);
-#else
+#else // !SGX1_OPTIMIZED
    /* Initialize untrusted workers on SGX2 platform */
    for (int i = 1; i < argc; i++) {
       if (strcmp(argv[i], "-p") == 0) {
@@ -523,7 +523,7 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
       platform_thread_create(&g_async_worker[i], TRUE, async_worker_thread, 
                        (void*)(unsigned long)i, g_hid);
    }
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 void authbekv_deinit_untrusted_cache() {
@@ -556,7 +556,7 @@ void authbekv_deinit_untrusted_cache() {
    platform_free(g_hid, g_splinter_cfg);
    g_splinter_cfg = NULL;
    platform_heap_destroy(&g_hh);
-#else
+#else // !SGX1_OPTIMIZED
    /* De-initialize untrusted workers on SGX2 platform */
    if (!g_shutdown_flag) {
       g_shutdown_flag = 1;
@@ -591,7 +591,7 @@ void authbekv_deinit_untrusted_cache() {
    mpmc_queue_destroy(g_hid, submission_queue);
    mpmc_queue_destroy(g_hid, response_queue);
    mpmc_queue_destroy(g_hid, free_queue);
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 // OCall implementations
@@ -665,11 +665,11 @@ unsigned long ocall_pread(void **untrusted_buf, unsigned long bytes, unsigned lo
 
    read_time_ns += (host_nanos() - start);
    return bytes;
-#else
+#else // !SGX1_OPTIMIZED
    // This code is unreachble on SGX2 platform because NeedleDB uses exit-less I/O.
    platform_assert(FALSE);
    return bytes;
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
@@ -710,11 +710,11 @@ unsigned long ocall_pwrite(char *buf, unsigned long bytes, unsigned long addr)
       copied_len += page_size;
    }
    return ret;
-#else
+#else // !SGX1_OPTIMIZED
    int ret = pwrite(g_io->fd, buf, bytes, addr);
    platform_assert(ret == bytes);
    return ret;
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 unsigned long ocall_malloc(int bytes)
@@ -761,20 +761,20 @@ void ocall_get_untrusted_ptr(unsigned long *untrusted_cc,
    *untrusted_async_write_params_per_thread =
 #ifdef SGX1_OPTIMIZED
       (uint64)g_async_write_param_per_thread;
-#else
+#else // !SGX1_OPTIMIZED
       0;
-#endif
+#endif // SGX1_OPTIMIZED
 #ifndef SGX1_OPTIMIZED
    *untrusted_submission_queue = (uint64) submission_queue;
    *untrusted_response_queue = (uint64) response_queue;
    *untrusted_free_queue = (uint64) free_queue;
    *untrusted_queue_entries = (uint64) queue_entries;
-#else
+#else // SGX1_OPTIMIZED
    *untrusted_submission_queue = 0;
    *untrusted_response_queue = 0;
    *untrusted_free_queue = 0;
    *untrusted_queue_entries = 0;
-#endif
+#endif // !SGX1_OPTIMIZED
 }
 
 void ocall_pread_buffer_setup(void) {
@@ -789,7 +789,7 @@ void ocall_pread_buffer_setup(void) {
          platform_assert(ocall_pread_buffers[i] != NULL);
       }
    }
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 void ocall_pread_buffer_destroy(void) {
@@ -801,7 +801,7 @@ void ocall_pread_buffer_destroy(void) {
          ocall_pread_buffer_sizes[i] = 0;
       }
    }
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 void
@@ -1065,7 +1065,7 @@ void ocall_laio_cleanup(unsigned long count)
 void ocall_laio_cleanup_all(void)
 {
 }
-#else
+#else // !SGX1_OPTIMIZED
 int ocall_fs_read_async(unsigned long req_ptr, unsigned long count, unsigned long addr)
 {
    (void)req_ptr;
@@ -1090,7 +1090,7 @@ void ocall_laio_cleanup(unsigned long count)
 void ocall_laio_cleanup_all(void)
 {
 }
-#endif
+#endif // SGX1_OPTIMIZED
 
 void* ocall_register_thread() {
    size_t scratch_size = trunk_get_scratch_size();
@@ -1098,7 +1098,7 @@ void* ocall_register_thread() {
 
 #ifdef SGX1_OPTIMIZED
    return (void *)platform_get_tid();
-#else
+#else // !SGX1_OPTIMIZED
    // untrusted worker polls from "slot" to see if there is any pending sync read request
    per_thread_request *slot = TYPED_ZALLOC(g_hid, slot);
    platform_assert(slot);
@@ -1135,7 +1135,7 @@ void* ocall_register_thread() {
                                                                  g_al.cfg->io_cfg->page_size);
 
    return slot;
-#endif
+#endif // SGX1_OPTIMIZED
 }
 
 void ocall_deregister_thread(void *slot_ptr) {
@@ -1156,9 +1156,9 @@ void ocall_deregister_thread(void *slot_ptr) {
          }
       }
    }
-#else
+#else // SGX1_OPTIMIZED
    (void)slot_ptr;
-#endif
+#endif // !SGX1_OPTIMIZED
 }
 
 void ocall_platform_get_real_time(unsigned long *timestamp)

@@ -30,7 +30,7 @@ platform_heap_handle      hh;
 platform_heap_id          hid;
 #ifndef SGX1_OPTIMIZED
 static uint64             assignment_counter;
-#endif
+#endif // !SGX1_OPTIMIZED
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
@@ -69,7 +69,7 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
    platform_set_tid_untrusted(ptr->tid);
    platform_set_request(ptr);
    platform_set_async_id(0);
-#endif
+#endif // !SGX1_OPTIMIZED
 
   int r;
   if (preloaded) {
@@ -86,7 +86,7 @@ int authbekv_teardown() {
   splinterdb_close(spl);
 #ifndef SGX1_OPTIMIZED
   ocall_deregister_thread(platform_get_request());
-#endif
+#endif // !SGX1_OPTIMIZED
   return 0;
 }
 
@@ -108,7 +108,7 @@ int authbekv_init() {
     when the thread ocalls out into untrusted space.
   */
   platform_set_tid_untrusted(untrusted_tid);
-#else
+#else // !SGX1_OPTIMIZED
   per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
   sgx_status_t status = ocall_register_thread((void **)&ptr);
@@ -129,7 +129,7 @@ int authbekv_init() {
   uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
   platform_set_async_id(async_id);
   platform_default_log("async id is set to be %lu\n", platform_get_async_id());
-#endif
+#endif // SGX1_OPTIMIZED
 
   return 0;
 }
@@ -138,10 +138,10 @@ int authbekv_close() {
   splinterdb_deregister_thread(spl);
 #ifdef SGX1_OPTIMIZED
   ocall_deregister_thread(NULL);
-#else
+#else // !SGX1_OPTIMIZED
   ocall_deregister_thread(platform_get_request());
   __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
-#endif
+#endif // SGX1_OPTIMIZED
   return 0;
 }
 

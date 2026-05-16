@@ -12,7 +12,7 @@ typedef struct {
    uint64              curr_arr_size;
 } async_write_param;
 
-#else
+#else // !SGX1_OPTIMIZED
 
 enum request_state {
    STATE_SUBMITTED,
@@ -42,4 +42,4 @@ typedef struct {
    char*               buffer;
 } PLATFORM_CACHELINE_ALIGNED queue_entry;
 
-#endif
+#endif // SGX1_OPTIMIZED

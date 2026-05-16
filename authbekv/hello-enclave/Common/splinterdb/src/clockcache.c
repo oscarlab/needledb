@@ -4052,4 +4052,4 @@ clockcache_unget_from_enclave(clockcache *untrusted_cc,
 
    clockcache_dec_ref(untrusted_cc, entry_number, tid);
 }
-#endif
+#endif // SGX1_OPTIMIZED

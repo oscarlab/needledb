@@ -202,6 +202,6 @@ clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
 
 void
 clockcache_mark_clean_from_enclave(clockcache *untrusted_cc, page_handle *page);
-#endif
+#endif // SGX1_OPTIMIZED
 
 #endif // __CLOCKCACHE_H
