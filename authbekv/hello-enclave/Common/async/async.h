@@ -1,6 +1,18 @@
 #include "clockcache.h"
 #include "task.h"
 
+#ifdef SGX1_OPTIMIZED
+
+typedef struct {
+   cache *             cc;                      // IN
+   task_system *       ts;                      // IN
+   platform_heap_id    hid;                     // IN
+   uint64 *            addr_arr;                // IN array of page addrs
+   page_handle **      handle_arr;              // page handles
+   uint64              curr_arr_size;
+} async_write_param;
+
+#else // !SGX1_OPTIMIZED
 
 enum request_state {
    STATE_SUBMITTED,
@@ -29,3 +41,5 @@ typedef struct {
    uint32              is_read;
    char*               buffer;
 } PLATFORM_CACHELINE_ALIGNED queue_entry;
+
+#endif // SGX1_OPTIMIZED

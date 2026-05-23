@@ -4,9 +4,16 @@ SGX_SDK ?= /opt/intel/sgxsdk
 SGX_MODE ?= HW
 SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
+# Enable SGX1-optimized build: Two-level caches, OCALL/ECALL based I/O.
+SGX1_OPTIMIZED ?= 0
 
-# Enable tcmalloc allocator in enclave (1 = on, 0 = off)
+# Enable tcmalloc allocator in enclave (1 = on, 0 = off).
+# We keep it off on SGX1 as it uses more memory.
+ifeq ($(SGX1_OPTIMIZED),1)
+TCMALLOC ?= 0
+else
 TCMALLOC ?= 1
+endif
 
 ifeq ($(shell getconf LONG_BIT), 32)
 	SGX_ARCH := x86
@@ -28,6 +35,9 @@ else
 endif
 
 SGX_COMMON_CFLAGS += -Ofast -g
+ifeq ($(SGX1_OPTIMIZED),1)
+SGX_COMMON_CFLAGS += -DSGX1_OPTIMIZED
+endif
 
 ifeq ($(SGX_DEBUG), 1)
 ifeq ($(SGX_PRERELEASE), 1)
@@ -252,7 +262,7 @@ endif
 #
 ######## App Objects ########
 
-App/Enclave_u.c: $(SGX_EDGER8R) Enclave/Enclave.edl
+App/Enclave_u.c App/Enclave_u.h: $(SGX_EDGER8R) Enclave/Enclave.edl
 	@cd App && $(SGX_EDGER8R) --untrusted ../Enclave/Enclave.edl --search-path ../Enclave --search-path $(SGX_SSL)/include --search-path $(SGX_SDK)/include --search-path $(SGX_SSL)/include/nofilefunc
 	@echo "GEN  =>  $@"
 
@@ -280,6 +290,9 @@ Common/splinterdb/src/platform_linux/%.o: Common/splinterdb/src/platform_linux/%
 App/%.o: App/%.cpp
 	@$(CXX) $(App_Cpp_Flags) -c $< -o $@
 	@echo "CXX  <=  $<"
+
+App/App.o App/authbekv.o: App/Enclave_u.h
+
 $(App_Name): App/Enclave_u.o $(App_Cpp_Objects) $(App_C_Objects)
 	@echo $(App_Link_Flags)
 	@$(CXX) $^ -o $@ $(App_Link_Flags)

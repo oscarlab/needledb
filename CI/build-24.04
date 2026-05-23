@@ -8,7 +8,7 @@ pipeline {
   }
 
   stages {
-    stage('Build') {
+    stage('SGX2 Build') {
       steps {
         timeout(time: 20, unit: 'MINUTES') {
 	  dir("rocksdb") {
@@ -36,7 +36,7 @@ pipeline {
       }
     }
 
-    stage('Testing') {
+    stage('SGX2 Testing') {
       steps {
         timeout(time: 15, unit: 'MINUTES') {
 	  dir("splinterdb") {
@@ -48,16 +48,79 @@ pipeline {
 	  }
 	  dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
+	    source /opt/intel/sgxsdk/environment
+	    /SGX-hardware/test-sgx
+	    ls -l /dev/isgx
+	    ls -l /var/run/aesmd
 	    ./app --unit_test splinterdb_quick
 	    ./app --unit_test writable_buffer
-   	    ./app --unit_test btree
+	    ./app --unit_test btree
 	    '''
 	  }
 	}
       }
     }
 
-    stage('Corruption Tests') {
+    stage('SGX2 Corruption Tests') {
+      steps {
+        timeout(time: 30, unit: 'MINUTES') {
+          dir("authbekv/hello-enclave") {
+            sh '''#!/bin/bash
+            set -e
+            source /opt/intel/sgxsdk/environment
+
+            echo "Running rc_allocator corruption test..."
+            python3 auth_script/auth_test.py --strategy rc_allocator
+
+            echo "Running filter page corruption test..."
+            python3 auth_script/auth_test.py --strategy filter --key sundry
+
+            echo "Running superblock corruption test..."
+            python3 auth_script/auth_test.py --strategy superblock
+
+            echo "Running log page corruption test..."
+            python3 auth_script/auth_test.py --strategy log_page
+            '''
+          }
+        }
+      }
+    }
+
+    stage('SGX1 Build') {
+      steps {
+        timeout(time: 30, unit: 'MINUTES') {
+          dir("authbekv/hello-enclave") {
+            sh '''#!/bin/bash
+            set -e
+            source /opt/intel/sgxsdk/environment
+
+            make clean
+            make SGX1_OPTIMIZED=1 SGX_DEBUG=1 SGX_MODE=HW VERBOSE=true
+            '''
+          }
+        }
+      }
+    }
+
+    stage('SGX1 Testing') {
+      steps {
+        timeout(time: 15, unit: 'MINUTES') {
+	  dir("authbekv/hello-enclave") {
+            sh '''#!/bin/bash
+	    source /opt/intel/sgxsdk/environment
+            /SGX-hardware/test-sgx
+            ls -l /dev/isgx
+            ls -l /var/run/aesmd
+            ./app --unit_test splinterdb_quick
+            ./app --unit_test writable_buffer
+            ./app --unit_test btree
+	    '''
+	  }
+	}
+      }
+    }
+
+    stage('SGX1 Corruption Tests') {
       steps {
         timeout(time: 30, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
@@ -76,6 +139,8 @@ pipeline {
 
             echo "Running rollback checkpoint test..."
             python3 auth_script/auth_test.py --strategy rollback --rollback-scenario both
+            echo "Running log page corruption test..."
+            python3 auth_script/auth_test.py --strategy log_page
             '''
           }
         }
