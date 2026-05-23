@@ -19,6 +19,7 @@
 #include "util.h"
 #include "srq.h"
 #include "sig.h"
+#include "checkpoint.h"
 
 #include "poison.h"
 
@@ -8084,6 +8085,13 @@ trunk_mount(trunk_config     *cfg,
          meta_tail        = super->meta_tail;
          latest_timestamp = super->timestamp;
       }
+      if (checkpoint_verify_enabled) {
+         if (!checkpoint_verify_at_mount(
+                spl->cc, super->root_ref.hash, super->log_addr, super->previous_log_magic)) {
+            platform_default_log("checkpoint verify failed: rollback detected");
+            platform_assert(0);
+         }
+      }
       trunk_release_super_block(spl, super_page);
    }
    if (spl->root_ref.addr == 0) {
@@ -8285,6 +8293,9 @@ trunk_dismount(trunk_handle *spl)
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
 
+   if (checkpoint_dump_enabled) {
+      checkpoint_dump(spl);
+   }
 
    // destroy trunk update lock
    platform_mutex_destroy(&spl->update_lock);

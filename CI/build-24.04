@@ -59,7 +59,7 @@ pipeline {
 
     stage('Corruption Tests') {
       steps {
-        timeout(time: 20, unit: 'MINUTES') {
+        timeout(time: 30, unit: 'MINUTES') {
           dir("authbekv/hello-enclave") {
             sh '''#!/bin/bash
             set -e
@@ -73,6 +73,9 @@ pipeline {
 
             echo "Running superblock corruption test..."
             python3 auth_script/auth_test.py --strategy superblock
+
+            echo "Running rollback checkpoint test..."
+            python3 auth_script/auth_test.py --strategy rollback --rollback-scenario both
             '''
           }
         }
@@ -84,7 +87,7 @@ pipeline {
     always {
       dir("authbekv/hello-enclave") {
         // Archive test results and logs
-        archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log', allowEmptyArchive: true
+        archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log,rollback_*.log,rollback_*.ledger', allowEmptyArchive: true
       }
     }
 

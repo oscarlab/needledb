@@ -80,6 +80,9 @@ pipeline {
 
             echo "Running log page corruption test..."
             python3 auth_script/auth_test.py --strategy log_page
+
+            echo "Running rollback checkpoint test..."
+            python3 auth_script/auth_test.py --strategy rollback --rollback-scenario both
             '''
           }
         }
@@ -91,7 +94,7 @@ pipeline {
     always {
       dir("authbekv/hello-enclave") {
         // Archive test results and logs
-        archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log', allowEmptyArchive: true
+        archiveArtifacts artifacts: 'result.txt,tmp.log,test_scan.log,rollback_*.log,rollback_*.ledger', allowEmptyArchive: true
       }
     }
 

@@ -172,6 +172,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
         Enclave/enclave_timer.c \
         Enclave/qsort_r.c \
         Enclave/src/trunk.c \
+        Enclave/src/checkpoint.c \
         Enclave/tests/unit/btree_test.c \
         Enclave/tests/unit/btree_test_common.c \
         Enclave/tests/unit/writable_buffer_test.c \
@@ -304,6 +305,8 @@ Enclave/src/iceberg_table.c:
 	@echo "GEN  =>  $@"
 Enclave/src/trunk.c:
 	@echo "GEN  =>  $@"
+Enclave/src/checkpoint.c:
+	@echo "GEN  =>  $@"
 Enclave/test/unit/btree_test.c:
 	@echo "GEN  =>  $@"
 Enclave/test/unit/writable_buffer_test.c:
@@ -417,6 +420,9 @@ Enclave/src/iceberg_table.o: Enclave/src/iceberg_table.c
 	@echo "CC   <=  $<"
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 Enclave/src/trunk.o: Enclave/src/trunk.c
+	@echo "CC   <=  $<"
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+Enclave/src/checkpoint.o: Enclave/src/checkpoint.c
 	@echo "CC   <=  $<"
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 Enclave/tests/unit/btree_test.o: Enclave/tests/unit/btree_test.c
