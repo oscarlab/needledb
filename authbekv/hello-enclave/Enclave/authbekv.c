@@ -28,7 +28,9 @@ data_config               data_cfg;
 splinterdb                *spl;
 platform_heap_handle      hh;
 platform_heap_id          hid;
+#ifndef SGX1_OPTIMIZED
 static uint64             assignment_counter;
+#endif // !SGX1_OPTIMIZED
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
@@ -49,23 +51,25 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
   splinterdb_cfg.heap_handle = &hh;
   splinterdb_cfg.heap_id = &hid;
 
-  per_thread_request *ptr;
-  // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&ptr);
+#ifndef SGX1_OPTIMIZED
+   per_thread_request *ptr;
+   // registers enclave thread in untrusted clockcache
+   sgx_status_t status = ocall_register_thread((void**)&ptr);
 
-  // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
-  platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
+   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
+   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
 
-  /*
-    Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
+   /*
+     Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
 
-    The untrusted tid here is registered in untrusted cache, and it is identical to the one used
-    when the thread ocalls out into untrusted space.
-  */
-  platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
-  platform_set_tid_untrusted(ptr->tid);
-  platform_set_request(ptr);
-  platform_set_async_id(0);
+     The untrusted tid here is registered in untrusted cache, and it is identical to the one used
+     when the thread ocalls out into untrusted space.
+   */
+   platform_default_log("authbekv_init is called, tid=%lu, ptr=%p\n", ptr->tid, ptr);
+   platform_set_tid_untrusted(ptr->tid);
+   platform_set_request(ptr);
+   platform_set_async_id(0);
+#endif // !SGX1_OPTIMIZED
 
   int r;
   if (preloaded) {
@@ -80,17 +84,34 @@ int authbekv_setup(void* splinterdb_cfg_, void* spl_, int preloaded) {
 
 int authbekv_teardown() {
   splinterdb_close(spl);
+#ifndef SGX1_OPTIMIZED
   ocall_deregister_thread(platform_get_request());
+#endif // !SGX1_OPTIMIZED
   return 0;
 }
 
 int authbekv_init() {
   splinterdb_register_thread(spl);
 
-  // unsigned long untrusted_tid;
+#ifdef SGX1_OPTIMIZED
+  void *untrusted_tid_ptr = NULL;
+  sgx_status_t status = ocall_register_thread(&untrusted_tid_ptr);
+  unsigned long untrusted_tid = (unsigned long)untrusted_tid_ptr;
+
+  // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
+  platform_assert(status == SGX_SUCCESS && untrusted_tid != 0);
+
+  /*
+    Enclave thread now have access to two splinter tids. One for trusted and one for untrusted.
+
+    The untrusted tid here is registered in untrusted cache, and it is identical to the one used
+    when the thread ocalls out into untrusted space.
+  */
+  platform_set_tid_untrusted(untrusted_tid);
+#else // !SGX1_OPTIMIZED
   per_thread_request *ptr;
   // registers enclave thread in untrusted clockcache
-  sgx_status_t status = ocall_register_thread((void**)&ptr);
+  sgx_status_t status = ocall_register_thread((void **)&ptr);
 
   // Since outside thread has taken the slot 0, we expect tmp to be non-zero.
   platform_assert(status == SGX_SUCCESS && ptr->tid != 0);
@@ -108,14 +129,19 @@ int authbekv_init() {
   uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
   platform_set_async_id(async_id);
   platform_default_log("async id is set to be %lu\n", platform_get_async_id());
+#endif // SGX1_OPTIMIZED
 
   return 0;
 }
 
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
+#ifdef SGX1_OPTIMIZED
+  ocall_deregister_thread(NULL);
+#else // !SGX1_OPTIMIZED
   ocall_deregister_thread(platform_get_request());
   __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
+#endif // SGX1_OPTIMIZED
   return 0;
 }
 

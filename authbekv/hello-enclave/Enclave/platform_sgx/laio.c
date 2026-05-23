@@ -31,8 +31,11 @@ extern int authbekv_fs_io_setup(unsigned long *clock_cache_ptr,
                                 unsigned long *ioh_ptr,
                                 int *fd);
 #endif
-extern int authbekv_get_untrusted_ptr(unsigned long *untrusted_al, 
-                                      unsigned long *untrusted_ts);
+extern int authbekv_get_untrusted_ptr(
+   unsigned long *untrusted_cc,
+   unsigned long *untrusted_al,
+   unsigned long *untrusted_ts,
+   unsigned long *untrusted_async_write_params_per_thread);
 
 #define LAIO_HAND_BATCH_SIZE 32
 
@@ -60,6 +63,9 @@ static io_ops laio_ops = {
    .cleanup_all   = laio_cleanup_all,
 };
 
+#ifdef SGX1_OPTIMIZED
+static clockcache   *untrusted_cc;
+#endif // SGX1_OPTIMIZED
 static rc_allocator *untrusted_al;
 static task_system  *untrusted_ts;
 
@@ -103,9 +109,24 @@ io_handle_init(laio_handle          *io,
    platform_assert(io->fd >= 0);
 #endif
 
-   authbekv_get_untrusted_ptr((unsigned long *)&untrusted_al,
-                              (unsigned long *)&untrusted_ts);
+   unsigned long untrusted_cc_ptr = 0;
+   unsigned long untrusted_async_write_params_per_thread = 0;
+
+#ifdef SGX1_OPTIMIZED
+   status = authbekv_fs_pread_buffer_setup();
+   platform_assert(status == 0);
+#endif // SGX1_OPTIMIZED
+
+   authbekv_get_untrusted_ptr(&untrusted_cc_ptr,
+                              (unsigned long *)&untrusted_al,
+                              (unsigned long *)&untrusted_ts,
+                              &untrusted_async_write_params_per_thread);
    platform_assert(untrusted_al != NULL && untrusted_ts != NULL);
+#ifdef SGX1_OPTIMIZED
+   untrusted_cc = (clockcache *)untrusted_cc_ptr;
+   platform_assert(untrusted_cc != NULL && untrusted_async_write_params_per_thread != 0);
+   authbekv_set_async_write_param_pointer(untrusted_async_write_params_per_thread);
+#endif // SGX1_OPTIMIZED
 
    return STATUS_OK;
 }
@@ -113,6 +134,7 @@ io_handle_init(laio_handle          *io,
 void
 io_handle_deinit(laio_handle *io)
 {
+   int status;
 #if 0
    status = authbekv_fs_io_destroy(io->ctx,
                                    io->req->inner_ptr,
@@ -124,6 +146,10 @@ io_handle_deinit(laio_handle *io)
    platform_assert(status == 0);
 #endif
 
+#ifdef SGX1_OPTIMIZED
+   status = authbekv_fs_pread_buffer_destroy();
+   platform_assert(status == 0);
+#endif // SGX1_OPTIMIZED
    platform_free(io->heap_id, io->req);
 }
 
@@ -137,12 +163,24 @@ laio_read(io_handle *ioh,
    int ret;
    io = (laio_handle *)ioh;
 
+#ifdef SGX1_OPTIMIZED
+   threadid tid = platform_get_tid_untrusted();
+   ret = clockcache_try_copy_page_into_enclave(untrusted_cc, addr, tid, buf);
+   if (bytes - ret != 0) {
+      ret += authbekv_fs_pread((char *)buf + ret, bytes - ret, addr + ret);
+   }
+   if (ret == bytes) {
+      return STATUS_OK;
+   }
+   return STATUS_IO_ERROR;
+#else // !SGX1_OPTIMIZED
    ret = authbekv_fs_pread(buf, bytes, addr);
    
    if (ret == bytes) {
       return STATUS_OK;
    }
    return STATUS_IO_ERROR;
+#endif // SGX1_OPTIMIZED
 }
 
 platform_status
@@ -193,7 +231,7 @@ laio_get_async_req(io_handle *ioh, bool blocking)
          }
          io->req_hand[tid] = __sync_fetch_and_add(&io->req_hand_base, 32)
             % io->cfg->async_queue_size;
-         authbekv_laio_cleanup(0);
+         laio_cleanup(ioh, 0);
       }
       req = laio_get_kth_req(io, io->req_hand[tid]++);
       if (__sync_bool_compare_and_swap(&req->busy, FALSE, TRUE)) {
@@ -280,8 +318,10 @@ laio_cleanup(io_handle *ioh,
    uint64          i;
 #endif
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
+#ifndef SGX1_OPTIMIZED
    status = authbekv_laio_cleanup(count);
    platform_assert(status == 0);
+#endif // !SGX1_OPTIMIZED
    //platform_default_log("(2) %s done at %d, status=%d\n", __func__, __LINE__, status);
 
 #if 0
@@ -304,8 +344,8 @@ laio_cleanup(io_handle *ioh,
 void
 laio_cleanup_all(io_handle *ioh)
 {
+#ifndef SGX1_OPTIMIZED
    int status;
-
    laio_handle  *io;
    uint64        i;
    io_async_req *req;
@@ -323,6 +363,9 @@ laio_cleanup_all(io_handle *ioh)
          }
       }
    }
+#else // SGX1_OPTIMIZED
+   (void)ioh;
+#endif // !SGX1_OPTIMIZED
    //platform_default_log("(1) %s started at %d\n", __func__, __LINE__);
    // int status;
    // laio_handle  *io;

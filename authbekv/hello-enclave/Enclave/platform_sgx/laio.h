@@ -43,10 +43,13 @@ int authbekv_fs_open(char *name, int len, int flags, unsigned int perms);
 int authbekv_fs_close(int fd);
 int authbekv_fs_pread(void *buf, uint64 bytes, uint64 addr);
 int authbekv_fs_pwrite(void *buf, uint64 bytes, uint64 addr);
+int authbekv_fs_pread_buffer_setup(void);
+int authbekv_fs_pread_buffer_destroy(void);
 
 int authbekv_fs_read_async(uint64 req_ptr, uint64 count, uint64 addr);
 int authbekv_fs_write_async(uint64 req_ptr, uint64 count, uint64 addr);
 int authbekv_laio_cleanup_all();
 int authbekv_laio_cleanup(uint64 count);
+void authbekv_set_async_write_param_pointer(unsigned long async_write_param_per_thread);
 
 #endif //__LAIO_H

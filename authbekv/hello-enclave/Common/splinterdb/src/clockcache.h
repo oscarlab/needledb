@@ -181,4 +181,27 @@ clockcache_init(clockcache          *cc,   // OUT
 void
 clockcache_deinit(clockcache *cc); // IN
 
+#ifdef SGX1_OPTIMIZED
+int
+clockcache_try_copy_page_into_enclave(clockcache *cc,   // IN
+                                      uint64      addr, // IN
+                                      threadid    tid,  // IN
+                                      void       *buffer);
+
+void
+clockcache_unlock_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+void
+clockcache_unclaim_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+void
+clockcache_unget_from_enclave(clockcache *untrusted_cc, page_handle *page, threadid tid);
+
+void
+clockcache_mark_dirty_from_enclave(clockcache *untrusted_cc, page_handle *page);
+
+void
+clockcache_mark_clean_from_enclave(clockcache *untrusted_cc, page_handle *page);
+#endif // SGX1_OPTIMIZED
+
 #endif // __CLOCKCACHE_H
