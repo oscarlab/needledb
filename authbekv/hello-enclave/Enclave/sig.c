@@ -432,6 +432,13 @@ bool is_zero_iv(const char *iv) {
    return memcmp(iv, zero_iv, IV_SIZE) == 0;
 }
 
+bool
+page_stored_in_plaintext(uint64_t page_addr, page_type type)
+{
+   return page_addr == 0 || page_addr == 4096 || type == PAGE_TYPE_INDEX
+          || type == PAGE_TYPE_LOG || type == PAGE_TYPE_MINI_UNKEYED_META;
+}
+
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
@@ -441,26 +448,7 @@ int encrypt_page_data(const char *plaintext_page,
                       int tag_len)
 {
    int ret = 0;
-   if (page_addr == 0 || page_addr == 4096) {
-      // platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_INDEX) {
-      // platform_default_log("We don't encrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_LOG) {
-      // platform_default_log("We don't encrypt log page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
-      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+   if (page_stored_in_plaintext(page_addr, type)) {
       memcpy(encrypted_page, plaintext_page, page_size);
       goto out;
    }

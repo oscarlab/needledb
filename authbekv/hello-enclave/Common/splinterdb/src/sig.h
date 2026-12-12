@@ -33,6 +33,9 @@ compute_page_auth_tag(char      *data,
 }
 
 // Page-level encryption/decryption helpers
+// True for pages that encrypt_page_data() stores without encrypting.
+bool page_stored_in_plaintext(uint64_t page_addr, page_type type);
+
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation

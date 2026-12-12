@@ -72,6 +72,9 @@ int aes_gcm_decrypt(char *ciphertext, int ciphertext_len, char *iv, int iv_len, 
 }
 
 // Page-level encryption/decryption helpers
+// This build never writes pages, so nothing changes for it.
+bool page_stored_in_plaintext(uint64_t page_addr, page_type type) {return FALSE;}
+
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation
