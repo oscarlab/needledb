@@ -9793,11 +9793,7 @@ trunk_config_init(trunk_config        *trunk_cfg,
    trunk_cfg->max_branches_per_node   = max_branches_per_node;
    trunk_cfg->reclaim_threshold       = reclaim_threshold;
    trunk_cfg->use_log                 = use_log;
-#if 0
    trunk_cfg->use_stats               = use_stats;
-#else
-   trunk_cfg->use_stats               = TRUE;
-#endif
    trunk_cfg->verbose_logging_enabled = verbose_logging;
    trunk_cfg->log_handle              = log_handle;
 

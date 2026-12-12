@@ -2006,11 +2006,7 @@ clockcache_config_init(clockcache_config *cache_cfg,
    uint64 log_extent_size   = 63 - __builtin_clzll(io_cfg->extent_size);
    cache_cfg->extent_mask   = ~((1ULL << log_extent_size) - 1);
    cache_cfg->page_capacity = capacity / io_cfg->page_size;
-#if 0
    cache_cfg->use_stats     = use_stats;
-#else
-   cache_cfg->use_stats     = TRUE;
-#endif
    cache_cfg->authentication_debug_mode   = authentication_debug_mode;
 
    rc = snprintf(cache_cfg->logfile, MAX_STRING_LENGTH, "%s", cache_logfile);
