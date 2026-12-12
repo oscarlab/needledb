@@ -1076,7 +1076,8 @@ clockcache_assert_clean(clockcache *cc)
 
    for (i = 0; i < cc->cfg->page_capacity; i++) {
       debug_assert(clockcache_test_flag(cc, i, CC_FREE)
-                   || clockcache_test_flag(cc, i, CC_CLEAN));
+                   || clockcache_test_flag(cc, i, CC_CLEAN)
+                   || cc->entry[i].type == PAGE_TYPE_LOCK_NO_DATA);
    }
 }
 
@@ -1354,7 +1355,14 @@ clockcache_ok_to_writeback(clockcache *cc,
                            uint64      entry_number,
                            bool        with_access)
 {
-   uint32 status = clockcache_get_entry(cc, entry_number)->status;
+   clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+
+   // Memtable lock pages hold no data and are discarded at shutdown.
+   if (entry->type == PAGE_TYPE_LOCK_NO_DATA) {
+      return FALSE;
+   }
+
+   uint32 status = entry->status;
    return ((status == CC_CLEANABLE1_STATUS)
            || (with_access && status == CC_CLEANABLE2_STATUS));
 }
