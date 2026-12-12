@@ -56,6 +56,9 @@ void print_hash_counters() {
    platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
 }
 
+// This build keeps no cipher contexts.
+void sig_cleanup_thread_context(void) {}
+
 int aes_gcm_encrypt(char *plaintext, int plaintext_len, char *iv, int iv_len, char *sig, int sig_len, char *ciphertext, page_type type, uint64 version)
 {
   platform_assert(0);

@@ -14,6 +14,9 @@ void init_hash_counters();
 void print_hash_counters();
 void print_sig(char *data, int data_len, char *info);
 
+// Free the calling thread's cached AES-GCM contexts.
+void sig_cleanup_thread_context(void);
+
 // Compute authentication tag for page data without producing ciphertext.
 static inline int
 compute_page_auth_tag(char      *data,

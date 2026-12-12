@@ -42,6 +42,42 @@ void print_hash_counters() {
    init_hash_counters();
 }
 
+static __thread EVP_CIPHER_CTX *tls_encrypt_ctx;
+static __thread EVP_CIPHER_CTX *tls_decrypt_ctx;
+
+static inline EVP_CIPHER_CTX *
+sig_get_tls_ctx(EVP_CIPHER_CTX **slot, const char *name, int encrypt)
+{
+   if (*slot == NULL) {
+      *slot = EVP_CIPHER_CTX_new();
+      if (*slot == NULL) {
+         platform_default_log("Error: Failed to create %s cipher context\n", name);
+         return NULL;
+      }
+      if (EVP_CipherInit_ex(*slot, EVP_aes_256_gcm(), NULL, NULL, NULL,
+                            encrypt) != 1) {
+         platform_default_log("Error: Failed to initialize %s cipher context\n", name);
+         EVP_CIPHER_CTX_free(*slot);
+         *slot = NULL;
+         return NULL;
+      }
+   }
+   return *slot;
+}
+
+void
+sig_cleanup_thread_context(void)
+{
+   if (tls_encrypt_ctx != NULL) {
+      EVP_CIPHER_CTX_free(tls_encrypt_ctx);
+      tls_encrypt_ctx = NULL;
+   }
+   if (tls_decrypt_ctx != NULL) {
+      EVP_CIPHER_CTX_free(tls_decrypt_ctx);
+      tls_decrypt_ctx = NULL;
+   }
+}
+
 int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
                  const unsigned char *iv, unsigned int iv_len,
                  unsigned char *tag, unsigned int tag_len,
@@ -55,21 +91,20 @@ int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
    unsigned char local_cipher[4096];
    unsigned char *out = ciphertext;
 
+   // A reused context would otherwise keep the previous message's IV.
+   if (iv == NULL || iv_len == 0) {
+      return ret;
+   }
+
    if (out == NULL) {
       platform_assert(plaintext_len <= sizeof(local_cipher));
       out = local_cipher;
    }
 
    // Init context
-   if (!(ctx = EVP_CIPHER_CTX_new())) {
-      platform_default_log("Error: Failed to create cipher context\n");
+   ctx = sig_get_tls_ctx(&tls_encrypt_ctx, "encrypt", 1);
+   if (ctx == NULL) {
       return ret;
-   }
-
-   // Initialize encryption operation with AES-256-GCM
-   if (EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
-      platform_default_log("Error: Failed to initialize encryption\n");
-      goto out;
    }
 
    // Set IV length
@@ -116,7 +151,10 @@ int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
    ret = ciphertext_len;
 
 out:
-   EVP_CIPHER_CTX_free(ctx);
+   if (ret < 0) {
+      EVP_CIPHER_CTX_free(tls_encrypt_ctx);
+      tls_encrypt_ctx = NULL;
+   }
    return ret;
 }
 
@@ -133,20 +171,21 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
    unsigned char local_plain[4096];
    unsigned char *out = plaintext;
 
+   // A reused context would otherwise keep the previous message's IV and
+   // expected tag. (OpenSSL 3 already rejects GCM decryption without a tag.)
+   if (iv == NULL || iv_len == 0 || tag == NULL || tag_len == 0) {
+      return ret;
+   }
+
    if (out == NULL) {
       platform_assert(ciphertext_len <= sizeof(local_plain));
       out = local_plain;
    }
 
    // Init context
-   if (!(ctx = EVP_CIPHER_CTX_new())) {
-      platform_default_log("Error: Failed to create cipher context\n");
+   ctx = sig_get_tls_ctx(&tls_decrypt_ctx, "decrypt", 0);
+   if (ctx == NULL) {
       return ret;
-   }
-
-   // Initialize decryption operation with AES-256-GCM
-   if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
-      goto out;
    }
 
    // Set IV length
@@ -172,29 +211,21 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
    }
    plaintext_len = len;
 
-   if (tag) {
-      // Set expected tag value and verify
-      if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, tag) != 1) {
-         platform_default_log("Tag verification failed\n");
-         goto out;
-      }
-      ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
-      if (ret > 0) {
-         plaintext_len += len;
-         ret = plaintext_len;
-      }
+   // Set expected tag value and verify
+   if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, tag) != 1) {
+      platform_default_log("Tag verification failed\n");
       goto out;
    }
-
-   // No tag supplied; finalize without authentication
-   ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
-   if (ret > 0) {
-      plaintext_len += len;
-      ret = plaintext_len;
+   if (EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len) != 1) {
+      goto out;
    }
+   ret = plaintext_len + len;
 
 out:
-   EVP_CIPHER_CTX_free(ctx);
+   if (ret < 0) {
+      EVP_CIPHER_CTX_free(tls_decrypt_ctx);
+      tls_decrypt_ctx = NULL;
+   }
    return ret;
 }
 

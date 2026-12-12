@@ -22,6 +22,7 @@ extern uint64_t total_ns_compute_hash;
 void init_hash_counters();
 void print_hash_counters();
 void print_sig(char *data, int data_len, char *info);
+void sig_cleanup_thread_context(void);
 
 // Compute authentication tag for page data without producing ciphertext
 int compute_page_auth_tag(char      *data,
