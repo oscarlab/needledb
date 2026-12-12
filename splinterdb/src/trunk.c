@@ -3371,6 +3371,20 @@ out:
    return rc;
 }
 
+/*
+ * Lookups copy spl->root_ref under the memtable lookup lock, and the reference
+ * cannot be written atomically, so replace it under that lock too. The caller
+ * holds the trunk update lock and no trunk nodes.
+ */
+static void
+trunk_set_root_ref(trunk_handle *spl, const page_reference *new_root_ref)
+{
+   page_handle *lookup_lock_page =
+      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
+   spl->root_ref = *new_root_ref;
+   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, lookup_lock_page);
+}
+
 /* Assume trunk update lock is held */
 static inline void
 trunk_get_cow_path(trunk_handle *spl, page_reference *root_ref,
@@ -4434,7 +4448,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
          trunk_node_unget(spl, &node);
          // NOTE: function return here
          // let us update the root of the trunk
-         spl->root_ref = new_root_ref;
+         trunk_set_root_ref(spl, &new_root_ref);
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(
             spl, "%s: pid=%lu, abort after reenqueue the task\n", __func__, platform_get_tid());
@@ -4561,7 +4575,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 
 out:
    // FIXME: is this a good place to switch the root
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
@@ -5347,7 +5361,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          }
 
          if (flush_happened == TRUE) {
-            spl->root_ref = new_root_ref;
+            trunk_set_root_ref(spl, &new_root_ref);
             platform_assert(0);
          }
          trunk_update_unlock(spl);
@@ -5381,7 +5395,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->stats[tid].compaction_time_wasted_ns[height] +=
             platform_timestamp_elapsed(compaction_start);
       }
-      spl->root_ref = new_root_ref;
+      trunk_set_root_ref(spl, &new_root_ref);
       trunk_update_unlock(spl);
       cache_assert_me_no_refs(spl->cc);
       return;
@@ -5461,7 +5475,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
     * Commit any COW-path updates made so far (including an optional flush) and
     * release the update lock while we do the expensive compaction work.
     */
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    trunk_update_unlock(spl);
 
    /*
@@ -5791,7 +5805,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->ts, TASK_TYPE_NORMAL, trunk_bundle_build_filters, req, TRUE);
    }
 out:
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    trunk_update_unlock(spl);
 
    trunk_log_stream_if_enabled(spl, &stream, "\n");
