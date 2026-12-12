@@ -884,25 +884,6 @@ clockcache_writeback_chunk_pages(const clockcache *cc)
    return chunk_pages;
 }
 
-static inline char *
-clockcache_get_decrypt_buffer(clockcache *cc)
-{
-   threadid tid = platform_get_tid();
-   platform_assert(tid < MAX_THREADS);
-
-   char *buf = (char *)cc->per_thread[tid].decrypt_buffer;
-   if (buf == NULL) {
-      buf = TYPED_MALLOC_MANUAL(cc->heap_id, buf, clockcache_page_size(cc));
-      if (!buf) {
-         platform_default_log("Failed to allocate decrypt buffer in %s\n",
-                              __func__);
-         platform_assert(0);
-      }
-      cc->per_thread[tid].decrypt_buffer = buf;
-   }
-   return buf;
-}
-
 /*
  *-----------------------------------------------------------------------------
  * clockcache_wait --
@@ -2114,7 +2095,6 @@ clockcache_init(clockcache          *cc,   // OUT
    for (thr_i = 0; thr_i < MAX_THREADS; thr_i++) {
       cc->per_thread[thr_i].free_hand       = CC_UNMAPPED_ENTRY;
       cc->per_thread[thr_i].enable_sync_get = TRUE;
-      cc->per_thread[thr_i].decrypt_buffer  = NULL;
    }
    cc->batch_busy =
       TYPED_ARRAY_ZALLOC(cc->heap_id,
@@ -2149,14 +2129,6 @@ clockcache_deinit(clockcache *cc) // IN/OUT
 #if defined(CC_LOG) || defined(ADDR_TRACING)
       platform_close_log_file(cc->logfile);
 #endif
-   }
-
-   for (threadid tid = 0; tid < MAX_THREADS; tid++) {
-      char *buf = (char *)cc->per_thread[tid].decrypt_buffer;
-      if (buf != NULL) {
-         platform_free(cc->heap_id, buf);
-         cc->per_thread[tid].decrypt_buffer = NULL;
-      }
    }
 
    if (cc->rc_bh) {
@@ -2523,10 +2495,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
          // calculate the hash
          // this is a prefetch page, decrypt
          if (need_decrypt) {
-            char *encrypted_buffer = clockcache_get_decrypt_buffer(cc);
-            memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
-
-            int ret = decrypt_page_data(encrypted_buffer,
+            int ret = decrypt_page_data(entry->page.data,
                                         clockcache_page_size(cc),
                                         addr,
                                         type,
@@ -2592,12 +2561,10 @@ clockcache_get_internal(clockcache   *cc,        // IN
    if (cc->cfg->use_stats) {
       start = platform_get_timestamp();
    }
+   status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
+   platform_assert_status_ok(status);
    if (need_decrypt) {
-      char *encrypted_buffer = clockcache_get_decrypt_buffer(cc);
-      status = io_read(cc->io, encrypted_buffer, clockcache_page_size(cc), addr);
-      platform_assert_status_ok(status);
-
-      int ret = decrypt_page_data(encrypted_buffer,
+      int ret = decrypt_page_data(entry->page.data,
                                   clockcache_page_size(cc),
                                   addr,
                                   type,
@@ -2616,9 +2583,6 @@ clockcache_get_internal(clockcache   *cc,        // IN
          memcpy(entry->sig, ref->hash, HASH_SIZE);
       }
       // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
-   } else {
-      status = io_read(cc->io, entry->page.data, clockcache_page_size(cc), addr);
-      platform_assert_status_ok(status);
    }
    platform_assert(type != PAGE_TYPE_MEMTABLE && type != PAGE_TYPE_LOCK_NO_DATA);
 
@@ -2773,10 +2737,7 @@ clockcache_read_async_callback(void           *metadata,
    // enclave decrypts/authenticates them later with the real page type.
    if (entry->type != PAGE_TYPE_MISC) {
       // decrypt here
-      char *encrypted_buffer = clockcache_get_decrypt_buffer(cc);
-      memcpy(encrypted_buffer, entry->page.data, clockcache_page_size(cc));
-
-      int ret = decrypt_page_data(encrypted_buffer,
+      int ret = decrypt_page_data(entry->page.data,
                                   clockcache_page_size(cc),
                                   entry->page.disk_addr,
                                   entry->type,

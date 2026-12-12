@@ -435,6 +435,15 @@ out:
    return ret;
 }
 
+// Decryption may be in place, and then the bytes it leaves as they are need no copy.
+static inline void
+copy_unless_in_place(char *dst, const char *src, size_t len)
+{
+   if (dst != src) {
+      memcpy(dst, src, len);
+   }
+}
+
 int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
@@ -446,19 +455,19 @@ int decrypt_page_data(const char *encrypted_page,
    int ret = 0;
    if (page_addr == 0 || page_addr == 4096) {
       // platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
    if (type == PAGE_TYPE_INDEX) {
       // platform_default_log("We don't decrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
    if (type == PAGE_TYPE_MINI_UNKEYED_META) {
       // platform_default_log("We don't decrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
@@ -476,8 +485,8 @@ int decrypt_page_data(const char *encrypted_page,
          PAGE_TYPE_MINI_KEYED_META,
          version
       );
-      memcpy(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
-      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      copy_unless_in_place(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
+      copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
       // sgx_print("decrypt version %lu addr %lu\n", version, page_addr);
 
       goto out;
@@ -496,14 +505,14 @@ int decrypt_page_data(const char *encrypted_page,
          0
       );
       // copy the first HASH_SIZE bytes as is
-      memcpy(plaintext_page, encrypted_page, HASH_SIZE);
-      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      copy_unless_in_place(plaintext_page, encrypted_page, HASH_SIZE);
+      copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
 
       goto out;
    }
 
    ret = aes_gcm_decrypt(encrypted_page, page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, plaintext_page, type, 0);
-   memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+   copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
 out:
    return ret;
 }
