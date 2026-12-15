@@ -642,7 +642,11 @@ routing_filter_add(cache           *cc,
             (fps_added * remainder_and_value_size - 1) / 8 + 4;
          uint64 encoding_size = (fps_added + index_size - 1) / 8 + 4;
          uint32 header_size   = encoding_size + sizeof(routing_bucket_hdr);
-         if (header_size + remainder_block_size + filter_page_header_size > bytes_remaining_on_page) {
+         // The on-disk page header has exactly MAX_BUCKETS_PER_PAGE offsets.
+         if (filter_hdr->num_buckets_in_page >= MAX_BUCKETS_PER_PAGE
+             || header_size + remainder_block_size + filter_page_header_size
+                   > bytes_remaining_on_page)
+         {
             generate_page_iv(filter_page->disk_addr, PAGE_IV_PTR(filter_page->data, cache_page_size(cc)));
             compute_page_auth_tag(
                filter_page->data + HASH_SIZE,
