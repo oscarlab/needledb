@@ -6,6 +6,15 @@ SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
 # Enable SGX1-optimized build: Two-level caches, OCALL/ECALL based I/O.
 SGX1_OPTIMIZED ?= 0
+# The enclave's YCSB-C fills values from a corpus that compresses to about
+# half its size, like db_bench's values (Enclave/YCSB-C/core/
+# compressible_value_corpus.h). Set to 0 for YCSB-C's original values, a
+# single repeated letter.
+YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50 ?= 1
+YCSB_C_VALUE_GENERATOR_FLAGS :=
+ifeq ($(YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50),1)
+YCSB_C_VALUE_GENERATOR_FLAGS += -DYCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+endif
 
 # Enable tcmalloc allocator in enclave (1 = on, 0 = off).
 # We keep it off on SGX1 as it uses more memory.
@@ -211,7 +220,8 @@ Enclave_C_Files := Enclave/src/clockcache.c \
 
 Enclave_C_Flags := $(SGX_COMMON_CFLAGS) -march=native -nostdinc -fcommon -fvisibility=hidden -fpie -fstack-protector $(Enclave_Include_Paths) \
 	-DSGX_MEMTABLE -DSGX_MEMTABLE_DEBUG -DSGX_CODE -DSPLINTERDB_PLATFORM_DIR=platform_sgx $(GIT_VERSION_CFLAGS)
-Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++
+Enclave_Cpp_Flags := $(Enclave_C_Flags) -std=c++11 -nostdinc++ \
+	$(YCSB_C_VALUE_GENERATOR_FLAGS)
 
 # Optional tcmalloc flags
 Enclave_TCMALLOC_Flags :=

@@ -181,6 +181,10 @@ class CoreWorkload {
       insert_key_sequence_(3),
       ordered_inserts_(true),
       record_count_(0),
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+      value_corpus_(NULL),
+      value_corpus_offset_(0),
+#endif
       uniform_letter_dist_('a', 'z')
   {}
   
@@ -195,6 +199,10 @@ class CoreWorkload {
   Generator<uint64_t> *GetFieldLenGenerator(const utils::Properties &p);
   std::string BuildKeyName(uint64_t key_num);
   void UpdateKeyName(uint64_t key_num, std::string &buffer);
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+  void InitValueCorpus(unsigned int this_thread, size_t max_field_length);
+  void NextCorpusValue(std::string &value, size_t length);
+#endif
 
   std::default_random_engine generator_;
   std::string table_name_;
@@ -215,6 +223,10 @@ class CoreWorkload {
   size_t record_count_;
   int zero_padding_;
 
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+  const std::string *value_corpus_;
+  size_t value_corpus_offset_;
+#endif
   std::uniform_int_distribution<char> uniform_letter_dist_;
 };
 
