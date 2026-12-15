@@ -113,7 +113,7 @@ inline bool Properties::Load(std::string type) {
     properties_["updateproportion"] = "0";
     properties_["scanproportion"] = "0";
     properties_["insertproportion"] = "0.05";
-    properties_["requestdistribution"] = "zipfian";
+    properties_["requestdistribution"] = "latest";
   } else if (type == "workloade.spec") {
     properties_["operationcount"] = "100000";
     properties_["readallfields"] = "true";
