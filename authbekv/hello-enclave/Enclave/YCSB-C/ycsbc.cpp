@@ -23,6 +23,7 @@
 
 extern "C" int sgx_printf(const char *fmt, ...);
 extern "C" int sig_warmup_thread_context(void);
+extern "C" void authbekv_sleep(int sec);
 
 using namespace std;
 
@@ -310,8 +311,11 @@ int ycsb_test(const int argc, const char *argv[]) {
 
       /*
        * All loader threads have registered with SplinterDB and warmed their
-       * AES-GCM context.  Start timing, then release them.
+       * AES-GCM context.  Give monitor_sgx_epc.py time to observe the marker
+       * and enable/reset its BPF counters before releasing any inserts.
        */
+      sgx_printf("# Load operations begin:\t %ld\n", record_count);
+      authbekv_sleep(1);
       timer.Start();
 
       pthread_mutex_lock(&load_start_gate.mutex);
@@ -331,6 +335,8 @@ int ycsb_test(const int argc, const char *argv[]) {
     }
     db->WaitForBackgroundTasks();
     double load_duration = timer.End();
+    sgx_printf("# Load operations end:\t %ld\n", record_count);
+    authbekv_sleep(1);
     pthread_cond_destroy(&load_start_gate.start_condition);
     pthread_cond_destroy(&load_start_gate.ready_condition);
     pthread_mutex_destroy(&load_start_gate.mutex);
@@ -356,6 +362,18 @@ int ycsb_test(const int argc, const char *argv[]) {
       wls[i].InitRunWorkload(workload.props, num_threads, i);
     }
     total_ops = stoi(workload.props[ycsbc::CoreWorkload::OPERATION_COUNT_PROPERTY]);
+
+    /*
+     * Keep the transaction marker outside the timed interval and pause before
+     * creating worker threads.  This gives monitor_sgx_epc.py enough time to
+     * enable/reset its BPF counters, matching the load-start barrier above.
+     * When authbekv.sh enables warmup, the first marker starts one EPC interval
+     * that covers both the warmup and the measured transaction phase.
+     */
+    sgx_printf("# Transaction operations begin:\t %s\t%lu\n",
+               workload.filename.c_str(),
+               total_ops);
+    authbekv_sleep(1);
     timer.Start();
     {
       //cerr << "# Transaction count:\t" << total_ops << endl;
@@ -390,6 +408,13 @@ int ycsb_test(const int argc, const char *argv[]) {
     }
     db->WaitForBackgroundTasks();
     double run_duration = timer.End();
+
+    if (i + 1 == run_workloads.size()) {
+      sgx_printf("# Transaction operations end:\t %s\t%lu\n",
+                 workload.filename.c_str(),
+                 total_ops);
+      authbekv_sleep(1);
+    }
 
 
     sgx_printf("# Transaction throughput (KTPS)\n");
