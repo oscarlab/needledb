@@ -31,7 +31,7 @@ class BatchedCounterGenerator : public Generator<uint64_t> {
   }
   uint64_t BatchSize() { return batch_size_; }
   uint64_t Last() { return start_ + num_completed_batches_ * batch_size_; }
-  uint64_t Set(uint64_t start) { assert(false); }
+  uint64_t Set(uint64_t start) { (void)start; assert(false); return 0; }
 
   void MarkCompleted(uint64_t batch_start) {
     std::lock_guard<std::mutex> lock(mutex_);

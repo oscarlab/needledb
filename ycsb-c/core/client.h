@@ -75,28 +75,28 @@ inline bool Client::DoTransaction() {
 
 inline int Client::TransactionRead() {
   const std::string &table = workload_.NextTable();
-  const std::string &key = workload_.NextTransactionKey();
+  const std::string &tx_key = workload_.NextTransactionKey();
   std::vector<DB::KVPair> result;
   if (!workload_.read_all_fields()) {
     std::vector<std::string> fields;
     fields.push_back("field" + workload_.NextFieldName());
-    return db_.Read(table, key, &fields, result);
+    return db_.Read(table, tx_key, &fields, result);
   } else {
-    return db_.Read(table, key, NULL, result);
+    return db_.Read(table, tx_key, NULL, result);
   }
 }
 
 inline int Client::TransactionReadModifyWrite() {
   const std::string &table = workload_.NextTable();
-  const std::string &key = workload_.NextTransactionKey();
+  const std::string &tx_key = workload_.NextTransactionKey();
   std::vector<DB::KVPair> result;
 
   if (!workload_.read_all_fields()) {
     std::vector<std::string> fields;
     fields.push_back("field" + workload_.NextFieldName());
-    db_.Read(table, key, &fields, result);
+    db_.Read(table, tx_key, &fields, result);
   } else {
-    db_.Read(table, key, NULL, result);
+    db_.Read(table, tx_key, NULL, result);
   }
 
   std::vector<DB::KVPair> values;
@@ -105,33 +105,33 @@ inline int Client::TransactionReadModifyWrite() {
   } else {
     workload_.BuildUpdate(values);
   }
-  return db_.Update(table, key, values);
+  return db_.Update(table, tx_key, values);
 }
 
 inline int Client::TransactionScan() {
   const std::string &table = workload_.NextTable();
-  const std::string &key = workload_.NextTransactionKey();
+  const std::string &tx_key = workload_.NextTransactionKey();
   int len = workload_.NextScanLength();
   std::vector<std::vector<DB::KVPair>> result;
   if (!workload_.read_all_fields()) {
     std::vector<std::string> fields;
     fields.push_back("field" + workload_.NextFieldName());
-    return db_.Scan(table, key, len, &fields, result);
+    return db_.Scan(table, tx_key, len, &fields, result);
   } else {
-    return db_.Scan(table, key, len, NULL, result);
+    return db_.Scan(table, tx_key, len, NULL, result);
   }
 }
 
 inline int Client::TransactionUpdate() {
   const std::string &table = workload_.NextTable();
-  const std::string &key = workload_.NextTransactionKey();
+  const std::string &tx_key = workload_.NextTransactionKey();
   std::vector<DB::KVPair> values;
   if (workload_.write_all_fields()) {
     workload_.BuildValues(values);
   } else {
     workload_.BuildUpdate(values);
   }
-  return db_.Update(table, key, values);
+  return db_.Update(table, tx_key, values);
 }
 
 inline int Client::TransactionInsert() {

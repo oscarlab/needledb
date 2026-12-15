@@ -84,6 +84,7 @@ const string CoreWorkload::RECORD_COUNT_PROPERTY = "recordcount";
 const string CoreWorkload::OPERATION_COUNT_PROPERTY = "operationcount";
 
 void CoreWorkload::InitLoadWorkload(const utils::Properties &p, unsigned int nthreads, unsigned int this_thread, BatchedCounterGenerator *key_generator) {
+  (void)nthreads;
   table_name_ = p.GetProperty(TABLENAME_PROPERTY,TABLENAME_DEFAULT);
   
   field_count_ = std::stoi(p.GetProperty(FIELD_COUNT_PROPERTY,
@@ -118,6 +119,7 @@ void CoreWorkload::InitLoadWorkload(const utils::Properties &p, unsigned int nth
 
 
 void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthreads, unsigned int this_thread) {
+  (void)nthreads;
   op_chooser_.Reset();
 
   generator_.seed(this_thread * 3423452437 + 8349344563457);

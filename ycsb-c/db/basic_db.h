@@ -37,6 +37,7 @@ class BasicDB : public DB {
   int Read(const std::string &table, const std::string &key,
            const std::vector<std::string> *fields,
            std::vector<KVPair> &result) {
+    (void)result;
     if (verbose) {
       std::lock_guard<std::mutex> lock(mutex_);
       cout << "READ " << table << ' ' << key;
@@ -56,6 +57,7 @@ class BasicDB : public DB {
   int Scan(const std::string &table, const std::string &key,
            int len, const std::vector<std::string> *fields,
            std::vector<std::vector<KVPair>> &result) {
+    (void)result;
     if (verbose) {
       std::lock_guard<std::mutex> lock(mutex_);
       cout << "SCAN " << table << ' ' << key << " " << len;
@@ -114,4 +116,3 @@ class BasicDB : public DB {
 } // ycsbc
 
 #endif // YCSB_C_BASIC_DB_H_
-
