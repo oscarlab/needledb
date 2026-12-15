@@ -40,6 +40,10 @@ all: $(SUBDIRS) $(EXEC)
 $(SUBDIRS):
 	$(MAKE) -C $@
 
+# The sub-makes build the objects; without this rule a parallel make would
+# also build them here, with the wrong flags.
+$(OBJECTS): $(SUBDIRS) ;
+
 $(EXEC): $(wildcard *.cc) $(OBJECTS)
 	$(CC) $(YCSB_C_FEATURE_FLAGS) $(CFLAGS) $^ $(LDFLAGS) -o $@
 
