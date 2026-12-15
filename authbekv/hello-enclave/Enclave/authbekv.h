@@ -6,6 +6,8 @@ int authbekv_init();
 
 int authbekv_close();
 
+int authbekv_wait_for_background_tasks();
+
 int authbekv_read(const char *data, int len);
 
 int authbekv_scan(const char *key, int size, int len);

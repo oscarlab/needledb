@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "ref.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -160,6 +161,38 @@ out:
       tls_encrypt_ctx = NULL;
    }
    return ret;
+}
+
+int
+sig_warmup_thread_context(void)
+{
+   unsigned char plaintext[4096] = {0};
+   unsigned char iv[QE_AES_IV_SIZE] = {0};
+   unsigned char tag[SGX_AESGCM_MAC_SIZE];
+
+   /*
+    * Exercise the same encrypt-without-output-buffer path used by the shard
+    * log.  Besides creating the thread-local EVP context, this faults in the
+    * AES implementation and touches its 4 KiB stack/output workspace before
+    * the load-start barrier is released.
+    */
+   iv[sizeof(iv) - 1] = 1;
+   int encrypted_bytes = encrypt_4kib(plaintext,
+                                      sizeof(plaintext),
+                                      iv,
+                                      sizeof(iv),
+                                      tag,
+                                      sizeof(tag),
+                                      NULL,
+                                      NULL,
+                                      0);
+   if (encrypted_bytes != (int)sizeof(plaintext)) {
+      platform_default_log(
+         "Error: failed to warm AES-GCM thread context: result=%d\n",
+         encrypted_bytes);
+      return EIO;
+   }
+   return 0;
 }
 
 int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,

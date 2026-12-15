@@ -22,6 +22,7 @@
 #include <pthread.h>
 
 extern "C" int sgx_printf(const char *fmt, ...);
+extern "C" int sig_warmup_thread_context(void);
 
 using namespace std;
 
@@ -92,6 +93,14 @@ typedef enum progress_mode {
   percent_progress,
 } progress_mode;
 
+typedef struct load_start_gate {
+  pthread_mutex_t mutex;
+  pthread_cond_t ready_condition;
+  pthread_cond_t start_condition;
+  unsigned int ready_workers;
+  bool release_workers;
+} load_start_gate_t;
+
 static inline void ReportProgress(progress_mode pmode, uint64_t total_ops, volatile uint64_t *global_op_counter, uint64_t stepsize, volatile uint64_t *last_printed)
 {
   uint64_t old_counter = __sync_fetch_and_add(global_op_counter, stepsize);
@@ -133,6 +142,7 @@ typedef struct thread_extra {
   uint64_t total_ops_;
   volatile uint64_t *global_op_counter_;
   volatile uint64_t *last_printed_;
+  load_start_gate_t *start_gate_;
   uint64_t oks_;
 } thread_extra_t;
 
@@ -141,6 +151,29 @@ void* DelegateClient(void *arg) {
 
   extra->db_->Init();
   ycsbc::Client client(*(extra->db_), *(extra->wl_));
+
+  if (extra->start_gate_ != NULL) {
+    /*
+     * Fault in this worker's AES-GCM context, implementation pages, and 4 KiB
+     * temporary output before it contributes to ready_workers.  The load timer
+     * starts only after every worker has completed this warmup.
+     */
+    int warmup_rc = sig_warmup_thread_context();
+    if (warmup_rc != 0) {
+      sgx_printf("AES-GCM worker warmup failed: %d\n", warmup_rc);
+      exit(__LINE__);
+    }
+    sgx_printf("AES-GCM worker warmed before load gate\n");
+
+    load_start_gate_t *gate = extra->start_gate_;
+    pthread_mutex_lock(&gate->mutex);
+    gate->ready_workers++;
+    pthread_cond_signal(&gate->ready_condition);
+    while (!gate->release_workers) {
+      pthread_cond_wait(&gate->start_condition, &gate->mutex);
+    }
+    pthread_mutex_unlock(&gate->mutex);
+  }
 
   extra->oks_ = 0;
 
@@ -222,6 +255,13 @@ int ycsb_test(const int argc, const char *argv[]) {
   uint64_t sum;
   utils::Timer<double> timer;
 
+  ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
+  if (!db) {
+    //cout << "Unknown database name " << props["dbname"] << endl;
+    sgx_printf("Unknown database name %s\n", props["dbname"]);
+    exit(__LINE__);
+  }
+
 
   record_count = stoi(load_workload.props[ycsbc::CoreWorkload::RECORD_COUNT_PROPERTY]);
   uint64_t batch_size = sqrt(record_count);
@@ -238,14 +278,10 @@ int ycsb_test(const int argc, const char *argv[]) {
 
   // Perform the Load phase
   if (!load_workload.preloaded) {
-    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
-    if (!db) {
-      //cout << "Unknown database name " << props["dbname"] << endl;
-      sgx_printf("Unknown database name %s\n", props["dbname"]);
-      exit(__LINE__);
-    }
-
-    timer.Start();
+    load_start_gate_t load_start_gate = {};
+    pthread_mutex_init(&load_start_gate.mutex, NULL);
+    pthread_cond_init(&load_start_gate.ready_condition, NULL);
+    pthread_cond_init(&load_start_gate.start_condition, NULL);
     {
       sgx_printf("# Loading records:\t %ld\n", record_count);
       uint64_t load_progress = 0;
@@ -261,8 +297,28 @@ int ycsb_test(const int argc, const char *argv[]) {
         load_args[i].total_ops_ = record_count;
         load_args[i].global_op_counter_ = &load_progress;
         load_args[i].last_printed_ = &last_printed;
+        load_args[i].start_gate_ = &load_start_gate;
         pthread_create(&threads[i], NULL, &DelegateClient, (void *)&load_args[i]);
       }
+
+      pthread_mutex_lock(&load_start_gate.mutex);
+      while (load_start_gate.ready_workers != num_threads) {
+        pthread_cond_wait(&load_start_gate.ready_condition,
+                          &load_start_gate.mutex);
+      }
+      pthread_mutex_unlock(&load_start_gate.mutex);
+
+      /*
+       * All loader threads have registered with SplinterDB and warmed their
+       * AES-GCM context.  Start timing, then release them.
+       */
+      timer.Start();
+
+      pthread_mutex_lock(&load_start_gate.mutex);
+      load_start_gate.release_workers = true;
+      pthread_cond_broadcast(&load_start_gate.start_condition);
+      pthread_mutex_unlock(&load_start_gate.mutex);
+
       sum = 0;
       for (unsigned int i = 0; i < num_threads; ++i) {
          pthread_join(threads[i], NULL);
@@ -273,15 +329,17 @@ int ycsb_test(const int argc, const char *argv[]) {
          sgx_printf("\n");
       }
     }
+    db->WaitForBackgroundTasks();
     double load_duration = timer.End();
+    pthread_cond_destroy(&load_start_gate.start_condition);
+    pthread_cond_destroy(&load_start_gate.ready_condition);
+    pthread_mutex_destroy(&load_start_gate.mutex);
     //cerr << "# Load throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << load_workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / load_duration / 1000 << endl;
     sgx_printf("# Load throughput (KTPS)\n");
     sgx_printf("%s, filename=%s, num_thread=%d, time=%lf(ns)\n", props["dbname"], load_workload.filename, num_threads, load_duration);
     sgx_printf("Throughput\t=%f\n", sum * 1e6 / load_duration);
-
-    delete db;
   }
 
   free(threads);
@@ -293,13 +351,6 @@ int ycsb_test(const int argc, const char *argv[]) {
 
   // Perform any Run phases
   for (unsigned int i = 0; i < run_workloads.size(); i++) {
-    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, true);
-    if (!db) {
-      //cout << "Unknown database name " << props["dbname"] << endl;
-      sgx_printf("Unknown database name %s\n", props["dbname"]);
-      exit(__LINE__);
-    }
-
     auto workload = run_workloads[i];
     for (unsigned int i = 0; i < num_threads; ++i) {
       wls[i].InitRunWorkload(workload.props, num_threads, i);
@@ -323,6 +374,7 @@ int ycsb_test(const int argc, const char *argv[]) {
         work_args[i].total_ops_ = total_ops;
         work_args[i].global_op_counter_ = &run_progress;
         work_args[i].last_printed_ = &last_printed;
+        work_args[i].start_gate_ = NULL;
         pthread_create(&work_threads[i], NULL, &DelegateClient, (void *)&work_args[i]);
       }
       sum = 0;
@@ -336,6 +388,7 @@ int ycsb_test(const int argc, const char *argv[]) {
         sgx_printf("\n");
       }
     }
+    db->WaitForBackgroundTasks();
     double run_duration = timer.End();
 
 
@@ -346,9 +399,9 @@ int ycsb_test(const int argc, const char *argv[]) {
     //cerr << "# Transaction throughput (KTPS)" << endl;
     //cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
     //cerr << sum / run_duration / 1000 << endl;
-    delete db;
   }
 
+  delete db;
   free(work_threads);
   free(work_args);
 

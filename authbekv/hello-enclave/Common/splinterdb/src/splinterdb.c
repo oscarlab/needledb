@@ -551,6 +551,14 @@ splinterdb_close(splinterdb *kvs) // IN
 }
 
 
+void
+splinterdb_wait_for_background_tasks(splinterdb *kvs)
+{
+   platform_assert(kvs != NULL);
+   task_wait_for_completion(kvs->task_sys);
+   io_cleanup_all((io_handle *)&kvs->io_handle);
+}
+
 /*
  *-----------------------------------------------------------------------------
  * splinterdb_register_thread --

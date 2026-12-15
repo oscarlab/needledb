@@ -61,4 +61,8 @@ int decrypt_page_data(const char *encrypted_page,
 // Generate deterministic IV from page address
 void generate_page_iv(uint64_t page_addr, uint8_t *iv);
 bool is_zero_iv(const char *iv);
+// Create this thread's AES-GCM context and fault in the AES code before
+// timed work starts.
+int sig_warmup_thread_context(void);
+
 #endif //_SIG_H_

@@ -30,6 +30,7 @@ class DB {
   /// Called once per DB client (thread); there is a single DB instance globally.
   ///
   virtual void Close() { }
+  virtual void WaitForBackgroundTasks() { }
   ///
   /// Reads a record from the database.
   /// Field/value pairs from the result are stored in a vector.
