@@ -5,7 +5,7 @@
 - authbekv/hello-enclave
 	- Enclave: code runs inside SGX including in-memory splinterdbmemtable, trunk, branches and trusted cache
 	- Common: splinterdb code shared by the untrusted cache and Enclave
-	- YCSB-C: port of YCSB-C to run inside SGX
+	- Enclave/YCSB-C: port of YCSB-C that runs inside SGX
 
 # Environment
 
