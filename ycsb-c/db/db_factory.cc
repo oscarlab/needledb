@@ -12,7 +12,9 @@
 #include "db/basic_db.h"
 #include "db/lock_stl_db.h"
 #include "db/splinter_db.h"
+#ifndef YCSBC_NO_ROCKSDB
 #include "db/rocks_db.h"
+#endif
 
 using namespace std;
 using ycsbc::DB;
@@ -26,8 +28,10 @@ DB* DBFactory::CreateDB(utils::Properties &props, bool preloaded) {
     return new LockStlDB;
   } else if (props["dbname"] == "splinterdb") {
     return new SplinterDB(props, preloaded);
+#ifndef YCSBC_NO_ROCKSDB
   } else if (props["dbname"] == "rocksdb") {
     return new RocksDB(props, preloaded);
+#endif
   } else return NULL;
 }
 
