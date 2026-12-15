@@ -309,8 +309,8 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
   WorkloadProperties *last_workload = NULL;
   int argindex = 1;
 
-  for (auto const & [key, val] : default_props) {
-    props.SetProperty(key, val);
+  for (const auto &entry : default_props) {
+    props.SetProperty(entry.first, entry.second);
   }
 
   while (argindex < argc && StrStartWith(argv[argindex], "-")) {
@@ -461,4 +461,3 @@ void UsageMessage(const char *command) {
 inline bool StrStartWith(const char *str, const char *pre) {
   return strncmp(str, pre, strlen(pre)) == 0;
 }
-

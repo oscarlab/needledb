@@ -132,6 +132,9 @@ int RocksDB::Read(const string &table,
                      const vector<string> *fields,
                      vector<KVPair> &result)
 {
+  (void)table;
+  (void)fields;
+  (void)result;
   string value;
   rocksdb::Status status = db->Get(roptions, rocksdb::Slice(key), &value);
   assert(status.ok() || status.IsNotFound()); // TODO is it expected we're querying non-existing keys?
@@ -143,6 +146,9 @@ int RocksDB::Scan(const string &table,
                   const vector<string> *fields,
                   vector<vector<KVPair>> &result)
 {
+  (void)table;
+  (void)fields;
+  (void)result;
   rocksdb::Iterator* it = db->NewIterator(roptions);
   int i = 0;
   for (it->Seek(key); i < len && it->Valid(); it->Next()) {
@@ -161,6 +167,7 @@ int RocksDB::Update(const string &table,
 
 int RocksDB::Insert(const string &table, const string &key, vector<KVPair> &values)
 {
+  (void)table;
   assert(values.size() == 1);
   rocksdb::Status status = db->Put(woptions, rocksdb::Slice(key), rocksdb::Slice(values[0].second));
   assert(status.ok());
@@ -169,6 +176,7 @@ int RocksDB::Insert(const string &table, const string &key, vector<KVPair> &valu
 
 int RocksDB::Delete(const string &table, const string &key)
 {
+  (void)table;
   rocksdb::Status status = db->Delete(woptions, rocksdb::Slice(key));
   assert(status.ok());
   return DB::kOK;
