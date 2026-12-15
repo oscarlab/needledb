@@ -7,7 +7,9 @@
 //
 
 #include "db/rocks_db.h"
+#include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <rocksdb/convenience.h>
 #include <rocksdb/utilities/options_util.h>
@@ -16,24 +18,73 @@ using std::string;
 using std::vector;
 
 namespace ycsbc {
+namespace {
+
+constexpr const char kRocksDBOptionsPrefix[] = "rocksdb.options.";
+
+// Apply each rocksdb.options.<name> property as a DB option or, failing that,
+// as a column-family option (write_buffer_size, compression, ...).
+rocksdb::Options ApplyInlineRocksDBOptions(const rocksdb::Options& base_options,
+                                           const utils::Properties& props) {
+  rocksdb::ConfigOptions config_options;
+  config_options.ignore_unsupported_options = false;
+
+  rocksdb::Options current_options = base_options;
+  for (const auto& entry : props.properties()) {
+    const auto& property_key = entry.first;
+    const auto& property_value = entry.second;
+    if (property_key.rfind(kRocksDBOptionsPrefix, 0) != 0) {
+      continue;
+    }
+
+    const auto option_key = property_key.substr(strlen(kRocksDBOptionsPrefix));
+    const std::unordered_map<std::string, std::string> option_map = {
+        {option_key, property_value},
+    };
+
+    rocksdb::DBOptions db_options(current_options);
+    const rocksdb::Status db_status = rocksdb::GetDBOptionsFromMap(
+        config_options, db_options, option_map, &db_options);
+    if (db_status.ok()) {
+      current_options = rocksdb::Options(
+          db_options,
+          static_cast<const rocksdb::ColumnFamilyOptions&>(current_options));
+      continue;
+    }
+
+    rocksdb::ColumnFamilyOptions cf_options(current_options);
+    const rocksdb::Status cf_status = rocksdb::GetColumnFamilyOptionsFromMap(
+        config_options, cf_options, option_map, &cf_options);
+    if (cf_status.ok()) {
+      current_options = rocksdb::Options(
+          static_cast<const rocksdb::DBOptions&>(current_options), cf_options);
+      continue;
+    }
+
+    throw utils::Exception(
+        "Invalid RocksDB option '" + property_key + "=" + property_value +
+        "' (DB parser: " + db_status.ToString() +
+        ", CF parser: " + cf_status.ToString() + ")");
+  }
+
+  return current_options;
+}
+
+}  // namespace
 
 void RocksDB::InitializeOptions(utils::Properties &props)
 {
-  const std::map<std::string, std::string> &m = (const std::map<std::string, std::string> &)props;
+  const auto& properties = props.properties();
   rocksdb::ConfigOptions copts;
 
-  if (m.count("rocksdb.config_file")) {
+  if (properties.count("rocksdb.config_file")) {
     std::vector<rocksdb::ColumnFamilyDescriptor> cf_descs;
-    assert(LoadOptionsFromFile(copts, m.at("rocksdb.config_file"), &options, &cf_descs) == rocksdb::Status::OK());
+    assert(LoadOptionsFromFile(copts, properties.at("rocksdb.config_file"),
+                               &options, &cf_descs) == rocksdb::Status::OK());
   }
 
-  std::unordered_map<std::string, std::string> options_map;
-  for (auto tuple : m) {
-    if (tuple.first.find("rocksdb.options.") == 0) {
-      auto key = tuple.first.substr(strlen("rocksdb.options."), std::string::npos);
-      options_map[key] = tuple.second;
-
-    } else if (tuple.first == "rocksdb.write_options.sync") {
+  for (const auto& tuple : properties) {
+    if (tuple.first == "rocksdb.write_options.sync") {
       long int sync = props.GetIntProperty("rocksdb.write_options.sync");
       woptions.sync = sync;
     } else if (tuple.first == "rocksdb.write_options.disableWAL") {
@@ -43,14 +94,14 @@ void RocksDB::InitializeOptions(utils::Properties &props)
       // ignore it here -- loaded above
     } else if (tuple.first == "rocksdb.database_filename") {
       // ignore it, used in constructor
+    } else if (tuple.first.rfind(kRocksDBOptionsPrefix, 0) == 0) {
+      // Parsed below by ApplyInlineRocksDBOptions().
     } else if (tuple.first.find("rocksdb.") == 0) {
       std::cout << "Unknown rocksdb config option " << tuple.first << std::endl;
       assert(0);
     }
   }
-  rocksdb::Options new_options;
-  assert(GetDBOptionsFromMap(copts, options, options_map, &new_options) == rocksdb::Status::OK());
-  options = new_options;
+  options = ApplyInlineRocksDBOptions(options, props);
 }
 
   RocksDB::RocksDB(utils::Properties &props, bool preloaded)
