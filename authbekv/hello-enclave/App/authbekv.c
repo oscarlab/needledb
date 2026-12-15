@@ -1130,9 +1130,11 @@ void* ocall_register_thread() {
       platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
+   // Holds one synchronous read chunk (authbekv_fs_pread in Enclave.c reads
+   // up to 1 MiB at a time): 256 pages.
    g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id(),
                                                                  g_al.cfg->io_cfg->page_size,
-                                                                 g_al.cfg->io_cfg->page_size);
+                                                                 g_al.cfg->io_cfg->page_size * 256);
 
    return slot;
 #endif // SGX1_OPTIMIZED

@@ -105,7 +105,7 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->filter_remainder_size = 6;
    }
    if (!cfg->memtable_capacity) {
-      cfg->memtable_capacity = MiB_TO_B(12);
+      cfg->memtable_capacity = MiB_TO_B(24);
    }
    if (!cfg->fanout) {
       cfg->fanout = 6;

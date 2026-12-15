@@ -135,7 +135,10 @@ int authbekv_fs_pread(void *buf, unsigned long bytes, unsigned long addr) {
    unsigned long curr_addr = addr;
    unsigned long total_read = 0;
    char *dest_buf = (char *)buf;
-   const unsigned long CHUNK_SIZE = 4096;
+   // Read up to 1 MiB per request. The untrusted side's per-thread buffer
+   // (page_cache, allocated in App/authbekv.c) holds 256 pages, 1 MiB with
+   // 4 KiB pages.
+   const unsigned long CHUNK_SIZE = 1024 * 1024;
 
    per_thread_request *req = platform_get_request();
    

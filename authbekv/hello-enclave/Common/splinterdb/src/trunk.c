@@ -9809,7 +9809,12 @@ trunk_config_init(trunk_config        *trunk_cfg,
 
    trunk_pivot_size = data_cfg->key_size + trunk_pivot_message_size();
    // Setting hard limit and over overprovisioning
-   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 7;
+   /*
+    * Reserve slightly less pivot overprovisioning to reclaim branch slots in a
+    * 4KB trunk page. In this authenticated fork each branch is larger, so +7
+    * pivots can starve physical branch room under write-heavy loads.
+    */
+   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 6;
    uint64 header_bytes       = sizeof(trunk_hdr);
 
    uint64 pivot_bytes = (trunk_cfg->max_pivot_keys
