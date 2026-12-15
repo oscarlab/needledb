@@ -1,4 +1,13 @@
 CC=g++
+# Fill values from a corpus that compresses to about half its size, like
+# db_bench's values (core/compressible_value_corpus.h). Set to 0 for YCSB-C's
+# original values, a single repeated letter.
+YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50 ?= 1
+YCSB_C_FEATURE_FLAGS=
+ifeq ($(YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50),1)
+YCSB_C_FEATURE_FLAGS+=-DYCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+endif
+export YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
 CFLAGS=-std=c++17 -g -Wall -pthread -I./ -I../splinterdb/include -I../rocksdb/include
 LDFLAGS= -L../splinterdb/build/lib -L../rocksdb -lpthread  -lsplinterdb -lrocksdb
 SUBDIRS=core db
@@ -13,7 +22,7 @@ $(SUBDIRS):
 	$(MAKE) -C $@
 
 $(EXEC): $(wildcard *.cc) $(OBJECTS)
-	$(CC) $(CFLAGS) $^ $(LDFLAGS) -o $@
+	$(CC) $(YCSB_C_FEATURE_FLAGS) $(CFLAGS) $^ $(LDFLAGS) -o $@
 
 clean:
 	for dir in $(SUBDIRS); do \

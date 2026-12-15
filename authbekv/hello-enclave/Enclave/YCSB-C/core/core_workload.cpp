@@ -12,11 +12,18 @@
 #include "skewed_latest_generator.h"
 #include "const_generator.h"
 #include "core_workload.h"
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+#include "compressible_value_corpus.h"
+#endif
 
 #include <string>
 
 using ycsbc::CoreWorkload;
 using std::string;
+
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+extern "C" int sgx_printf(const char *fmt, ...);
+#endif
 
 const string CoreWorkload::TABLENAME_PROPERTY = "table";
 const string CoreWorkload::TABLENAME_DEFAULT = "usertable";
@@ -94,6 +101,12 @@ void CoreWorkload::InitLoadWorkload(const utils::Properties &p, unsigned int nth
   }
 
   generator_.seed(this_thread * 3423452437 + 8349344563457);
+
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+  const size_t max_field_length = static_cast<size_t>(std::stoull(
+      p.GetProperty(FIELD_LENGTH_PROPERTY, FIELD_LENGTH_DEFAULT)));
+  InitValueCorpus(this_thread, max_field_length);
+#endif
 
   insert_key_sequence_.Set(record_count_);
 
@@ -184,6 +197,38 @@ void CoreWorkload::InitRunWorkload(const utils::Properties &p, unsigned int nthr
   //batch_size_ = 1;
 }
 
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+void CoreWorkload::InitValueCorpus(unsigned int this_thread,
+                                   size_t max_field_length) {
+  value_corpus_ = &ycsbc::value_generator::SharedCompressible50Corpus();
+  value_corpus_offset_ = 0;
+  if (max_field_length > value_corpus_->size()) {
+    throw utils::Exception(
+        "Value length exceeds the shared compressible-0.5 corpus size");
+  }
+
+  if (this_thread == 0) {
+    sgx_printf("#YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50 enabled; "
+               "target_ratio=0.5; shared_corpus_bytes=%lu; "
+               "corpus_instances=1\n",
+               static_cast<unsigned long>(value_corpus_->size()));
+  }
+}
+
+void CoreWorkload::NextCorpusValue(std::string &value, size_t length) {
+  if (value_corpus_ == NULL || length > value_corpus_->size()) {
+    throw utils::Exception(
+        "Value length exceeds the shared compressible-0.5 corpus size");
+  }
+  if (value_corpus_offset_ + length > value_corpus_->size()) {
+    value_corpus_offset_ = 0;
+  }
+
+  value.assign(value_corpus_->data() + value_corpus_offset_, length);
+  value_corpus_offset_ += length;
+}
+#endif
+
 void CoreWorkload::DeInitRunWorkload() {
   delete key_chooser_;
   delete field_chooser_;
@@ -217,7 +262,11 @@ void CoreWorkload::BuildValues(std::vector<ycsbc::DB::KVPair> &values) {
   for (int i = 0; i < field_count_; ++i) {
     ycsbc::DB::KVPair pair;
     pair.first.append("field").append(std::to_string(i));
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+    NextCorpusValue(pair.second, field_len_generator_->Next());
+#else
     pair.second.append(field_len_generator_->Next(), uniform_letter_dist_(generator_));
+#endif
     values.push_back(pair);
   }
 }
@@ -234,14 +283,22 @@ void CoreWorkload::InitPairs(std::vector<ycsbc::DB::KVPair> &values) {
 void CoreWorkload::UpdateValues(std::vector<ycsbc::DB::KVPair> &values) {
   assert(values.size() == (unsigned int)field_count_);
   for (int i = 0; i < field_count_; ++i) {
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+    NextCorpusValue(values[i].second, values[i].second.size());
+#else
     values[i].second[0] = uniform_letter_dist_(generator_);
+#endif
   }
 }
 
 void CoreWorkload::BuildUpdate(std::vector<ycsbc::DB::KVPair> &update) {
   ycsbc::DB::KVPair pair;
   pair.first.append(NextFieldName());
+#ifdef YCSB_C_VALUE_GENERATOR_COMPRESSIBLE_50
+  NextCorpusValue(pair.second, field_len_generator_->Next());
+#else
   pair.second.append(field_len_generator_->Next(), uniform_letter_dist_(generator_));
+#endif
   update.push_back(pair);
 }
 
