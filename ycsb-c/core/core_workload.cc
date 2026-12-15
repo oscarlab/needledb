@@ -230,6 +230,15 @@ void CoreWorkload::NextCorpusValue(std::string &value, size_t length) {
 }
 #endif
 
+void CoreWorkload::DeInitRunWorkload() {
+  delete key_chooser_;
+  delete field_chooser_;
+  delete scan_len_chooser_;
+  key_chooser_ = NULL;
+  field_chooser_ = NULL;
+  scan_len_chooser_ = NULL;
+}
+
 ycsbc::Generator<uint64_t> *CoreWorkload::GetFieldLenGenerator(
     const utils::Properties &p) {
   string field_len_dist = p.GetProperty(FIELD_LENGTH_DISTRIBUTION_PROPERTY,

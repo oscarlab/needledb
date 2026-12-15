@@ -149,12 +149,6 @@ int main(const int argc, const char *argv[]) {
   uint64_t sum;
   utils::Timer<double> timer;
 
-  ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
-  if (!db) {
-    cout << "Unknown database name " << props["dbname"] << endl;
-    exit(0);
-  }
-
   record_count = stoi(load_workload.props[ycsbc::CoreWorkload::RECORD_COUNT_PROPERTY]);
   uint64_t batch_size = sqrt(record_count);
   if (record_count / batch_size < num_threads)
@@ -170,6 +164,12 @@ int main(const int argc, const char *argv[]) {
 
   // Perform the Load phase
   if (!load_workload.preloaded) {
+    ycsbc::DB *db = ycsbc::DBFactory::CreateDB(props, load_workload.preloaded);
+    if (!db) {
+      cout << "Unknown database name " << props["dbname"] << endl;
+      exit(0);
+    }
+
     timer.Start();
     {
       cerr << "# Loading records:\t" << record_count << endl;
@@ -194,14 +194,30 @@ int main(const int argc, const char *argv[]) {
     cerr << "# Load throughput (KTPS)" << endl;
     cerr << props["dbname"] << '\t' << load_workload.filename << '\t' << num_threads << '\t';
     cerr << sum / load_duration / 1000 << endl;
+
+    delete db;
   }
 
 
+  // Keep one database instance open across all Run phases.  In the benchmark
+  // harness, the first Run phase is warm-up and the second is measurement;
+  // closing and reopening between them changes the database lifecycle and
+  // discards in-memory state established by the warm-up.
+  ycsbc::DB *run_db = NULL;
+  if (!run_workloads.empty()) {
+    run_db = ycsbc::DBFactory::CreateDB(props, true);
+    if (!run_db) {
+      cout << "Unknown database name " << props["dbname"] << endl;
+      exit(0);
+    }
+  }
+
   // Perform any Run phases
-  for (unsigned int i = 0; i < run_workloads.size(); i++) {
-    auto workload = run_workloads[i];
-    for (unsigned int i = 0; i < num_threads; ++i) {
-      wls[i].InitRunWorkload(workload.props, num_threads, i);
+  for (unsigned int workload_idx = 0; workload_idx < run_workloads.size();
+       ++workload_idx) {
+    auto workload = run_workloads[workload_idx];
+    for (unsigned int thread_idx = 0; thread_idx < num_threads; ++thread_idx) {
+      wls[thread_idx].InitRunWorkload(workload.props, num_threads, thread_idx);
     }
     actual_ops.clear();
     total_ops = stoi(workload.props[ycsbc::CoreWorkload::OPERATION_COUNT_PROPERTY]);
@@ -210,11 +226,14 @@ int main(const int argc, const char *argv[]) {
       cerr << "# Transaction count:\t" << total_ops << endl;
       uint64_t run_progress = 0;
       uint64_t last_printed = 0;
-      for (unsigned int i = 0; i < num_threads; ++i) {
-        uint64_t start_op = (total_ops * i) / num_threads;
-        uint64_t end_op = (total_ops * (i + 1)) / num_threads;
+      for (unsigned int thread_idx = 0; thread_idx < num_threads;
+           ++thread_idx) {
+        uint64_t start_op = (total_ops * thread_idx) / num_threads;
+        uint64_t end_op = (total_ops * (thread_idx + 1)) / num_threads;
         actual_ops.emplace_back(async(launch::async,
-                                      DelegateClient, db, &wls[i], end_op - start_op, false, pmode, total_ops, &run_progress, &last_printed));
+                                      DelegateClient, run_db, &wls[thread_idx],
+                                      end_op - start_op, false, pmode,
+                                      total_ops, &run_progress, &last_printed));
       }
       assert(actual_ops.size() == num_threads);
       sum = 0;
@@ -231,9 +250,12 @@ int main(const int argc, const char *argv[]) {
     cerr << "# Transaction throughput (KTPS)" << endl;
     cerr << props["dbname"] << '\t' << workload.filename << '\t' << num_threads << '\t';
     cerr << sum / run_duration / 1000 << endl;
-  }
 
-  delete db;
+    for (unsigned int thread_idx = 0; thread_idx < num_threads; ++thread_idx) {
+      wls[thread_idx].DeInitRunWorkload();
+    }
+  }
+  delete run_db;
 }
 
 void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, WorkloadProperties &load_workload, vector<WorkloadProperties> &run_workloads) {
