@@ -223,6 +223,7 @@ platform_set_producer_id(threadid t)
 {
    extern __thread uint64 producer_id;
    producer_id = t;
+   return producer_id;
 }
 
 static inline void
