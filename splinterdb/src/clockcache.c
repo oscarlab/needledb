@@ -2466,29 +2466,39 @@ clockcache_get_internal(clockcache   *cc,        // IN
 
       entry = clockcache_get_entry(cc, entry_number);
 
-      if (!skip_auth && clockcache_sig_is_zero(&entry->sig[0])) {
-         // calculate the hash
-         // this is a prefetch page, decrypt
-         if (need_decrypt) {
-            int ret = decrypt_page_data(entry->page.data,
-                                        clockcache_page_size(cc),
-                                        addr,
-                                        type,
-                                        entry->page.data,
-                                        ref->hash,
-                                        HASH_SIZE);
-            if (ret <= 0) {
-               platform_default_log("Failed to decrypt page data in %s\n", __func__);
-               platform_assert(0);
+      if (!skip_auth && need_decrypt
+          && clockcache_sig_is_zero(&entry->sig[0])) {
+         /*
+          * A prefetched page is still encrypted, and readers share it, so only
+          * the reader that sets CC_LOADING decrypts it in place. Other readers
+          * wait for CC_LOADING to clear, like readers of a page being loaded.
+          */
+         if (clockcache_set_flag(cc, entry_number, CC_LOADING)) {
+            while (clockcache_test_flag(cc, entry_number, CC_LOADING)) {
+               clockcache_wait(cc);
             }
-            // Keep the cached page hash aligned with the authentication tag
-            // source for this page type after decryption.
-            if (type == PAGE_TYPE_FILTER) {
-               memcpy(entry->sig, entry->page.data, HASH_SIZE);
-            } else {
-               memcpy(entry->sig, ref->hash, HASH_SIZE);
+         } else {
+            if (clockcache_sig_is_zero(&entry->sig[0])) {
+               int ret = decrypt_page_data(entry->page.data,
+                                           clockcache_page_size(cc),
+                                           addr,
+                                           type,
+                                           entry->page.data,
+                                           ref->hash,
+                                           HASH_SIZE);
+               if (ret <= 0) {
+                  platform_default_log("Failed to decrypt page data in %s\n", __func__);
+                  platform_assert(0);
+               }
+               // Keep the cached page hash aligned with the authentication tag
+               // source for this page type after decryption.
+               if (type == PAGE_TYPE_FILTER) {
+                  memcpy(entry->sig, entry->page.data, HASH_SIZE);
+               } else {
+                  memcpy(entry->sig, ref->hash, HASH_SIZE);
+               }
             }
-            // platform_default_log("Decrypt page data in %s line %d, addr=%lu\n", __func__, __LINE__, addr);
+            clockcache_clear_flag(cc, entry_number, CC_LOADING);
          }
       }
       if (cc->cfg->use_stats) {
