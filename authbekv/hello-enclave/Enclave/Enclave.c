@@ -309,6 +309,13 @@ int authbekv_laio_cleanup(unsigned long count) {
 #endif // SGX1_OPTIMIZED
 }
 
+#ifndef SGX1_OPTIMIZED
+// The free and submission queues have one producer ring per async id.
+uint64 authbekv_async_id_count(void) {
+   return untrusted_submission_queue->num_producers;
+}
+#endif // !SGX1_OPTIMIZED
+
 int authbekv_fs_read_async(unsigned long req_ptr,
                            unsigned long count,
                            unsigned long addr) {

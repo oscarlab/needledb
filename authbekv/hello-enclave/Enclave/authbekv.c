@@ -29,7 +29,9 @@ splinterdb                *spl;
 platform_heap_handle      hh;
 platform_heap_id          hid;
 #ifndef SGX1_OPTIMIZED
-static uint64             assignment_counter;
+// Async ids of the live YCSB threads, one bit per id.
+static uint64             async_ids_in_use;
+extern uint64             authbekv_async_id_count(void);
 #endif // !SGX1_OPTIMIZED
 ///////////////////////////////////////////////////
 ///////////////////////////////////////////////////
@@ -90,6 +92,38 @@ int authbekv_teardown() {
   return 0;
 }
 
+#ifndef SGX1_OPTIMIZED
+/*
+ * A thread's async id selects its producer ring in the free and submission
+ * queues, and each ring takes one producer at a time. Two live threads must
+ * therefore never share an id: a thread claims the lowest free id here and
+ * releases it in authbekv_close(). If every id is taken, it waits for one.
+ */
+static uint64 claim_async_id(void) {
+  uint64 limit = authbekv_async_id_count();
+  platform_assert(limit > 0 && limit <= 64);
+  for (;;) {
+    uint64 used = __atomic_load_n(&async_ids_in_use, __ATOMIC_ACQUIRE);
+    for (uint64 id = 0; id < limit; id++) {
+      uint64 bit = 1ULL << id;
+      if (used & bit) {
+        continue;
+      }
+      if (__atomic_compare_exchange_n(&async_ids_in_use, &used, used | bit, FALSE,
+                                      __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        return id;
+      }
+      break; // another thread changed the set; scan it again
+    }
+    platform_pause();
+  }
+}
+
+static void release_async_id(uint64 id) {
+  __atomic_fetch_and(&async_ids_in_use, ~(1ULL << id), __ATOMIC_RELEASE);
+}
+#endif // !SGX1_OPTIMIZED
+
 int authbekv_init() {
   splinterdb_register_thread(spl);
 
@@ -126,7 +160,7 @@ int authbekv_init() {
   platform_set_tid_untrusted(ptr->tid);
   platform_set_request(ptr);
 
-  uint64 async_id = __atomic_fetch_add(&assignment_counter, 1, __ATOMIC_RELAXED);
+  uint64 async_id = claim_async_id();
   platform_set_async_id(async_id);
   platform_default_log("async id is set to be %lu\n", platform_get_async_id());
 #endif // SGX1_OPTIMIZED
@@ -145,7 +179,7 @@ int authbekv_close() {
   ocall_deregister_thread(NULL);
 #else // !SGX1_OPTIMIZED
   ocall_deregister_thread(platform_get_request());
-  __atomic_fetch_sub(&assignment_counter, 1, __ATOMIC_RELAXED);
+  release_async_id(platform_get_async_id());
 #endif // SGX1_OPTIMIZED
   return 0;
 }
