@@ -3026,19 +3026,54 @@ trunk_perform_gc_tasks(trunk_handle *spl, bool immediate)
    }
 }
 
+static inline uint64
+trunk_gc_task_queue_reserve(trunk_handle *spl)
+{
+   while (TRUE) {
+      trunk_perform_gc_tasks(spl, FALSE);
+
+      uint64 head = __sync_fetch_and_add(&spl->gc_task_queue_head, 0);
+      uint64 tail = __sync_fetch_and_add(&spl->gc_task_queue_tail, 0);
+      if (tail - head < TRUNK_GC_TASK_QUEUE_SIZE) {
+         if (__sync_bool_compare_and_swap(&spl->gc_task_queue_tail, tail, tail + 1)) {
+            return tail;
+         }
+         continue;
+      }
+
+      /*
+       * Queue is full. We must not overwrite tasks that haven't yet reached the
+       * delay window. Back off until the head task becomes eligible for GC.
+       */
+      uint64 idx          = head % TRUNK_GC_TASK_QUEUE_SIZE;
+      uint64 enqueue_time = spl->gc_task_queue[idx].enqueue_time;
+      if (enqueue_time == 0) {
+         // Head task not published yet (or racing with consumer); yield briefly.
+         platform_sleep(USEC_TO_NSEC(100)); // 100us
+         continue;
+      }
+
+      uint64 elapsed = platform_timestamp_elapsed(enqueue_time);
+      if (elapsed < TRUNK_GC_DELAY) {
+         uint64 remaining = TRUNK_GC_DELAY - elapsed;
+         // Sleep in bounded chunks to remain responsive to concurrent draining.
+         uint64 sleep_ns = remaining < USEC_TO_NSEC(100000) ? remaining : USEC_TO_NSEC(100000); // 100ms
+         platform_sleep(sleep_ns);
+      }
+   }
+}
+
 static inline void
 trunk_enqueue_routing_filter_zap(trunk_handle *spl, routing_filter *filter)
 {
-   trunk_perform_gc_tasks(spl, FALSE);
-
-   uint64 my_idx = __sync_fetch_and_add(&spl->gc_task_queue_tail, 1);
-   platform_assert(my_idx - spl->gc_task_queue_head < TRUNK_GC_TASK_QUEUE_SIZE);
+   uint64 my_idx = trunk_gc_task_queue_reserve(spl);
    my_idx              = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
    trunk_gc_task *task = &spl->gc_task_queue[my_idx];
    platform_assert(task->enqueue_time == 0);
 
    task->type         = TRUNK_GC_TYPE_ROUTING_FILTER_ZAP;
    task->args.filter  = *filter;
+   __sync_synchronize();
    task->enqueue_time = platform_get_timestamp();
 }
 
@@ -3050,10 +3085,7 @@ trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
                                   page_type     type)
 {
    debug_assert(type == PAGE_TYPE_BRANCH);
-   trunk_perform_gc_tasks(spl, FALSE);
-
-   uint64 my_idx = __sync_fetch_and_add(&spl->gc_task_queue_tail, 1);
-   platform_assert(my_idx - spl->gc_task_queue_head < TRUNK_GC_TASK_QUEUE_SIZE);
+   uint64 my_idx = trunk_gc_task_queue_reserve(spl);
    my_idx              = my_idx % TRUNK_GC_TASK_QUEUE_SIZE;
    trunk_gc_task *task = &spl->gc_task_queue[my_idx];
    platform_assert(task->enqueue_time == 0);
@@ -3064,6 +3096,7 @@ trunk_enqueue_btree_dec_ref_range(trunk_handle *spl,
       &task->args.btree_dec_ref_range.min_key, spl->heap_id, start_key);
    key_buffer_init_from_key(
       &task->args.btree_dec_ref_range.max_key, spl->heap_id, end_key);
+   __sync_synchronize();
    task->enqueue_time = platform_get_timestamp();
 }
 
@@ -3369,6 +3402,20 @@ unlock_insert_lock:
    memtable_unget_insert_lock(spl->mt_ctxt, lock_page);
 out:
    return rc;
+}
+
+/*
+ * Lookups copy spl->root_ref under the memtable lookup lock, and the reference
+ * cannot be written atomically, so replace it under that lock too. The caller
+ * holds the trunk update lock and no trunk nodes.
+ */
+static void
+trunk_set_root_ref(trunk_handle *spl, const page_reference *new_root_ref)
+{
+   page_handle *lookup_lock_page =
+      memtable_uncontended_get_claim_lock_lookup_lock(spl->mt_ctxt);
+   spl->root_ref = *new_root_ref;
+   memtable_unlock_unclaim_unget_lookup_lock(spl->mt_ctxt, lookup_lock_page);
 }
 
 /* Assume trunk update lock is held */
@@ -3837,8 +3884,6 @@ trunk_memtable_incorporate(trunk_handle  *spl,
    while (trunk_node_is_full(spl, root)) {
       platform_status rc = trunk_flush_fullest(spl, root);
       if (!SUCCESS(rc)) {
-         // TODO(yizheng.jiao): need to figure the argument for unlock
-         platform_assert(0);
          trunk_node_unlock(spl, root, &new_root_ref, __LINE__);
          platform_sleep(wait);
          wait = wait > 2048 ? 2048 : 2 * wait;
@@ -4434,7 +4479,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
          trunk_node_unget(spl, &node);
          // NOTE: function return here
          // let us update the root of the trunk
-         spl->root_ref = new_root_ref;
+         trunk_set_root_ref(spl, &new_root_ref);
          trunk_update_unlock(spl);
          trunk_default_log_if_enabled(
             spl, "%s: pid=%lu, abort after reenqueue the task\n", __func__, platform_get_tid());
@@ -4561,7 +4606,7 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 
 out:
    // FIXME: is this a good place to switch the root
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
    trunk_maybe_reclaim_space(spl);
@@ -4794,8 +4839,55 @@ trunk_flush(trunk_handle     *spl,
    trunk_node_unget(spl, &child);
 
    if (!trunk_room_to_flush(spl, parent, cow_node, pdata)) {
+      /*
+       * If the target child has no room for another flush, try splitting it
+       * first to create headroom. This avoids repeatedly failing flushes when
+       * the child is physically near branch/subbundle limits.
+       */
+      bool should_split_child = trunk_needs_split(spl, cow_node);
+      if (!should_split_child && !trunk_is_leaf(spl, cow_node)) {
+         should_split_child =
+            trunk_logical_branch_count(spl, cow_node)
+            > spl->cfg.max_branches_per_node;
+      }
+
+      if (should_split_child) {
+         uint16 child_idx = trunk_pdata_to_pivot_index(spl, parent, pdata);
+         if (trunk_is_leaf(spl, cow_node)) {
+            page_reference ref_p  = {.addr = parent->disk_addr};
+            page_reference ref_ch = {.addr = cow_node->disk_addr};
+            trunk_split_leaf(spl, parent, cow_node, &ref_p, &ref_ch, child_idx);
+            return STATUS_OK;
+         }
+
+         trunk_split_index(spl, parent, cow_node, child_idx);
+         tmp_ref = pdata->ref;
+         trunk_node_unlock(spl, cow_node, &tmp_ref, __LINE__);
+         memcpy(pdata->ref.hash, tmp_ref.hash, HASH_SIZE);
+         trunk_node_unclaim(spl, cow_node);
+         trunk_node_unget(spl, &cow_node);
+         return STATUS_OK;
+      }
+
+      uint16 child_branches   = trunk_branch_count(spl, cow_node);
+      uint16 flush_branches   = trunk_pivot_branch_count(spl, parent, pdata);
+      uint16 child_bundles    = trunk_bundle_count(spl, cow_node);
+      uint16 child_subbundles = trunk_subbundle_count(spl, cow_node);
+      uint16 flush_subbundles =
+         trunk_pivot_subbundle_count(spl, parent, pdata) + 1;
       platform_error_log(
-         "Flush failed: %lu %lu\n", parent->disk_addr, cow_node->disk_addr);
+         "Flush failed: %lu %lu "
+         "(branches %u+%u < %lu, bundles %u+2 <= %u, subbundles %u+%u+1 < %u)\n",
+         parent->disk_addr,
+         cow_node->disk_addr,
+         child_branches,
+         flush_branches,
+         spl->cfg.hard_max_branches_per_node,
+         child_bundles,
+         TRUNK_MAX_BUNDLES,
+         child_subbundles,
+         flush_subbundles,
+         TRUNK_MAX_SUBBUNDLES);
       if (spl->cfg.use_stats) {
          if (parent->disk_addr == spl->root_ref.addr) {
             spl->stats[tid].root_failed_flushes++;
@@ -5347,7 +5439,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          }
 
          if (flush_happened == TRUE) {
-            spl->root_ref = new_root_ref;
+            trunk_set_root_ref(spl, &new_root_ref);
             platform_assert(0);
          }
          trunk_update_unlock(spl);
@@ -5381,7 +5473,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->stats[tid].compaction_time_wasted_ns[height] +=
             platform_timestamp_elapsed(compaction_start);
       }
-      spl->root_ref = new_root_ref;
+      trunk_set_root_ref(spl, &new_root_ref);
       trunk_update_unlock(spl);
       cache_assert_me_no_refs(spl->cc);
       return;
@@ -5461,7 +5553,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
     * Commit any COW-path updates made so far (including an optional flush) and
     * release the update lock while we do the expensive compaction work.
     */
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    trunk_update_unlock(spl);
 
    /*
@@ -5791,7 +5883,7 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          spl->ts, TASK_TYPE_NORMAL, trunk_bundle_build_filters, req, TRUE);
    }
 out:
-   spl->root_ref = new_root_ref;
+   trunk_set_root_ref(spl, &new_root_ref);
    trunk_update_unlock(spl);
 
    trunk_log_stream_if_enabled(spl, &stream, "\n");
@@ -9779,17 +9871,18 @@ trunk_config_init(trunk_config        *trunk_cfg,
    trunk_cfg->max_branches_per_node   = max_branches_per_node;
    trunk_cfg->reclaim_threshold       = reclaim_threshold;
    trunk_cfg->use_log                 = use_log;
-#if 0
    trunk_cfg->use_stats               = use_stats;
-#else
-   trunk_cfg->use_stats               = TRUE;
-#endif
    trunk_cfg->verbose_logging_enabled = verbose_logging;
    trunk_cfg->log_handle              = log_handle;
 
    trunk_pivot_size = data_cfg->key_size + trunk_pivot_message_size();
    // Setting hard limit and over overprovisioning
-   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 7;
+   /*
+    * Reserve slightly less pivot overprovisioning to reclaim branch slots in a
+    * 4KB trunk page. In this authenticated fork each branch is larger, so +7
+    * pivots can starve physical branch room under write-heavy loads.
+    */
+   trunk_cfg->max_pivot_keys = trunk_cfg->fanout + 6;
    uint64 header_bytes       = sizeof(trunk_hdr);
 
    uint64 pivot_bytes = (trunk_cfg->max_pivot_keys

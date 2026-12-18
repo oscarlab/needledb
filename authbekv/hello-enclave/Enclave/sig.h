@@ -25,6 +25,9 @@ void print_sig(char *data, int data_len, char *info);
 void encryption_bench();
 void hash_bench();
 
+// Free the calling thread's cached AES-GCM contexts.
+void sig_cleanup_thread_context(void);
+
 // Compute authentication tag for page data without producing ciphertext
 int compute_page_auth_tag(char      *data,
                           int        data_len,
@@ -36,6 +39,9 @@ int compute_page_auth_tag(char      *data,
                           uint64     version);
 
 // Page-level encryption/decryption helpers
+// True for pages that encrypt_page_data() stores without encrypting.
+bool page_stored_in_plaintext(uint64_t page_addr, page_type type);
+
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,  // Used for IV generation
@@ -55,4 +61,8 @@ int decrypt_page_data(const char *encrypted_page,
 // Generate deterministic IV from page address
 void generate_page_iv(uint64_t page_addr, uint8_t *iv);
 bool is_zero_iv(const char *iv);
+// Create this thread's AES-GCM context and fault in the AES code before
+// timed work starts.
+int sig_warmup_thread_context(void);
+
 #endif //_SIG_H_

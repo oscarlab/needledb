@@ -23,6 +23,7 @@ SplinterDB::SplinterDB(utils::Properties &props, bool preloaded) {
   uint64_t max_key_size = props.GetIntProperty("splinterdb.max_key_size");
 
   default_data_config_init(max_key_size, &data_cfg);
+  splinterdb_cfg = {};
   splinterdb_cfg.filename                 = props.GetProperty("splinterdb.filename").c_str();
   splinterdb_cfg.cache_size               = props.GetIntProperty("splinterdb.cache_size_mb") * 1024 *1024;
   splinterdb_cfg.disk_size                = props.GetIntProperty("splinterdb.disk_size_gb") * 1024 * 1024 * 1024;
@@ -39,6 +40,7 @@ SplinterDB::SplinterDB(utils::Properties &props, bool preloaded) {
   splinterdb_cfg.btree_rough_count_height = props.GetIntProperty("splinterdb.btree_rough_count_height");
   splinterdb_cfg.filter_remainder_size    = props.GetIntProperty("splinterdb.filter_remainder_size");
   splinterdb_cfg.filter_index_size        = props.GetIntProperty("splinterdb.filter_index_size");
+  splinterdb_cfg.use_filter               = (props.GetIntProperty("splinterdb.use_filter") == 1);
   splinterdb_cfg.use_log                  = props.GetIntProperty("splinterdb.use_log");
   splinterdb_cfg.memtable_capacity        = props.GetIntProperty("splinterdb.memtable_capacity");
   splinterdb_cfg.fanout                   = props.GetIntProperty("splinterdb.fanout");
@@ -66,6 +68,11 @@ void SplinterDB::Init()
 void SplinterDB::Close()
 {
   splinterdb_deregister_thread(spl);
+}
+
+void SplinterDB::WaitForBackgroundTasks()
+{
+  splinterdb_wait_for_background_tasks(spl);
 }
 
 int SplinterDB::Read(const string &table,

@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <stdatomic.h>
 #include <pthread.h>
+#include <sched.h>
+#include <string.h>
 
 #include <sys/types.h>
 #include <unistd.h>
@@ -138,15 +140,43 @@ static worker_thread_arg g_untrusted_worker_args[MAX_WORKER_THREADS];
 static uint32 g_slot_count;
 
 void pin_thread_to_cpu(int cpu_id) {
-   //  I think the CI worker doesn't have enough CPU for us to pin
-   //  cpu_set_t cpuset;
-   //  pthread_t thread = pthread_self();
+#ifdef __linux__
+   const int min_cpu = 0;
+   const int max_cpu = 35;
+   const int cpu_count = max_cpu - min_cpu + 1;
 
-   //  CPU_ZERO(&cpuset);
-   //  CPU_SET(cpu_id, &cpuset);
+   int target_cpu = cpu_id;
+   if (target_cpu < min_cpu || target_cpu > max_cpu) {
+      target_cpu = min_cpu + (((target_cpu - min_cpu) % cpu_count) + cpu_count) % cpu_count;
+      platform_default_log("pin_thread_to_cpu: remapped requested CPU %d to hardcoded CPU %d (range %d-%d)\n",
+                           cpu_id,
+                           target_cpu,
+                           min_cpu,
+                           max_cpu);
+   }
 
-   //  int result = pthread_setaffinity_np(thread, sizeof(cpu_set_t), &cpuset);
-   //  platform_assert(result == 0);
+   if (target_cpu >= CPU_SETSIZE) {
+      platform_default_log("pin_thread_to_cpu: target CPU %d exceeds CPU_SETSIZE=%d\n",
+                           target_cpu,
+                           CPU_SETSIZE);
+      return;
+   }
+
+   cpu_set_t target_mask;
+   CPU_ZERO(&target_mask);
+   CPU_SET(target_cpu, &target_mask);
+
+   int rc = pthread_setaffinity_np(pthread_self(), sizeof(target_mask), &target_mask);
+   if (rc != 0) {
+      platform_default_log(
+         "pin_thread_to_cpu: pthread_setaffinity_np failed for CPU %d (requested %d): %s\n",
+         target_cpu,
+         cpu_id,
+         strerror(rc));
+   }
+#else
+   (void)cpu_id;
+#endif
 }
 
 // Polling worker for synchronous read.
@@ -1130,9 +1160,11 @@ void* ocall_register_thread() {
       platform_default_log("pinned enclave thread to CPU: %d\n", ENCLAVE_CPUID_START + slot_found_idx);
    }
 
+   // Holds one synchronous read chunk (authbekv_fs_pread in Enclave.c reads
+   // up to 1 MiB at a time): 256 pages.
    g_slots[slot_found_idx]->page_cache = platform_aligned_zalloc(platform_get_heap_id(),
                                                                  g_al.cfg->io_cfg->page_size,
-                                                                 g_al.cfg->io_cfg->page_size);
+                                                                 g_al.cfg->io_cfg->page_size * 256);
 
    return slot;
 #endif // SGX1_OPTIMIZED

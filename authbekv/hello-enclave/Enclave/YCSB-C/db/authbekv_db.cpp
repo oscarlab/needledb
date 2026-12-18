@@ -79,12 +79,16 @@ void AuthBeKV::Close()
   assert(!authbekv_close());
 }
 
+void AuthBeKV::WaitForBackgroundTasks()
+{
+  assert(!authbekv_wait_for_background_tasks());
+}
+
 int AuthBeKV::Read(const string &table,
                      const string &key,
                      const vector<string> *fields,
                      vector<KVPair> &result) {
   if (authbekv_read(key.c_str(), key.size())) {
-    sgx_printf("FAILED lookup\n");
     return DB::kErrorNoData;
   }
   return DB::kOK;

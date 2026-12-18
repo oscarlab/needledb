@@ -105,6 +105,10 @@ splinterdb_open(const splinterdb_config *cfg, splinterdb **kvs);
 void
 splinterdb_close(splinterdb *kvs);
 
+// Wait for queued background work and outstanding I/O to complete.
+void
+splinterdb_wait_for_background_tasks(splinterdb *kvs);
+
 // Register the current thread so that it can be used with splinterdb.
 // This causes scratch space to be allocated for the thread.
 //

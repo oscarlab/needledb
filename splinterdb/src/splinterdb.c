@@ -21,6 +21,7 @@
 #include "trunk.h"
 #include "btree_private.h"
 #include "shard_log.h"
+#include "sig.h"
 #include "poison.h"
 
 const char *BUILD_VERSION = "splinterdb_build_version " GIT_VERSION;
@@ -104,7 +105,7 @@ splinterdb_config_set_defaults(splinterdb_config *cfg)
       cfg->filter_remainder_size = 6;
    }
    if (!cfg->memtable_capacity) {
-      cfg->memtable_capacity = MiB_TO_B(12);
+      cfg->memtable_capacity = MiB_TO_B(24);
    }
    if (!cfg->fanout) {
       cfg->fanout = 6;
@@ -541,10 +542,21 @@ splinterdb_close(splinterdb *kvs) // IN
    rc_allocator_dismount(&kvs->allocator_handle);
    io_handle_deinit(&kvs->io_handle);
    task_system_destroy(kvs->heap_id, kvs->task_sys);
+   // Background threads are stopped and all pages are written; nothing in
+   // this thread encrypts after this point.
+   sig_cleanup_thread_context();
 
    platform_free(kvs->heap_id, kvs);
 }
 
+
+void
+splinterdb_wait_for_background_tasks(splinterdb *kvs)
+{
+   platform_assert(kvs != NULL);
+   task_wait_for_completion(kvs->task_sys);
+   io_cleanup_all((io_handle *)&kvs->io_handle);
+}
 
 /*
  *-----------------------------------------------------------------------------
@@ -594,6 +606,7 @@ splinterdb_deregister_thread(splinterdb *kvs)
 {
    platform_assert(kvs != NULL);
 
+   sig_cleanup_thread_context();
    task_deregister_this_thread(kvs->task_sys);
 }
 

@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "ref.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,42 @@ void print_hash_counters() {
    init_hash_counters();
 }
 
+static __thread EVP_CIPHER_CTX *tls_encrypt_ctx;
+static __thread EVP_CIPHER_CTX *tls_decrypt_ctx;
+
+static inline EVP_CIPHER_CTX *
+sig_get_tls_ctx(EVP_CIPHER_CTX **slot, const char *name, int encrypt)
+{
+   if (*slot == NULL) {
+      *slot = EVP_CIPHER_CTX_new();
+      if (*slot == NULL) {
+         platform_default_log("Error: Failed to create %s cipher context\n", name);
+         return NULL;
+      }
+      if (EVP_CipherInit_ex(*slot, EVP_aes_256_gcm(), NULL, NULL, NULL,
+                            encrypt) != 1) {
+         platform_default_log("Error: Failed to initialize %s cipher context\n", name);
+         EVP_CIPHER_CTX_free(*slot);
+         *slot = NULL;
+         return NULL;
+      }
+   }
+   return *slot;
+}
+
+void
+sig_cleanup_thread_context(void)
+{
+   if (tls_encrypt_ctx != NULL) {
+      EVP_CIPHER_CTX_free(tls_encrypt_ctx);
+      tls_encrypt_ctx = NULL;
+   }
+   if (tls_decrypt_ctx != NULL) {
+      EVP_CIPHER_CTX_free(tls_decrypt_ctx);
+      tls_decrypt_ctx = NULL;
+   }
+}
+
 int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
                  const unsigned char *iv, unsigned int iv_len,
                  unsigned char *tag, unsigned int tag_len,
@@ -59,21 +96,20 @@ int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
    unsigned char local_cipher[4096];
    unsigned char *out = ciphertext;
 
+   // A reused context would otherwise keep the previous message's IV.
+   if (iv == NULL || iv_len == 0) {
+      return ret;
+   }
+
    if (out == NULL) {
       platform_assert(plaintext_len <= sizeof(local_cipher));
       out = local_cipher;
    }
 
    // Init context
-   if (!(ctx = EVP_CIPHER_CTX_new())) {
-      platform_default_log("Error: Failed to create cipher context\n");
+   ctx = sig_get_tls_ctx(&tls_encrypt_ctx, "encrypt", 1);
+   if (ctx == NULL) {
       return ret;
-   }
-
-   // Initialize encryption operation with AES-256-GCM
-   if (EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
-      platform_default_log("Error: Failed to initialize encryption\n");
-      goto out;
    }
 
    // Set IV length
@@ -120,8 +156,43 @@ int encrypt_4kib(const unsigned char *plaintext, unsigned int plaintext_len,
    ret = ciphertext_len;
 
 out:
-   EVP_CIPHER_CTX_free(ctx);
+   if (ret < 0) {
+      EVP_CIPHER_CTX_free(tls_encrypt_ctx);
+      tls_encrypt_ctx = NULL;
+   }
    return ret;
+}
+
+int
+sig_warmup_thread_context(void)
+{
+   unsigned char plaintext[4096] = {0};
+   unsigned char iv[QE_AES_IV_SIZE] = {0};
+   unsigned char tag[SGX_AESGCM_MAC_SIZE];
+
+   /*
+    * Exercise the same encrypt-without-output-buffer path used by the shard
+    * log.  Besides creating the thread-local EVP context, this faults in the
+    * AES implementation and touches its 4 KiB stack/output workspace before
+    * the load-start barrier is released.
+    */
+   iv[sizeof(iv) - 1] = 1;
+   int encrypted_bytes = encrypt_4kib(plaintext,
+                                      sizeof(plaintext),
+                                      iv,
+                                      sizeof(iv),
+                                      tag,
+                                      sizeof(tag),
+                                      NULL,
+                                      NULL,
+                                      0);
+   if (encrypted_bytes != (int)sizeof(plaintext)) {
+      platform_default_log(
+         "Error: failed to warm AES-GCM thread context: result=%d\n",
+         encrypted_bytes);
+      return EIO;
+   }
+   return 0;
 }
 
 int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
@@ -137,20 +208,21 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
    unsigned char local_plain[4096];
    unsigned char *out = plaintext;
 
+   // A reused context would otherwise keep the previous message's IV and
+   // expected tag. (OpenSSL 3 already rejects GCM decryption without a tag.)
+   if (iv == NULL || iv_len == 0 || tag == NULL || tag_len == 0) {
+      return ret;
+   }
+
    if (out == NULL) {
       platform_assert(ciphertext_len <= sizeof(local_plain));
       out = local_plain;
    }
 
    // Init context
-   if (!(ctx = EVP_CIPHER_CTX_new())) {
-      platform_default_log("Error: Failed to create cipher context\n");
+   ctx = sig_get_tls_ctx(&tls_decrypt_ctx, "decrypt", 0);
+   if (ctx == NULL) {
       return ret;
-   }
-
-   // Initialize decryption operation with AES-256-GCM
-   if (EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL) != 1) {
-      goto out;
    }
 
    // Set IV length
@@ -176,29 +248,21 @@ int decrypt_4kib(const unsigned char *ciphertext, unsigned int ciphertext_len,
    }
    plaintext_len = len;
 
-   if (tag) {
-      // Set expected tag value and verify
-      if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, tag) != 1) {
-         platform_default_log("Tag verification failed\n");
-         goto out;
-      }
-      ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
-      if (ret > 0) {
-         plaintext_len += len;
-         ret = plaintext_len;
-      }
+   // Set expected tag value and verify
+   if (EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, tag_len, tag) != 1) {
+      platform_default_log("Tag verification failed\n");
       goto out;
    }
-
-   // No tag supplied; finalize without authentication
-   ret = EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len);
-   if (ret > 0) {
-      plaintext_len += len;
-      ret = plaintext_len;
+   if (EVP_DecryptFinal_ex(ctx, out + plaintext_len, &len) != 1) {
+      goto out;
    }
+   ret = plaintext_len + len;
 
 out:
-   EVP_CIPHER_CTX_free(ctx);
+   if (ret < 0) {
+      EVP_CIPHER_CTX_free(tls_decrypt_ctx);
+      tls_decrypt_ctx = NULL;
+   }
    return ret;
 }
 
@@ -401,6 +465,13 @@ bool is_zero_iv(const char *iv) {
    return memcmp(iv, zero_iv, IV_SIZE) == 0;
 }
 
+bool
+page_stored_in_plaintext(uint64_t page_addr, page_type type)
+{
+   return page_addr == 0 || page_addr == 4096 || type == PAGE_TYPE_INDEX
+          || type == PAGE_TYPE_LOG || type == PAGE_TYPE_MINI_UNKEYED_META;
+}
+
 int encrypt_page_data(const char *plaintext_page, 
                       int page_size,
                       uint64_t page_addr,
@@ -410,26 +481,7 @@ int encrypt_page_data(const char *plaintext_page,
                       int tag_len)
 {
    int ret = 0;
-   if (page_addr == 0 || page_addr == 4096) {
-      // platform_default_log("We don't encrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_INDEX) {
-      // platform_default_log("We don't encrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_LOG) {
-      // platform_default_log("We don't encrypt log page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(encrypted_page, plaintext_page, page_size);
-      goto out;
-   }
-
-   if (type == PAGE_TYPE_MINI_UNKEYED_META) {
-      // platform_default_log("We don't encrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
+   if (page_stored_in_plaintext(page_addr, type)) {
       memcpy(encrypted_page, plaintext_page, page_size);
       goto out;
    }
@@ -490,6 +542,15 @@ out:
    return ret;
 }
 
+// Decryption may be in place, and then the bytes it leaves as they are need no copy.
+static inline void
+copy_unless_in_place(char *dst, const char *src, size_t len)
+{
+   if (dst != src) {
+      memcpy(dst, src, len);
+   }
+}
+
 int decrypt_page_data(const char *encrypted_page,
                       int page_size,
                       uint64_t page_addr, 
@@ -501,19 +562,19 @@ int decrypt_page_data(const char *encrypted_page,
    int ret = 0;
    if (page_addr == 0 || page_addr == 4096) {
       // platform_default_log("We don't decrypt page_addr 0 or 4096, page_addr: %lu\n", page_addr);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
    if (type == PAGE_TYPE_INDEX) {
       // platform_default_log("We don't decrypt index page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
    if (type == PAGE_TYPE_MINI_UNKEYED_META) {
       // platform_default_log("We don't decrypt unkeyed mini allocator meta page, page_addr: %lu, type: %d\n", page_addr, type);
-      memcpy(plaintext_page, encrypted_page, page_size);
+      copy_unless_in_place(plaintext_page, encrypted_page, page_size);
       goto out;
    }
 
@@ -531,8 +592,8 @@ int decrypt_page_data(const char *encrypted_page,
          PAGE_TYPE_MINI_KEYED_META,
          version
       );
-      memcpy(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
-      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      copy_unless_in_place(plaintext_page, encrypted_page, HASH_SIZE + sizeof(uint64));
+      copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
       // sgx_printf("decrypt version %lu addr %lu\n", version, page_addr);
 
       goto out;
@@ -551,14 +612,14 @@ int decrypt_page_data(const char *encrypted_page,
          0
       );
       // copy the first HASH_SIZE bytes as is
-      memcpy(plaintext_page, encrypted_page, HASH_SIZE);
-      memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+      copy_unless_in_place(plaintext_page, encrypted_page, HASH_SIZE);
+      copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
 
       goto out;
    }
 
    ret = aes_gcm_decrypt(encrypted_page, page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE, tag, tag_len, plaintext_page, type, 0);
-   memcpy(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
+   copy_unless_in_place(plaintext_page + page_size - IV_SIZE, encrypted_page + page_size - IV_SIZE, IV_SIZE);
 out:
    return ret;
 }

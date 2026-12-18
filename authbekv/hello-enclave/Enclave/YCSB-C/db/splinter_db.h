@@ -28,6 +28,7 @@ public:
 
   void Init();
   void Close();
+  void WaitForBackgroundTasks();
 
   int Read(const std::string &table, const std::string &key,
            const std::vector<std::string> *fields,
@@ -54,4 +55,3 @@ private:
 } // ycsbc
 
 #endif // YCSB_C_SPLINTER_DB_H_
-

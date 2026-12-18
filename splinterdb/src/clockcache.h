@@ -144,7 +144,6 @@ struct clockcache {
    volatile struct {
       volatile uint64 free_hand;
       bool            enable_sync_get;
-      char *volatile  decrypt_buffer;
    } PLATFORM_CACHELINE_ALIGNED per_thread[MAX_THREADS];
 
    // Stats

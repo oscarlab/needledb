@@ -134,6 +134,11 @@ int authbekv_init() {
   return 0;
 }
 
+int authbekv_wait_for_background_tasks() {
+  splinterdb_wait_for_background_tasks(spl);
+  return 0;
+}
+
 int authbekv_close() {
   splinterdb_deregister_thread(spl);
 #ifdef SGX1_OPTIMIZED
