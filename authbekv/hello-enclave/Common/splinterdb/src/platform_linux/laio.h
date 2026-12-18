@@ -25,6 +25,10 @@ struct io_async_req {
    uint64         count;        // number of vector elements
    char*          encrypted_buffer;
    char**         req_data_ptr_arr; // array of pointers to data in clockcache
+   // Writeback buffers for IO_WRITEBACK_SCRATCH_PAGES pages, kept for the
+   // life of the request.
+   char*          writeback_encrypted_scratch;
+   char**         writeback_req_data_ptr_scratch;
    struct iovec   iovec[];      // vector with IO offsets and size
 };
 

@@ -2,6 +2,7 @@
 #define _SIG_H_
 
 #include "allocator.h"
+#include "needledb_transition.h"
 
 extern const char secret_key[10];
 
@@ -18,6 +19,46 @@ struct authbekv_btree_leaf {
 
 extern uint64_t hash_compute_count;
 extern uint64_t total_ns_compute_hash;
+
+#ifdef NEEDLEDB_MEASUREMENT
+extern uint64_t aes_gcm_read_invocations[NUM_PAGE_TYPES];
+extern uint64_t aes_gcm_read_bytes[NUM_PAGE_TYPES];
+extern uint64_t aes_gcm_read_cycles[NUM_PAGE_TYPES];
+extern uint64_t aes_gcm_write_invocations[NUM_PAGE_TYPES];
+extern uint64_t aes_gcm_write_bytes[NUM_PAGE_TYPES];
+extern uint64_t aes_gcm_write_cycles[NUM_PAGE_TYPES];
+
+static inline uint64_t
+needledb_cycles_begin(void)
+{
+   uint32 lo;
+   uint32 hi;
+
+   __asm__ __volatile__("lfence\n\t"
+                        "rdtsc\n\t"
+                        : "=a"(lo), "=d"(hi)
+                        :
+                        : "memory");
+   return ((uint64_t)hi << 32) | lo;
+}
+
+static inline uint64_t
+needledb_cycles_end(void)
+{
+   uint32 lo;
+   uint32 hi;
+   uint32 aux;
+
+   __asm__ __volatile__("rdtscp\n\t"
+                        "lfence\n\t"
+                        : "=a"(lo), "=d"(hi), "=c"(aux)
+                        :
+                        : "memory");
+   return ((uint64_t)hi << 32) | lo;
+}
+
+void needledb_measurement_set_tsc_hz(uint64_t tsc_hz);
+#endif
 
 void init_hash_counters();
 void print_hash_counters();

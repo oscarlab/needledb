@@ -1,0 +1,23 @@
+<!-- Experiments that include TWEEZER (ENCLAVE_PROFILE=tweezer), run under a
+     256 MiB EPC limit.  Please refer to the User's Guide for the explanation
+     of each field. -->
+<EnclaveConfiguration>
+  <ProdID>0</ProdID>
+  <ISVSVN>0</ISVSVN>
+  <StackMinSize>0x10000</StackMinSize>
+  <StackMaxSize>0x10000</StackMaxSize>
+  <!-- Keep the enclave heap fixed at 356 MiB. -->
+  <HeapMinSize>0x16400000</HeapMinSize>
+  <HeapInitSize>0x16400000</HeapInitSize>
+  <HeapMaxSize>0x16400000</HeapMaxSize>
+  <!-- This corresponds to the total num of threads,
+        including untrusted and trusted. 
+       If additional worker threads are created,
+        this needs modification as well -->
+  <!-- One setup thread plus as many as 16 YCSB threads need concurrent TCSs. -->
+  <TCSNum>20</TCSNum>
+  <TCSPolicy>1</TCSPolicy>
+  <DisableDebug>0</DisableDebug>
+  <MiscSelect>0</MiscSelect>
+  <MiscMask>0xFFFFFFFF</MiscMask>
+</EnclaveConfiguration>

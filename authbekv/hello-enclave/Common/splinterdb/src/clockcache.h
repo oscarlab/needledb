@@ -12,6 +12,7 @@
 
 #include "allocator.h"
 #include "cache.h"
+#include "needledb_measurement.h"
 #include "io.h"
 #include "task.h"
 #include "iceberg_table.h"
@@ -77,6 +78,9 @@ struct clockcache_entry {
    page_handle           page;
    volatile entry_status status;
    page_type             type;
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_record *measurement_owner;
+#endif
    // point to the signatue in the page
    char                  sig[HASH_SIZE];
 #ifdef RECORD_ACQUISITION_STACKS

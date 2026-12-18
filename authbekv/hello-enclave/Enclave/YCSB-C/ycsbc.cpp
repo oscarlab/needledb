@@ -15,6 +15,7 @@
 #include "core/client.h"
 #include "core/core_workload.h"
 #include "db/db_factory.h"
+#include "needledb_measurement.h"
 
 //#include "platform.h"
 
@@ -24,6 +25,7 @@
 extern "C" int sgx_printf(const char *fmt, ...);
 extern "C" int sig_warmup_thread_context(void);
 extern "C" void authbekv_sleep(int sec);
+#include "checkpoint.h"
 
 using namespace std;
 
@@ -316,6 +318,7 @@ int ycsb_test(const int argc, const char *argv[]) {
        */
       sgx_printf("# Load operations begin:\t %ld\n", record_count);
       authbekv_sleep(1);
+      needledb_measurement_load_begin();
       timer.Start();
 
       pthread_mutex_lock(&load_start_gate.mutex);
@@ -334,6 +337,7 @@ int ycsb_test(const int argc, const char *argv[]) {
       }
     }
     db->WaitForBackgroundTasks();
+    needledb_measurement_load_end();
     double load_duration = timer.End();
     sgx_printf("# Load operations end:\t %ld\n", record_count);
     authbekv_sleep(1);
@@ -374,6 +378,7 @@ int ycsb_test(const int argc, const char *argv[]) {
                workload.filename.c_str(),
                total_ops);
     authbekv_sleep(1);
+    needledb_measurement_load_begin();
     timer.Start();
     {
       //cerr << "# Transaction count:\t" << total_ops << endl;
@@ -407,6 +412,7 @@ int ycsb_test(const int argc, const char *argv[]) {
       }
     }
     db->WaitForBackgroundTasks();
+    needledb_measurement_load_end();
     double run_duration = timer.End();
 
     if (i + 1 == run_workloads.size()) {
@@ -460,6 +466,33 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
         exit(__LINE__);
       }
       props.SetProperty("dbname", argv[argindex]);
+      strncpy(checkpoint_db_id_global, argv[argindex], CHECKPOINT_DB_ID_MAX - 1);
+      checkpoint_db_id_global[CHECKPOINT_DB_ID_MAX - 1] = '\0';
+      argindex++;
+    } else if (strcmp(argv[argindex], "--dump-checkpoint") == 0) {
+      if (props["dbname"] != "authbekv") {
+        sgx_printf("Option --dump-checkpoint is only valid for NeedleDB\n");
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      checkpoint_dump_enabled = 1;
+      argindex++;
+    } else if (strcmp(argv[argindex], "--verify-checkpoint") == 0) {
+      if (props["dbname"] != "authbekv") {
+        sgx_printf("Option --verify-checkpoint is only valid for NeedleDB\n");
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      argindex++;
+      if (argindex >= argc) {
+        UsageMessage(argv[0]);
+        exit(__LINE__);
+      }
+      if (!checkpoint_parse_verify_blob(argv[argindex])) {
+        sgx_printf("Failed to parse --verify-checkpoint blob: %s\n", argv[argindex]);
+        exit(__LINE__);
+      }
+      checkpoint_verify_enabled = 1;
       argindex++;
     } else if (strcmp(argv[argindex], "-no-filter") == 0) {
       // this is splinterdb exclusive, assert that the db is splinterdb
@@ -472,7 +505,7 @@ void ParseCommandLine(int argc, const char *argv[], utils::Properties &props, Wo
       argindex++;
     } else if (strcmp(argv[argindex], "-authentication-debug-mode") == 0) {
       if (props["dbname"] != "authbekv") {
-        sgx_printf("Option -authentication-debug-mode is only valid for SplinterDB\n");
+        sgx_printf("Option -authentication-debug-mode is only valid for NeedleDB\n");
         UsageMessage(argv[0]);
         exit(__LINE__);
       }

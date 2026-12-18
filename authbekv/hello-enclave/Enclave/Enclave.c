@@ -84,11 +84,19 @@ void authbekv_sleep(int sec) {
 void sgx_printf_hex(const char* buf, int len) { ocall_print_hex(buf, len); }
 
 
-void dump_print(void) { platform_default_log("dump_print is called ...\n"); }
+void dump_print(void) {
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_measurement_record_ecall(NEEDLEDB_ECALL_DUMP_PRINT);
+#endif
+   platform_default_log("dump_print is called ...\n");
+}
 
 int ecall_laio_callback(uint64 handle_arr, unsigned long num_pages,
                         uint64 req_ptr, int page_size,
                         int is_read) {
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_measurement_record_ecall(NEEDLEDB_ECALL_LAIO_CALLBACK);
+#endif
    page_handle **handles = (page_handle **)handle_arr;
    io_async_req *req = (io_async_req *)req_ptr;
    int i = 0;
@@ -476,6 +484,7 @@ int sgx_test_main(int argc, const char *argv[]);
 int sgx_driver_test(int argc, const char *argv[]);
 int ycsb_test(const int argc, const char *argv[]);
 int ycsb_scan_test(const int argc, const char *argv[], const char *key_name);
+int filter_test(int argc, char *argv[]);
 
 int ecall_btree_basic_test(int total_inserts) {
 #if 0
@@ -490,12 +499,18 @@ int ecall_btree_basic_test(int total_inserts) {
 }
 
 int ecall_splinter_test(int argc, const char **argv, void *timer_) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTER_TEST);
+#endif
   int rc = 0;
   if (timer != NULL) {
     platform_assert(timer == timer_);
   } else {
     timer = timer_;
   }
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_set_tsc_hz(timer->tsc_hz);
+#endif
   platform_default_log("%s is called\n", __func__);
 
 #ifndef SGX1_OPTIMIZED
@@ -514,6 +529,15 @@ int ecall_splinter_test(int argc, const char **argv, void *timer_) {
      //rc = splinter_test_pthread(argc-1, &argv[1]);
   } else if (!strncmp(argv[1], "--splinter-test-pthread-ts", sizeof("--splinter-test-pthread-ts"))) {
      //rc = splinter_test_pthread_ts(argc-1, &argv[1]);
+  } else if (!strncmp(argv[1], "--maplet-bench", sizeof("--maplet-bench"))) {
+     // filter_test --perf: authenticated, then plain routing filters.
+     char *bench_argv[argc];
+     bench_argv[0] = "filter_test";
+     bench_argv[1] = "--perf";
+     for (int i = 2; i < argc; i++) {
+        bench_argv[i] = (char *)argv[i];
+     }
+     rc = filter_test(argc, bench_argv);
   } else if (!strncmp(argv[1], "--btree_test", sizeof("--btree_test"))) {
      const char *argv_new[] = {"btree_test"};
      rc = sgx_test_main(1, argv_new);
@@ -584,6 +608,9 @@ platform_heap_id          hid;
 clockcache                *untrusted_cache;
 
 int ecall_splinterdb_setup(void* splinterdb_cfg_, void* spl_, int preloaded, void* timer_, void* untrusted_cc_) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_SETUP);
+#endif
   platform_assert(platform_get_tid() == 0);
 
   memcpy(&splinterdb_cfg, splinterdb_cfg_, sizeof(splinterdb_config));
@@ -594,6 +621,9 @@ int ecall_splinterdb_setup(void* splinterdb_cfg_, void* spl_, int preloaded, voi
   } else {
     timer = timer_;
   }
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_set_tsc_hz(timer->tsc_hz);
+#endif
   platform_default_log("%s: timer=%p\n", __func__, timer);
 
   uint64 heap_capacity = 90 * MiB;
@@ -618,6 +648,9 @@ int ecall_splinterdb_setup(void* splinterdb_cfg_, void* spl_, int preloaded, voi
 }
 
 int ecall_splinterdb_teardown() {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_TEARDOWN);
+#endif
   platform_assert(platform_get_tid() == 0);
 
   splinterdb_close(spl);
@@ -625,12 +658,18 @@ int ecall_splinterdb_teardown() {
 }
 
 int ecall_splinterdb_init(uint64 *tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_INIT);
+#endif
   splinterdb_register_thread(spl);
   *tid = platform_get_tid();
   return SGX_SUCCESS;
 }
 
 int ecall_splinterdb_close(uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_CLOSE);
+#endif
   platform_set_tid(tid);
   platform_default_log("%s is called, tid=%lu\n", __func__, platform_get_tid());
   splinterdb_deregister_thread(spl);
@@ -638,6 +677,9 @@ int ecall_splinterdb_close(uint64 tid) {
 }
 
 int ecall_splinterdb_read(const char *data, int len, uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_READ);
+#endif
   platform_set_tid(tid);
 
   splinterdb_lookup_result  lookup_result;
@@ -653,6 +695,9 @@ int ecall_splinterdb_read(const char *data, int len, uint64 tid) {
 }
 
 int ecall_splinterdb_scan(const char *key, int size, int len, uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_SCAN);
+#endif
   platform_set_tid(tid);
   slice key_slice = slice_create(size, key);
 
@@ -675,6 +720,9 @@ int ecall_splinterdb_scan(const char *key, int size, int len, uint64 tid) {
 int ecall_splinterdb_update(const char *key, int keylen,
                             const char *val, int vallen,
                             uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_UPDATE);
+#endif
   platform_set_tid(tid);
   slice key_slice = slice_create(keylen, key);
   slice val_slice = slice_create(vallen, val);
@@ -685,6 +733,9 @@ int ecall_splinterdb_update(const char *key, int keylen,
 int ecall_splinterdb_insert(const char *key, int keylen,
                             const char *val, int vallen,
                             uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_INSERT);
+#endif
   //uint64 start = enclave_nanos();
   platform_set_tid(tid);
   slice key_slice = slice_create(keylen, key);
@@ -695,6 +746,9 @@ int ecall_splinterdb_insert(const char *key, int keylen,
 }
 
 int ecall_splinterdb_delete(const char *key, int keylen, uint64 tid) {
+#ifdef NEEDLEDB_MEASUREMENT
+  needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTERDB_DELETE);
+#endif
   platform_set_tid(tid);
   slice key_slice = slice_create(keylen, key);
   platform_assert(!splinterdb_delete(spl, key_slice));

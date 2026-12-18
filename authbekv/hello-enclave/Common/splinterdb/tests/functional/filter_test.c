@@ -17,6 +17,11 @@
 #include "cache.h"
 #include "clockcache.h"
 #include "util.h"
+#include "sig.h"
+#ifdef SGX_CODE
+#include "async.h"
+#include "Enclave_t.h"
+#endif
 
 #include "poison.h"
 
@@ -151,14 +156,25 @@ out:
 
 static platform_status
 test_filter_perf(cache           *cc,
+                 io_handle       *io,
                  routing_config  *cfg,
                  platform_heap_id hid,
                  uint64           num_fingerprints,
                  uint64           num_values,
-                 uint64           num_trees)
+                 uint64           num_trees,
+                 bool             authenticate)
 {
-   platform_default_log("filter_test: routing filter perf test started\n");
+   const char *mode = authenticate ? "authenticated" : "plain";
+   platform_default_log(
+      "filter_test: routing filter perf test started mode=%s\n", mode);
    platform_status rc = STATUS_OK;
+   routing_filter_set_authentication_enabled(authenticate);
+
+   // Give each mode the same empty-cache starting point. This setup is outside
+   // every timed region; the reported measurements match upstream filter_test.
+   cache_flush(cc);
+   io_cleanup_all(io);
+   cache_evict(cc, FALSE);
 
    const uint64 key_size = cfg->data_cfg->key_size;
    if (key_size < sizeof(uint64)) {
@@ -217,7 +233,9 @@ test_filter_perf(cache           *cc,
          uint64 found_values;
          rc = routing_filter_lookup(
             cc, cfg, &filter[k], key_slice, &found_values);
-         platform_assert_status_ok(rc);
+         if (!SUCCESS(rc)) {
+            goto out;
+         }
          if (!routing_filter_is_value_found(found_values, i / num_fingerprints))
          {
             platform_default_log(
@@ -227,9 +245,6 @@ test_filter_perf(cache           *cc,
                k,
                found_values);
 
-            routing_filter_lookup(
-               cc, cfg, &filter[k], key_slice, &found_values);
-            platform_assert(0);
             rc = STATUS_NOT_FOUND;
             goto out;
          }
@@ -249,7 +264,9 @@ test_filter_perf(cache           *cc,
          uint64 found_values;
          rc = routing_filter_lookup(
             cc, cfg, &filter[k], key_slice, &found_values);
-         platform_assert_status_ok(rc);
+         if (!SUCCESS(rc)) {
+            goto out;
+         }
          if (found_values) {
             false_positives++;
          }
@@ -266,8 +283,6 @@ test_filter_perf(cache           *cc,
                         FRACTION_ARGS(false_positive_rate),
                         num_trees);
 
-   cache_print_stats(Platform_default_log_handle, cc);
-
 out:
    for (uint64 i = 0; i < num_trees; i++) {
       routing_filter_zap(cc, &filter[i]);
@@ -276,6 +291,7 @@ out:
       platform_free(hid, fp_arr);
    }
    platform_free(hid, filter);
+   routing_filter_set_authentication_enabled(TRUE);
    return rc;
 }
 
@@ -284,7 +300,7 @@ usage(const char *argv0)
 {
    platform_error_log("Usage:\n"
                       "\t%s\n"
-                      "\t%s --perf\n",
+                      "\t%s --perf [--maplet-trees N]\n",
                       argv0,
                       argv0);
    config_usage();
@@ -304,10 +320,14 @@ filter_test(int argc, char *argv[])
    int                    config_argc;
    char                 **config_argv;
    bool                   run_perf_test;
+   uint64                 maplet_num_trees = 100;
    platform_status        rc;
    uint64                 seed;
    task_system           *ts;
    test_message_generator gen;
+#ifdef SGX_CODE
+   per_thread_request    *untrusted_request = NULL;
+#endif
 
    if (argc > 1 && strncmp(argv[1], "--perf", sizeof("--perf")) == 0) {
       run_perf_test = TRUE;
@@ -317,6 +337,26 @@ filter_test(int argc, char *argv[])
       run_perf_test = FALSE;
       config_argc   = argc - 1;
       config_argv   = argv + 1;
+   }
+
+   for (int i = 0; run_perf_test && i < config_argc; i++) {
+      if (strcmp(config_argv[i], "--maplet-trees") != 0) {
+         continue;
+      }
+      if (i + 1 >= config_argc) {
+         usage(argv[0]);
+         return -1;
+      }
+      if (!try_string_to_uint64(config_argv[i + 1], &maplet_num_trees)
+          || maplet_num_trees == 0) {
+         usage(argv[0]);
+         return -1;
+      }
+      for (int j = i; j + 2 < config_argc; j++) {
+         config_argv[j] = config_argv[j + 2];
+      }
+      config_argc -= 2;
+      i--;
    }
 
    // Create a heap for io, allocator, cache and splinter
@@ -355,6 +395,18 @@ filter_test(int argc, char *argv[])
       goto free_iohandle;
    }
 
+#ifdef SGX_CODE
+   sgx_status_t sgx_rc = ocall_register_thread((void **)&untrusted_request);
+   if (sgx_rc != SGX_SUCCESS || untrusted_request == NULL) {
+      platform_error_log("Failed to register maplet benchmark I/O thread\n");
+      rc = STATUS_IO_ERROR;
+      goto deinit_iohandle;
+   }
+   platform_set_tid_untrusted(untrusted_request->tid);
+   platform_set_request(untrusted_request);
+   platform_set_async_id(0);
+#endif
+
    uint8 num_bg_threads[NUM_TASK_TYPES] = {0}; // no bg threads
 
    rc = test_init_task_system(
@@ -389,12 +441,27 @@ filter_test(int argc, char *argv[])
 
    if (run_perf_test) {
       rc = test_filter_perf((cache *)cc,
+                            (io_handle *)io,
                             &cfg->filter_cfg,
                             hid,
                             max_tuples_per_memtable,
                             cfg->fanout,
-                            100);
-      platform_assert(SUCCESS(rc));
+                            maplet_num_trees,
+                            TRUE);
+      if (!SUCCESS(rc)) {
+         goto deinit_cache;
+      }
+      rc = test_filter_perf((cache *)cc,
+                            (io_handle *)io,
+                            &cfg->filter_cfg,
+                            hid,
+                            max_tuples_per_memtable,
+                            cfg->fanout,
+                            maplet_num_trees,
+                            FALSE);
+      if (!SUCCESS(rc)) {
+         goto deinit_cache;
+      }
    } else {
       rc = test_filter_basic((cache *)cc,
                              &cfg->filter_cfg,
@@ -416,15 +483,22 @@ filter_test(int argc, char *argv[])
       platform_assert(SUCCESS(rc));
    }
 
+deinit_cache:
    clockcache_deinit(cc);
    platform_free(hid, cc);
    rc_allocator_deinit(&al);
    test_deinit_task_system(hid, ts);
 deinit_iohandle:
+#ifdef SGX_CODE
+   if (untrusted_request != NULL) {
+      ocall_deregister_thread(untrusted_request);
+      platform_set_request(NULL);
+   }
+#endif
    io_handle_deinit(io);
 free_iohandle:
    platform_free(hid, io);
-   r = 0;
+   r = SUCCESS(rc) ? 0 : -1;
 cleanup:
    platform_free(hid, cfg);
    platform_heap_destroy(&hh);

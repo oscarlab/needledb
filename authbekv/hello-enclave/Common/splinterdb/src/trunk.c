@@ -13,12 +13,14 @@
 #include "btree.h"
 #include "memtable.h"
 #include "routing_filter.h"
+#include "needledb_measurement.h"
 #include "shard_log.h"
 #include "merge.h"
 #include "task.h"
 #include "util.h"
 #include "srq.h"
 #include "sig.h"
+#include "checkpoint.h"
 
 #include "poison.h"
 
@@ -597,6 +599,9 @@ struct trunk_compact_bundle_req {
    uint64                tuples_reclaimed;
    uint64                kv_bytes_reclaimed;
    uint32               *fp_arr;
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_record *measurement;
+#endif
 };
 
 // an iterator which skips masked pivots
@@ -3587,6 +3592,10 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
                                         const threadid tid)
 {
    timestamp comp_start = platform_get_timestamp();
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_record *measurement = needledb_compaction_begin(
+      TRUNK_COMPACTION_TYPE_MEMTABLE, 0);
+#endif
 
    memtable *mt = trunk_get_memtable(spl, generation);
 
@@ -3645,6 +3654,9 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
    }
 
    cmt->req         = TYPED_ZALLOC(spl->heap_id, cmt->req);
+#ifdef NEEDLEDB_MEASUREMENT
+   cmt->req->measurement = measurement;
+#endif
    cmt->req->spl    = spl;
    cmt->req->fp_arr = req.fingerprint_arr;
    cmt->req->type   = TRUNK_COMPACTION_TYPE_MEMTABLE;
@@ -3674,6 +3686,13 @@ trunk_memtable_compact_and_build_filter(trunk_handle  *spl,
 
    btree_pack_req_deinit(&req, spl->heap_id);
    cmt->req->fp_arr = dup_fp_arr;
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_set_input(
+      measurement, req.num_tuples, req.key_bytes + req.message_bytes);
+   needledb_compaction_set_output(
+      measurement, req.num_tuples, req.key_bytes + req.message_bytes);
+   needledb_compaction_pause(measurement);
+#endif
    if (spl->cfg.use_stats) {
       uint64 comp_time = platform_timestamp_elapsed(comp_start);
       spl->stats[tid].root_compaction_time_ns += comp_time;
@@ -4419,6 +4438,12 @@ trunk_bundle_build_filters(void *arg, void *scratch)
 {
    trunk_compact_bundle_req *compact_req = (trunk_compact_bundle_req *)arg;
    trunk_handle             *spl         = compact_req->spl;
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_record *measurement = compact_req->measurement;
+   needledb_compaction_status measurement_status =
+      NEEDLEDB_COMPACTION_COMPLETED;
+   needledb_compaction_resume(measurement);
+#endif
 
    cache_assert_me_no_refs(spl->cc);
 
@@ -4459,6 +4484,9 @@ trunk_bundle_build_filters(void *arg, void *scratch)
       if (trunk_build_filter_should_abort(compact_req, node)) {
          trunk_log_stream_if_enabled(spl, &stream, "leaf split, aborting\n");
          trunk_node_unget(spl, &node);
+#ifdef NEEDLEDB_MEASUREMENT
+         measurement_status = NEEDLEDB_COMPACTION_ABORTED;
+#endif
          goto out;
       }
       if (trunk_build_filter_should_skip(compact_req, node)) {
@@ -4468,6 +4496,9 @@ trunk_bundle_build_filters(void *arg, void *scratch)
       }
 
       if (trunk_build_filter_should_reenqueue(compact_req, node)) {
+#ifdef NEEDLEDB_MEASUREMENT
+         needledb_compaction_pause(measurement);
+#endif
          task_enqueue(spl->ts,
                       TASK_TYPE_NORMAL,
                       trunk_bundle_build_filters,
@@ -4609,6 +4640,9 @@ out:
    trunk_set_root_ref(spl, &new_root_ref);
    platform_free(spl->heap_id, compact_req->fp_arr);
    platform_free(spl->heap_id, compact_req);
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_finish(measurement, measurement_status);
+#endif
    trunk_maybe_reclaim_space(spl);
    trunk_update_unlock(spl);
    cache_assert_me_no_refs(spl->cc);
@@ -5340,6 +5374,21 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
    compact_bundle_scratch          *scratch = &task_scratch->compact_bundle;
    trunk_handle                    *spl     = req->spl;
    __attribute__((unused)) threadid tid;
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_record *measurement = needledb_compaction_begin(
+      req->type, req->height);
+   req->measurement = measurement;
+   needledb_measurement_heap_adopt(req, sizeof(*req), measurement);
+   uint64 measurement_input_tuples = 0;
+   uint64 measurement_input_bytes = 0;
+   for (uint32 pos = 0; pos < TRUNK_MAX_PIVOTS; pos++) {
+      measurement_input_tuples += req->input_pivot_tuple_count[pos];
+      measurement_input_bytes += req->input_pivot_kv_byte_count[pos];
+   }
+   needledb_compaction_set_input(measurement,
+                                  measurement_input_tuples,
+                                  measurement_input_bytes);
+#endif
 
    cache_assert_me_no_refs(spl->cc);
 
@@ -5432,6 +5481,10 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             req->height,
             req->bundle_no);
          platform_free(spl->heap_id, req);
+#ifdef NEEDLEDB_MEASUREMENT
+         needledb_compaction_finish(measurement,
+                                     NEEDLEDB_COMPACTION_ABORTED);
+#endif
          if (spl->cfg.use_stats) {
             spl->stats[tid].compactions_aborted_leaf_split[height]++;
             spl->stats[tid].compaction_time_wasted_ns[height] +=
@@ -5468,6 +5521,9 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
          req->height,
          req->bundle_no);
       platform_free(spl->heap_id, req);
+#ifdef NEEDLEDB_MEASUREMENT
+      needledb_compaction_finish(measurement, NEEDLEDB_COMPACTION_ABORTED);
+#endif
       if (spl->cfg.use_stats) {
          spl->stats[tid].compactions_aborted_flushed[height]++;
          spl->stats[tid].compaction_time_wasted_ns[height] +=
@@ -5574,6 +5630,11 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
       pack_start = platform_get_timestamp();
    }
    btree_pack(&pack_req);
+#ifdef NEEDLEDB_MEASUREMENT
+   needledb_compaction_set_output(measurement,
+                                   pack_req.num_tuples,
+                                   pack_req.key_bytes + pack_req.message_bytes);
+#endif
    if (spl->cfg.use_stats) {
       spl->stats[tid].compaction_pack_time_ns[height] +=
          platform_timestamp_elapsed(pack_start);
@@ -5761,6 +5822,10 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
             }
             platform_free(spl->heap_id, req->fp_arr);
             platform_free(spl->heap_id, req);
+#ifdef NEEDLEDB_MEASUREMENT
+            needledb_compaction_finish(measurement,
+                                        NEEDLEDB_COMPACTION_DISCARDED);
+#endif
             // FIXME: release the node in node_path
             // Use the old_new_root_addr for new_root_addr
             new_root_ref = old_new_root_ref;
@@ -5860,6 +5925,12 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
       }
       platform_free(spl->heap_id, req->fp_arr);
       platform_free(spl->heap_id, req);
+#ifdef NEEDLEDB_MEASUREMENT
+      needledb_compaction_finish(
+         measurement,
+         pack_req.num_tuples == 0 ? NEEDLEDB_COMPACTION_EMPTY
+                                  : NEEDLEDB_COMPACTION_DISCARDED);
+#endif
    } else {
       if (spl->cfg.use_stats) {
          compaction_start = platform_timestamp_elapsed(compaction_start);
@@ -5879,6 +5950,9 @@ trunk_compact_bundle(void *arg, void *scratch_buf)
                     slice_create(trunk_key_size(spl), req->end_key)),
          req->height,
          req->bundle_no);
+#ifdef NEEDLEDB_MEASUREMENT
+      needledb_compaction_pause(measurement);
+#endif
       task_enqueue(
          spl->ts, TASK_TYPE_NORMAL, trunk_bundle_build_filters, req, TRUE);
    }
@@ -8176,6 +8250,13 @@ trunk_mount(trunk_config     *cfg,
          meta_tail        = super->meta_tail;
          latest_timestamp = super->timestamp;
       }
+      if (checkpoint_verify_enabled) {
+         if (!checkpoint_verify_at_mount(
+                spl->cc, super->root_ref.hash, super->log_addr, super->previous_log_magic)) {
+            platform_default_log("checkpoint verify failed: rollback detected");
+            platform_assert(0);
+         }
+      }
       trunk_release_super_block(spl, super_page);
    }
    if (spl->root_ref.addr == 0) {
@@ -8377,6 +8458,9 @@ trunk_dismount(trunk_handle *spl)
 
    trunk_set_super_block(spl, FALSE, TRUE, FALSE);
 
+   if (checkpoint_dump_enabled) {
+      checkpoint_dump(spl);
+   }
 
    // destroy trunk update lock
    platform_mutex_destroy(&spl->update_lock);

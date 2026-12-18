@@ -22,6 +22,7 @@
 #include "btree_private.h"
 #include "shard_log.h"
 #include "sig.h"
+#include "needledb_measurement.h"
 #include "poison.h"
 
 const char *BUILD_VERSION = "splinterdb_build_version " GIT_VERSION;
@@ -664,6 +665,10 @@ splinterdb_insert(const splinterdb *kvsb, slice key, slice value)
   cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
    message msg = message_create(MESSAGE_TYPE_INSERT, value);
    int rv = splinterdb_insert_message(kvsb, key, msg);
+   if (rv == 0) {
+      needledb_measurement_record_load_bytes(slice_length(key)
+                                              + slice_length(value));
+   }
    cache_assert_me_no_refs((cache *) &kvsb->cache_handle);
    return rv;
 }
@@ -808,6 +813,7 @@ splinterdb_iterator_init(const splinterdb     *kvs,      // IN
       platform_error_log("TYPED_MALLOC error\n");
       return platform_status_to_int(STATUS_NO_MEMORY);
    }
+   ZERO_CONTENTS(it);
    it->last_rc = STATUS_OK;
 
    trunk_range_iterator *range_itor = &(it->sri);

@@ -58,6 +58,20 @@ typedef struct ONDISK routing_filter {
    uint32 value_size;
 } routing_filter;
 
+/* Benchmark-only runtime switch; production defaults to authenticated. */
+void
+routing_filter_set_authentication_enabled(bool enabled);
+
+bool
+routing_filter_authentication_enabled(void);
+
+void
+routing_filter_benchmark_reset_page_counts(void);
+
+void
+routing_filter_benchmark_get_page_counts(uint64 *index_pages,
+                                          uint64 *filter_pages);
+
 struct routing_async_ctxt;
 typedef void (*routing_async_cb)(struct routing_async_ctxt *ctxt);
 

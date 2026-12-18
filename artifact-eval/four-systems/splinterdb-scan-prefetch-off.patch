@@ -1,0 +1,16 @@
+diff --git a/src/core.c b/src/core.c
+index 804673e..9024a29 100644
+--- a/src/core.c
++++ b/src/core.c
+@@ -947,10 +947,7 @@ core_range_iterator_init(core_handle         *spl,
+       btree_iterator *btree_itor  = &range_itor->btree_itor[branch_no];
+       uint64          branch_addr = range_itor->branch[branch_no].addr;
+       if (range_itor->compacted[branch_no]) {
+-         bool32 do_prefetch =
+-            range_itor->compacted[branch_no] && num_tuples > CORE_PREFETCH_MIN
+-               ? TRUE
+-               : FALSE;
++         bool32 do_prefetch = FALSE;
+          core_branch_iterator_init(spl,
+                                    btree_itor,
+                                    branch_addr,

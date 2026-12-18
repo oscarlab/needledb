@@ -1,5 +1,14 @@
 app
+app.*
 *.so
 results
 rocksdb.db
 splinterdb.db
+# Output of the integrity tests (auth_script/)
+authbekv.db
+authbekv.db.rollback_old
+result.txt
+tmp.log
+test_scan.log
+rollback_*.log
+rollback_*.ledger

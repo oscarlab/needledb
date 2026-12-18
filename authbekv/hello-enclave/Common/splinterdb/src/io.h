@@ -11,6 +11,7 @@
 #define __IO_H
 
 #include "platform.h"
+#include "needledb_measurement.h"
 
 typedef struct io_handle    io_handle;
 typedef struct io_async_req io_async_req;
@@ -28,6 +29,13 @@ typedef struct io_config {
    int    flags;
    uint32 perms;
 } io_config;
+
+/*
+ * Each async request owns encryption buffers for this many pages, allocated
+ * once by io_handle_init, so writeback does not allocate for every write.
+ * The clockcache writes at most this many pages with one async request.
+ */
+#define IO_WRITEBACK_SCRATCH_PAGES 4
 
 typedef void (*io_callback_fn)(void           *metadata,
                                struct iovec   *iovec,
@@ -96,13 +104,17 @@ io_handle_deinit(platform_io_handle *ioh);
 static inline platform_status
 io_read(io_handle *io, void *buf, uint64 bytes, uint64 addr)
 {
-   return io->ops->read(io, buf, bytes, addr);
+   platform_status status = io->ops->read(io, buf, bytes, addr);
+   needledb_measurement_record_io_read(bytes);
+   return status;
 }
 
 static inline platform_status
 io_write(io_handle *io, void *buf, uint64 bytes, uint64 addr)
 {
-   return io->ops->write(io, buf, bytes, addr);
+   platform_status status = io->ops->write(io, buf, bytes, addr);
+   needledb_measurement_record_io_write(bytes);
+   return status;
 }
 
 static inline io_async_req *

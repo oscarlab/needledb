@@ -1,0 +1,35 @@
+#ifndef NEEDLEDB_TRANSITION_H
+#define NEEDLEDB_TRANSITION_H
+
+#ifdef NEEDLEDB_MEASUREMENT
+#define NEEDLEDB_NUM_ECALLS 14
+// Must match the order of untrusted functions edger8r generates for Enclave.edl.
+#define NEEDLEDB_NUM_OCALLS 31
+
+typedef enum needledb_ecall_id {
+   NEEDLEDB_ECALL_LAIO_CALLBACK = 0,
+   NEEDLEDB_ECALL_SPLINTER_TEST,
+   NEEDLEDB_ECALL_DUMP_PRINT,
+   NEEDLEDB_ECALL_SPLINTERDB_SETUP,
+   NEEDLEDB_ECALL_SPLINTERDB_TEARDOWN,
+   NEEDLEDB_ECALL_SPLINTERDB_INIT,
+   NEEDLEDB_ECALL_SPLINTERDB_CLOSE,
+   NEEDLEDB_ECALL_SPLINTERDB_READ,
+   NEEDLEDB_ECALL_SPLINTERDB_SCAN,
+   NEEDLEDB_ECALL_SPLINTERDB_UPDATE,
+   NEEDLEDB_ECALL_SPLINTERDB_INSERT,
+   NEEDLEDB_ECALL_SPLINTERDB_DELETE,
+   NEEDLEDB_ECALL_SEAL,
+   NEEDLEDB_ECALL_UNSEAL,
+} needledb_ecall_id;
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void needledb_measurement_record_ecall(needledb_ecall_id id);
+#ifdef __cplusplus
+}
+#endif
+#endif
+
+#endif

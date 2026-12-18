@@ -29,6 +29,9 @@ struct timer_dev
      */
     uint64_t init_walltime_sec;
     uint64_t init_walltime_nsec;
+
+    /* Host-calibrated invariant TSC frequency; measurements remain in cycles. */
+    uint64_t tsc_hz;
 };
 
 uint64_t sgx_host_nanos();

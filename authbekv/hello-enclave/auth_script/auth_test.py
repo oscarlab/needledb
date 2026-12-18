@@ -26,6 +26,7 @@ class PositionStrategy(Enum):
     FILTER_PAGE = 'filter'         # Find position by analyzing filter page access
     SUPERBLOCK = 'superblock'      # Superblock region
     LOG_PAGE = 'log_page'         # Log page region (extract from creation output)
+    ROLLBACK = 'rollback'          # External checkpoint rollback test
     MANUAL = 'manual'              # Manually specified position
 
 
@@ -42,6 +43,7 @@ class AuthBEKVTester:
         self.scan_log = "test_scan.log"
         self.result_file = "result.txt"
         self.authentication_debug_mode = True
+        self.rollback_scenario = "both"
         
         # Default test parameters
         self.test_key = "sundry"
@@ -72,7 +74,12 @@ class AuthBEKVTester:
                                'filter (requires --key), '
                                'superblock, '
                                'log_page (extracts from creation log), '
+                               'rollback (delegates to test_rollback_auth.sh), '
                                'or manual')
+
+        parser.add_argument('--rollback-scenario', choices=['failure', 'success', 'both'],
+                          default=self.rollback_scenario,
+                          help=f'Rollback test scenario (default: {self.rollback_scenario})')
         
         parser.add_argument('--position', type=int,
                           help='Manual position to corrupt (for manual strategy)')
@@ -111,6 +118,7 @@ class AuthBEKVTester:
         self.test_key = args.test_key
         self.strategy = PositionStrategy(args.strategy)
         self.position_range = (args.min_pos, args.max_pos)
+        self.rollback_scenario = args.rollback_scenario
         
         # Update database parameters
         self.db_params["threads"] = args.threads
@@ -130,6 +138,15 @@ class AuthBEKVTester:
         self.superblock_size = args.superblock_size
         
         return args
+
+    def run_rollback_test(self):
+        """Run the checkpoint rollback workflow."""
+        script = self.script_dir / "test_rollback_auth.sh"
+        command = [str(script), self.rollback_scenario]
+        print(f"Running: {' '.join(command)}")
+        result = subprocess.run(command)
+        if result.returncode != 0:
+            sys.exit(result.returncode)
 
     def run_command(self, command, output_file=None, check=True):
 
@@ -427,6 +444,11 @@ class AuthBEKVTester:
     def run(self):
         """Run the complete test workflow."""
         self.parse_args()
+
+        if self.strategy == PositionStrategy.ROLLBACK:
+            self.run_rollback_test()
+            return
+
         self.clean_previous_runs()
         self.create_database()
         

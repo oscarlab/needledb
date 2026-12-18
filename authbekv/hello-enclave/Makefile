@@ -6,6 +6,8 @@ SGX_ARCH ?= x64
 SGX_DEBUG ?= 1
 # Enable SGX1-optimized build: Two-level caches, OCALL/ECALL based I/O.
 SGX1_OPTIMIZED ?= 0
+# Build with NeedleDB's measurement counters (crypto and filter experiments).
+NEEDLEDB_MEASUREMENT ?= 0
 # The enclave's YCSB-C fills values from a corpus that compresses to about
 # half its size, like db_bench's values (Enclave/YCSB-C/core/
 # compressible_value_corpus.h). Set to 0 for YCSB-C's original values, a
@@ -44,6 +46,22 @@ else
 endif
 
 SGX_COMMON_CFLAGS += -Ofast -g
+# Enclave profile. Run "make clean" after changing it.
+#   default  8 GiB heap, 20 TCS, 16 workers: experiments without an EPC limit
+#   tweezer  356 MiB heap, 20 TCS, 16 workers: experiments that include
+#            TWEEZER and run under a 256 MiB EPC limit
+#   epc      356 MiB heap, 5 TCS, 4 workers: the EPC-pressure sweep
+ENCLAVE_PROFILE ?= default
+ifeq ($(ENCLAVE_PROFILE),epc)
+SGX_COMMON_CFLAGS += -DNEEDLEDB_EPC_PROFILE
+else ifeq ($(ENCLAVE_PROFILE),tweezer)
+SGX_COMMON_CFLAGS += -DNEEDLEDB_TWEEZER_PROFILE
+else ifneq ($(ENCLAVE_PROFILE),default)
+$(error ENCLAVE_PROFILE must be default, tweezer or epc)
+endif
+ifeq ($(NEEDLEDB_MEASUREMENT),1)
+SGX_COMMON_CFLAGS += -DNEEDLEDB_MEASUREMENT
+endif
 ifeq ($(SGX1_OPTIMIZED),1)
 SGX_COMMON_CFLAGS += -DSGX1_OPTIMIZED
 endif
@@ -158,6 +176,7 @@ Enclave_Include_Paths := -include "tsgxsslio.h" \
         -I/usr/lib/gcc/x86_64-linux-gnu/7/include \
 	-ICommon/async \
 	-ICommon/lockfree_queue \
+	-ICommon/splinterdb/src \
 	-IEnclave/src \
         -IEnclave/include \
         -IEnclave/tests \
@@ -191,6 +210,7 @@ Enclave_C_Files := Enclave/src/clockcache.c \
         Enclave/enclave_timer.c \
         Enclave/qsort_r.c \
         Enclave/src/trunk.c \
+        Enclave/src/checkpoint.c \
         Enclave/tests/unit/btree_test.c \
         Enclave/tests/unit/btree_test_common.c \
         Enclave/tests/unit/writable_buffer_test.c \
@@ -239,12 +259,19 @@ Enclave_Link_Flags := $(SGX_COMMON_CFLAGS) -Wl,--no-undefined -nostdlib -nodefau
 	-Wl,--defsym,__ImageBase=0
 	# -Wl,--version-script=Enclave/Enclave.lds
 
+ifeq ($(NEEDLEDB_MEASUREMENT),1)
+Enclave_Link_Flags += -Wl,--wrap=sgx_ocall
+endif
+
 Enclave_Cpp_Objects := $(Enclave_Cpp_Files:.cpp=.o)
 Enclave_C_Objects := $(Enclave_C_Files:.c=.o)
 
 Enclave_Name := enclave.so
 Signed_Enclave_Name := enclave.signed.so
 Enclave_Config_File := Enclave/Enclave.config.xml
+ifneq ($(ENCLAVE_PROFILE),default)
+Enclave_Config_File := Enclave/Enclave.$(ENCLAVE_PROFILE).config.xml
+endif
 
 ifeq ($(SGX_MODE), HW)
 ifneq ($(SGX_DEBUG), 1)
@@ -268,6 +295,7 @@ ifneq ($(Build_Mode), HW_RELEASE)
 	@$(CURDIR)/$(App_Name)
 	@echo "RUN  =>  $(App_Name) [$(SGX_MODE)|$(SGX_ARCH), OK]"
 endif
+
 #
 ######## App Objects ########
 
@@ -326,6 +354,8 @@ Enclave/src/clockcache.c:
 Enclave/src/iceberg_table.c:
 	@echo "GEN  =>  $@"
 Enclave/src/trunk.c:
+	@echo "GEN  =>  $@"
+Enclave/src/checkpoint.c:
 	@echo "GEN  =>  $@"
 Enclave/test/unit/btree_test.c:
 	@echo "GEN  =>  $@"
@@ -440,6 +470,9 @@ Enclave/src/iceberg_table.o: Enclave/src/iceberg_table.c
 	@echo "CC   <=  $<"
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 Enclave/src/trunk.o: Enclave/src/trunk.c
+	@echo "CC   <=  $<"
+	@$(CC) $(Enclave_C_Flags) -c $< -o $@
+Enclave/src/checkpoint.o: Enclave/src/checkpoint.c
 	@echo "CC   <=  $<"
 	@$(CC) $(Enclave_C_Flags) -c $< -o $@
 Enclave/tests/unit/btree_test.o: Enclave/tests/unit/btree_test.c
@@ -574,7 +607,7 @@ $(Enclave_Name): Enclave/Enclave_t.o $(Enclave_C_Objects) $(Enclave_Cpp_Objects)
 	@$(CXX) $^ -o $@ $(Enclave_Link_Flags)
 	@echo "LINK =>  $@"
 
-$(Signed_Enclave_Name): $(Enclave_Name)
+$(Signed_Enclave_Name): $(Enclave_Name) $(Enclave_Config_File)
 	@$(SGX_ENCLAVE_SIGNER) sign -key Enclave/Enclave_private.pem -enclave $(Enclave_Name) -out $@ -config $(Enclave_Config_File)
 	@echo "SIGN =>  $@"
 

@@ -1,6 +1,10 @@
 #include "sgx_tcrypto.h"
 #include "openssl/evp.h"
 #include "sig.h"
+#include "needledb_measurement.h"
+#ifdef NEEDLEDB_MEASUREMENT
+#include <sgx_edger8r.h>
+#endif
 #include "platform.h"
 #include "ref.h"
 
@@ -16,6 +20,778 @@ uint64 hash_compute_log_count;
 uint64 hash_compute_filter_count;
 uint64 hash_compute_cow_btree_pack_count;
 uint64 total_ns_compute_hash;
+
+#ifdef NEEDLEDB_MEASUREMENT
+uint64 aes_gcm_read_invocations[NUM_PAGE_TYPES];
+uint64 aes_gcm_read_bytes[NUM_PAGE_TYPES];
+uint64 aes_gcm_read_cycles[NUM_PAGE_TYPES];
+uint64 aes_gcm_write_invocations[NUM_PAGE_TYPES];
+uint64 aes_gcm_write_bytes[NUM_PAGE_TYPES];
+uint64 aes_gcm_write_cycles[NUM_PAGE_TYPES];
+static uint64 needledb_ecall_invocations[NEEDLEDB_NUM_ECALLS];
+static uint64 needledb_ocall_invocations[NEEDLEDB_NUM_OCALLS];
+static uint64 needledb_tsc_hz;
+
+static const char *const needledb_ecall_names[NEEDLEDB_NUM_ECALLS] = {
+   "ecall_laio_callback",
+   "ecall_splinter_test",
+   "dump_print",
+   "ecall_splinterdb_setup",
+   "ecall_splinterdb_teardown",
+   "ecall_splinterdb_init",
+   "ecall_splinterdb_close",
+   "ecall_splinterdb_read",
+   "ecall_splinterdb_scan",
+   "ecall_splinterdb_update",
+   "ecall_splinterdb_insert",
+   "ecall_splinterdb_delete",
+   "seal",
+   "unseal",
+};
+
+static const char *const needledb_ocall_names[NEEDLEDB_NUM_OCALLS] = {
+   "ocall_print",
+   "ocall_platform_get_real_time",
+   "ocall_print_hex",
+   "ocall_open",
+   "ocall_close",
+   "ocall_pread",
+   "ocall_pwrite",
+   "ocall_malloc",
+   "ocall_free",
+   "ocall_host_nanos",
+   "ocall_io_setup",
+   "ocall_io_destroy",
+   "ocall_get_untrusted_ptr",
+   "ocall_register_thread",
+   "ocall_deregister_thread",
+   "ocall_pread_buffer_setup",
+   "ocall_pread_buffer_destroy",
+   "ocall_fs_read_async",
+   "ocall_fs_write_async",
+   "ocall_laio_cleanup",
+   "ocall_laio_cleanup_all",
+   "ocall_sleep",
+   "sgx_oc_cpuidex",
+   "sgx_thread_wait_untrusted_event_ocall",
+   "sgx_thread_set_untrusted_event_ocall",
+   "sgx_thread_setwait_untrusted_events_ocall",
+   "sgx_thread_set_multiple_untrusted_events_ocall",
+   "pthread_wait_timeout_ocall",
+   "pthread_create_ocall",
+   "pthread_wakeup_ocall",
+   "u_sgxssl_ftime",
+};
+
+#define NEEDLEDB_MAX_COMPACTION_RECORDS 1024
+#define NEEDLEDB_HEAP_TABLE_SIZE         16384
+#define NEEDLEDB_HEAP_TOMBSTONE          ((void *)1)
+
+struct needledb_compaction_record {
+   uint64 id;
+   uint32 type;
+   uint16 height;
+   uint16 status;
+   uint32 finished;
+   uint64 start_cycles;
+   uint64 active_start_cycles;
+   uint64 active_cycles;
+   uint64 wall_cycles;
+   uint64 input_tuples;
+   uint64 input_bytes;
+   uint64 output_tuples;
+   uint64 output_bytes;
+   uint64 heap_allocated_bytes;
+   uint64 heap_live_bytes;
+   uint64 heap_peak_bytes;
+   uint64 served_pages[NUM_PAGE_TYPES];
+   uint64 hit_pages[NUM_PAGE_TYPES];
+   uint64 demand_miss_pages[NUM_PAGE_TYPES];
+   uint64 prefetch_read_pages[NUM_PAGE_TYPES];
+   uint64 allocated_pages[NUM_PAGE_TYPES];
+   uint64 written_pages[NUM_PAGE_TYPES];
+   uint64 physical_read_bytes;
+   uint64 physical_write_bytes;
+};
+
+typedef struct needledb_heap_entry {
+   void                         *ptr;
+   uint64                        bytes;
+   needledb_compaction_record   *record;
+} needledb_heap_entry;
+
+static needledb_compaction_record needledb_compaction_records[
+   NEEDLEDB_MAX_COMPACTION_RECORDS];
+static needledb_heap_entry needledb_heap_table[NEEDLEDB_HEAP_TABLE_SIZE];
+static uint64 needledb_compaction_record_count;
+static uint64 needledb_compaction_records_dropped;
+static uint64 needledb_heap_table_overflows;
+static uint64 needledb_load_logical_bytes;
+static uint64 needledb_total_io_read_bytes;
+static uint64 needledb_total_io_write_bytes;
+static uint64 needledb_compaction_heap_live_bytes;
+static uint64 needledb_compaction_heap_peak_bytes;
+static uint32 needledb_heap_table_lock;
+static uint32 needledb_measurement_active;
+static __thread needledb_compaction_record *needledb_current_compaction;
+
+static inline void
+needledb_update_max(uint64 *maximum, uint64 value)
+{
+   uint64 previous = __atomic_load_n(maximum, __ATOMIC_RELAXED);
+   while (value > previous
+          && !__atomic_compare_exchange_n(maximum,
+                                          &previous,
+                                          value,
+                                          FALSE,
+                                          __ATOMIC_RELAXED,
+                                          __ATOMIC_RELAXED))
+   {}
+}
+
+static inline bool
+needledb_page_type_valid(uint32 type)
+{
+   return type >= PAGE_TYPE_FIRST && type < NUM_PAGE_TYPES;
+}
+
+static inline void
+needledb_heap_lock(void)
+{
+   while (__sync_lock_test_and_set(&needledb_heap_table_lock, 1)) {
+      while (__atomic_load_n(&needledb_heap_table_lock, __ATOMIC_RELAXED)) {}
+   }
+}
+
+static inline void
+needledb_heap_unlock(void)
+{
+   __sync_lock_release(&needledb_heap_table_lock);
+}
+
+static inline uint64
+needledb_heap_hash(void *ptr)
+{
+   return (((uintptr_t)ptr) >> 6) % NEEDLEDB_HEAP_TABLE_SIZE;
+}
+
+static inline bool
+aes_gcm_measurement_type_is_valid(page_type type)
+{
+   return type >= PAGE_TYPE_FIRST && type < NUM_PAGE_TYPES;
+}
+
+static inline void
+aes_gcm_measurement_add(uint64   invocations[NUM_PAGE_TYPES],
+                        uint64   bytes[NUM_PAGE_TYPES],
+                        uint64   cycles[NUM_PAGE_TYPES],
+                        page_type type,
+                        uint64    byte_count,
+                        uint64    elapsed_cycles)
+{
+   if (!__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)
+       || !aes_gcm_measurement_type_is_valid(type)) {
+      return;
+   }
+
+   __atomic_fetch_add(&invocations[type], 1, __ATOMIC_RELAXED);
+   __atomic_fetch_add(&bytes[type], byte_count, __ATOMIC_RELAXED);
+   __atomic_fetch_add(&cycles[type], elapsed_cycles, __ATOMIC_RELAXED);
+}
+
+void
+needledb_measurement_set_tsc_hz(uint64 tsc_hz)
+{
+   needledb_tsc_hz = tsc_hz;
+}
+
+void
+needledb_measurement_record_ecall(needledb_ecall_id id)
+{
+   if (__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)
+       && (uint32)id < NEEDLEDB_NUM_ECALLS) {
+      __atomic_fetch_add(&needledb_ecall_invocations[id], 1,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+extern sgx_status_t SGXAPI
+__real_sgx_ocall(const unsigned int index, void *ms);
+
+sgx_status_t SGXAPI
+__wrap_sgx_ocall(const unsigned int index, void *ms)
+{
+   if (__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)
+       && index < NEEDLEDB_NUM_OCALLS) {
+      __atomic_fetch_add(&needledb_ocall_invocations[index], 1,
+                         __ATOMIC_RELAXED);
+   }
+   return __real_sgx_ocall(index, ms);
+}
+
+void
+needledb_measurement_reset(void)
+{
+   needledb_current_compaction = NULL;
+   __atomic_store_n(&needledb_measurement_active, FALSE, __ATOMIC_RELEASE);
+   memset(needledb_compaction_records, 0,
+          sizeof(needledb_compaction_records));
+   memset(needledb_heap_table, 0, sizeof(needledb_heap_table));
+   needledb_compaction_record_count = 0;
+   needledb_compaction_records_dropped = 0;
+   needledb_heap_table_overflows = 0;
+   needledb_load_logical_bytes = 0;
+   needledb_total_io_read_bytes = 0;
+   needledb_total_io_write_bytes = 0;
+   needledb_compaction_heap_live_bytes = 0;
+   needledb_compaction_heap_peak_bytes = 0;
+   needledb_heap_table_lock = 0;
+   __atomic_store_n(&needledb_measurement_active, TRUE, __ATOMIC_RELEASE);
+}
+
+void
+needledb_measurement_load_begin(void)
+{
+   init_hash_counters();
+   // The LOAD interval is nested inside this already-entered ECALL.
+   needledb_measurement_record_ecall(NEEDLEDB_ECALL_SPLINTER_TEST);
+}
+
+void
+needledb_measurement_load_end(void)
+{
+   __atomic_store_n(&needledb_measurement_active, FALSE, __ATOMIC_RELEASE);
+}
+
+void
+needledb_measurement_record_load_bytes(uint64 bytes)
+{
+   if (__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&needledb_load_logical_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+void
+needledb_measurement_record_io_read(uint64 bytes)
+{
+   if (__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&needledb_total_io_read_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+void
+needledb_measurement_record_io_write(uint64 bytes)
+{
+   if (__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      __atomic_fetch_add(&needledb_total_io_write_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+needledb_compaction_record *
+needledb_compaction_begin(uint32 type, uint16 height)
+{
+   if (!__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      return NULL;
+   }
+
+   uint64 slot = __atomic_fetch_add(&needledb_compaction_record_count,
+                                    1,
+                                    __ATOMIC_RELAXED);
+   if (slot >= NEEDLEDB_MAX_COMPACTION_RECORDS) {
+      __atomic_fetch_add(&needledb_compaction_records_dropped, 1,
+                         __ATOMIC_RELAXED);
+      return NULL;
+   }
+
+   needledb_compaction_record *record = &needledb_compaction_records[slot];
+   record->id = slot + 1;
+   record->type = type;
+   record->height = height;
+   record->start_cycles = needledb_cycles_begin();
+   record->active_start_cycles = record->start_cycles;
+   needledb_current_compaction = record;
+   return record;
+}
+
+needledb_compaction_record *
+needledb_compaction_current(void)
+{
+   if (!__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      return NULL;
+   }
+   return needledb_current_compaction;
+}
+
+void
+needledb_compaction_resume(needledb_compaction_record *record)
+{
+   if (record == NULL || record->finished
+       || !__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      return;
+   }
+   record->active_start_cycles = needledb_cycles_begin();
+   needledb_current_compaction = record;
+}
+
+void
+needledb_compaction_pause(needledb_compaction_record *record)
+{
+   if (record == NULL || record->active_start_cycles == 0) {
+      return;
+   }
+   uint64 end = needledb_cycles_end();
+   __atomic_fetch_add(&record->active_cycles,
+                      end - record->active_start_cycles,
+                      __ATOMIC_RELAXED);
+   record->active_start_cycles = 0;
+   if (needledb_current_compaction == record) {
+      needledb_current_compaction = NULL;
+   }
+}
+
+void
+needledb_compaction_finish(needledb_compaction_record *record,
+                           needledb_compaction_status status)
+{
+   if (record == NULL || record->finished) {
+      return;
+   }
+   needledb_compaction_pause(record);
+   record->wall_cycles = needledb_cycles_end() - record->start_cycles;
+   record->status = status;
+   __atomic_store_n(&record->finished, TRUE, __ATOMIC_RELEASE);
+}
+
+void
+needledb_compaction_set_input(needledb_compaction_record *record,
+                              uint64 tuples,
+                              uint64 bytes)
+{
+   if (record != NULL) {
+      record->input_tuples = tuples;
+      record->input_bytes = bytes;
+   }
+}
+
+void
+needledb_compaction_set_output(needledb_compaction_record *record,
+                               uint64 tuples,
+                               uint64 bytes)
+{
+   if (record != NULL) {
+      record->output_tuples = tuples;
+      record->output_bytes = bytes;
+   }
+}
+
+void
+needledb_compaction_cache_hit(uint32 type, uint64 bytes)
+{
+   needledb_compaction_record *record = needledb_current_compaction;
+   if (record != NULL && needledb_page_type_valid(type)) {
+      __atomic_fetch_add(&record->served_pages[type], 1, __ATOMIC_RELAXED);
+      __atomic_fetch_add(&record->hit_pages[type], 1, __ATOMIC_RELAXED);
+      (void)bytes;
+   }
+}
+
+void
+needledb_compaction_cache_miss(uint32 type, uint64 bytes)
+{
+   needledb_compaction_record *record = needledb_current_compaction;
+   if (record != NULL && needledb_page_type_valid(type)) {
+      __atomic_fetch_add(&record->served_pages[type], 1, __ATOMIC_RELAXED);
+      __atomic_fetch_add(&record->demand_miss_pages[type], 1,
+                         __ATOMIC_RELAXED);
+      __atomic_fetch_add(&record->physical_read_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+void
+needledb_compaction_cache_prefetch(uint32 type, uint64 pages, uint64 bytes)
+{
+   needledb_compaction_record *record = needledb_current_compaction;
+   if (record != NULL && needledb_page_type_valid(type)) {
+      __atomic_fetch_add(&record->prefetch_read_pages[type], pages,
+                         __ATOMIC_RELAXED);
+      __atomic_fetch_add(&record->physical_read_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+void
+needledb_compaction_cache_alloc(uint32 type, uint64 bytes)
+{
+   needledb_compaction_record *record = needledb_current_compaction;
+   if (record != NULL && needledb_page_type_valid(type)) {
+      __atomic_fetch_add(&record->allocated_pages[type], 1,
+                         __ATOMIC_RELAXED);
+      (void)bytes;
+   }
+}
+
+void
+needledb_compaction_cache_write(uint32 type, uint64 bytes)
+{
+   needledb_compaction_cache_write_owned(
+      needledb_current_compaction, type, bytes);
+}
+
+void
+needledb_compaction_cache_write_owned(needledb_compaction_record *record,
+                                      uint32 type,
+                                      uint64 bytes)
+{
+   if (!__atomic_load_n(&needledb_measurement_active, __ATOMIC_ACQUIRE)) {
+      return;
+   }
+   if (record != NULL && needledb_page_type_valid(type)) {
+      __atomic_fetch_add(&record->written_pages[type], 1,
+                         __ATOMIC_RELAXED);
+      __atomic_fetch_add(&record->physical_write_bytes, bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+static void
+needledb_heap_charge(needledb_compaction_record *record, uint64 bytes)
+{
+   __atomic_fetch_add(&record->heap_allocated_bytes, bytes, __ATOMIC_RELAXED);
+   uint64 live = __atomic_add_fetch(&record->heap_live_bytes,
+                                    bytes,
+                                    __ATOMIC_RELAXED);
+   needledb_update_max(&record->heap_peak_bytes, live);
+   uint64 global_live = __atomic_add_fetch(
+      &needledb_compaction_heap_live_bytes, bytes, __ATOMIC_RELAXED);
+   needledb_update_max(&needledb_compaction_heap_peak_bytes, global_live);
+}
+
+void
+needledb_measurement_heap_adopt(void *ptr,
+                                size_t bytes,
+                                needledb_compaction_record *record)
+{
+   if (ptr == NULL || record == NULL || bytes == 0) {
+      return;
+   }
+
+   needledb_heap_lock();
+   uint64 start = needledb_heap_hash(ptr);
+   uint64 free_slot = UINT64_MAX;
+   for (uint64 offset = 0; offset < NEEDLEDB_HEAP_TABLE_SIZE; offset++) {
+      uint64 slot = (start + offset) % NEEDLEDB_HEAP_TABLE_SIZE;
+      void *entry_ptr = needledb_heap_table[slot].ptr;
+      if (entry_ptr == ptr) {
+         needledb_compaction_record *old_record =
+            needledb_heap_table[slot].record;
+         uint64 old_bytes = needledb_heap_table[slot].bytes;
+         if (old_record == record && old_bytes == bytes) {
+            needledb_heap_unlock();
+            return;
+         }
+         needledb_heap_table[slot].bytes = bytes;
+         needledb_heap_table[slot].record = record;
+         needledb_heap_unlock();
+         if (old_record != NULL) {
+            __atomic_fetch_sub(&old_record->heap_live_bytes,
+                               old_bytes,
+                               __ATOMIC_RELAXED);
+         }
+         __atomic_fetch_add(&record->heap_allocated_bytes,
+                            bytes,
+                            __ATOMIC_RELAXED);
+         uint64 live = __atomic_add_fetch(&record->heap_live_bytes,
+                                          bytes,
+                                          __ATOMIC_RELAXED);
+         needledb_update_max(&record->heap_peak_bytes, live);
+         if (bytes > old_bytes) {
+            uint64 delta = bytes - old_bytes;
+            uint64 global_live = __atomic_add_fetch(
+               &needledb_compaction_heap_live_bytes,
+               delta,
+               __ATOMIC_RELAXED);
+            needledb_update_max(&needledb_compaction_heap_peak_bytes,
+                                global_live);
+         } else if (old_bytes > bytes) {
+            __atomic_fetch_sub(&needledb_compaction_heap_live_bytes,
+                               old_bytes - bytes,
+                               __ATOMIC_RELAXED);
+         }
+         return;
+      }
+      if (entry_ptr == NEEDLEDB_HEAP_TOMBSTONE && free_slot == UINT64_MAX) {
+         free_slot = slot;
+      } else if (entry_ptr == NULL) {
+         if (free_slot == UINT64_MAX) {
+            free_slot = slot;
+         }
+         break;
+      }
+   }
+
+   if (free_slot == UINT64_MAX) {
+      needledb_heap_table_overflows++;
+      needledb_heap_unlock();
+      return;
+   }
+   needledb_heap_table[free_slot].ptr = ptr;
+   needledb_heap_table[free_slot].bytes = bytes;
+   needledb_heap_table[free_slot].record = record;
+   needledb_heap_unlock();
+   needledb_heap_charge(record, bytes);
+}
+
+void
+needledb_measurement_heap_alloc(void *ptr, size_t bytes)
+{
+   needledb_measurement_heap_adopt(ptr,
+                                   bytes,
+                                   needledb_current_compaction);
+}
+
+void
+needledb_measurement_heap_free(void *ptr)
+{
+   if (ptr == NULL) {
+      return;
+   }
+
+   needledb_compaction_record *record = NULL;
+   uint64 bytes = 0;
+   needledb_heap_lock();
+   uint64 start = needledb_heap_hash(ptr);
+   for (uint64 offset = 0; offset < NEEDLEDB_HEAP_TABLE_SIZE; offset++) {
+      uint64 slot = (start + offset) % NEEDLEDB_HEAP_TABLE_SIZE;
+      void *entry_ptr = needledb_heap_table[slot].ptr;
+      if (entry_ptr == NULL) {
+         break;
+      }
+      if (entry_ptr == ptr) {
+         record = needledb_heap_table[slot].record;
+         bytes = needledb_heap_table[slot].bytes;
+         needledb_heap_table[slot].ptr = NEEDLEDB_HEAP_TOMBSTONE;
+         needledb_heap_table[slot].bytes = 0;
+         needledb_heap_table[slot].record = NULL;
+         break;
+      }
+   }
+   needledb_heap_unlock();
+
+   if (record != NULL) {
+      __atomic_fetch_sub(&record->heap_live_bytes, bytes, __ATOMIC_RELAXED);
+      __atomic_fetch_sub(&needledb_compaction_heap_live_bytes,
+                         bytes,
+                         __ATOMIC_RELAXED);
+   }
+}
+
+static const char *
+needledb_compaction_type_name(uint32 type)
+{
+   static const char *const names[] = {
+      "invalid", "memtable", "flush", "leaf_split",
+      "single_leaf_split", "space_rec",
+   };
+   return type < ARRAY_SIZE(names) ? names[type] : "unknown";
+}
+
+static const char *
+needledb_compaction_status_name(uint16 status)
+{
+   static const char *const names[] = {
+      "completed", "empty", "aborted", "discarded",
+   };
+   return status < ARRAY_SIZE(names) ? names[status] : "unknown";
+}
+
+void
+needledb_measurement_print(void)
+{
+   uint64 served[NUM_PAGE_TYPES] = {0};
+   uint64 hits[NUM_PAGE_TYPES] = {0};
+   uint64 misses[NUM_PAGE_TYPES] = {0};
+   uint64 prefetches[NUM_PAGE_TYPES] = {0};
+   uint64 allocations[NUM_PAGE_TYPES] = {0};
+   uint64 writes[NUM_PAGE_TYPES] = {0};
+   uint64 completed = 0;
+   uint64 empty = 0;
+   uint64 aborted = 0;
+   uint64 discarded = 0;
+   uint64 unfinished = 0;
+   uint64 input_bytes = 0;
+   uint64 output_bytes = 0;
+   uint64 active_cycles = 0;
+   uint64 wall_cycles = 0;
+   uint64 max_wall_cycles = 0;
+   uint64 compaction_read_bytes = 0;
+   uint64 compaction_write_bytes = 0;
+
+   __atomic_store_n(&needledb_measurement_active, FALSE, __ATOMIC_RELEASE);
+   uint64 count = __atomic_load_n(&needledb_compaction_record_count,
+                                  __ATOMIC_ACQUIRE);
+   if (count > NEEDLEDB_MAX_COMPACTION_RECORDS) {
+      count = NEEDLEDB_MAX_COMPACTION_RECORDS;
+   }
+
+   for (uint64 i = 0; i < count; i++) {
+      needledb_compaction_record *record = &needledb_compaction_records[i];
+      if (!__atomic_load_n(&record->finished, __ATOMIC_ACQUIRE)) {
+         unfinished++;
+         continue;
+      }
+      switch (record->status) {
+         case NEEDLEDB_COMPACTION_COMPLETED: completed++; break;
+         case NEEDLEDB_COMPACTION_EMPTY: empty++; break;
+         case NEEDLEDB_COMPACTION_ABORTED: aborted++; break;
+         case NEEDLEDB_COMPACTION_DISCARDED: discarded++; break;
+         default: break;
+      }
+      input_bytes += record->input_bytes;
+      output_bytes += record->output_bytes;
+      active_cycles += record->active_cycles;
+      wall_cycles += record->wall_cycles;
+      if (record->wall_cycles > max_wall_cycles) {
+         max_wall_cycles = record->wall_cycles;
+      }
+      compaction_read_bytes += record->physical_read_bytes;
+      compaction_write_bytes += record->physical_write_bytes;
+      for (uint32 type = PAGE_TYPE_FIRST; type < NUM_PAGE_TYPES; type++) {
+         served[type] += record->served_pages[type];
+         hits[type] += record->hit_pages[type];
+         misses[type] += record->demand_miss_pages[type];
+         prefetches[type] += record->prefetch_read_pages[type];
+         allocations[type] += record->allocated_pages[type];
+         writes[type] += record->written_pages[type];
+      }
+   }
+
+   double write_amplification = needledb_load_logical_bytes == 0
+      ? 0.0
+      : (double)needledb_total_io_write_bytes
+           / (double)needledb_load_logical_bytes;
+   double total_io_amplification = needledb_load_logical_bytes == 0
+      ? 0.0
+      : (double)(needledb_total_io_read_bytes
+                 + needledb_total_io_write_bytes)
+           / (double)needledb_load_logical_bytes;
+   double compaction_write_amplification = needledb_load_logical_bytes == 0
+      ? 0.0
+      : (double)compaction_write_bytes
+           / (double)needledb_load_logical_bytes;
+   double compaction_io_amplification = needledb_load_logical_bytes == 0
+      ? 0.0
+      : (double)(compaction_read_bytes + compaction_write_bytes)
+           / (double)needledb_load_logical_bytes;
+
+   platform_default_log(
+      "needledb_compaction_summary started=%lu completed=%lu empty=%lu "
+      "aborted=%lu discarded=%lu unfinished=%lu dropped=%lu "
+      "input_bytes=%lu output_bytes=%lu active_cycles=%lu "
+      "wall_cycles=%lu max_wall_cycles=%lu\n",
+      __atomic_load_n(&needledb_compaction_record_count, __ATOMIC_RELAXED),
+      completed,
+      empty,
+      aborted,
+      discarded,
+      unfinished,
+      needledb_compaction_records_dropped,
+      input_bytes,
+      output_bytes,
+      active_cycles,
+      wall_cycles,
+      max_wall_cycles);
+   platform_default_log(
+      "needledb_load_io logical_bytes=%lu read_bytes=%lu write_bytes=%lu "
+      "write_amplification=%.6f total_io_amplification=%.6f "
+      "compaction_read_bytes=%lu compaction_write_bytes=%lu "
+      "compaction_write_amplification=%.6f "
+      "compaction_io_amplification=%.6f\n",
+      needledb_load_logical_bytes,
+      needledb_total_io_read_bytes,
+      needledb_total_io_write_bytes,
+      write_amplification,
+      total_io_amplification,
+      compaction_read_bytes,
+      compaction_write_bytes,
+      compaction_write_amplification,
+      compaction_io_amplification);
+   platform_default_log(
+      "needledb_compaction_heap peak_concurrent_bytes=%lu live_bytes=%lu "
+      "tracking_overflows=%lu\n",
+      needledb_compaction_heap_peak_bytes,
+      needledb_compaction_heap_live_bytes,
+      needledb_heap_table_overflows);
+
+   for (uint32 type = PAGE_TYPE_FIRST; type < NUM_PAGE_TYPES; type++) {
+      if (served[type] == 0 && prefetches[type] == 0
+          && allocations[type] == 0 && writes[type] == 0) {
+         continue;
+      }
+      platform_default_log(
+         "needledb_compaction_clockcache page_type=%s served=%lu hits=%lu "
+         "demand_misses=%lu prefetch_reads=%lu allocated=%lu written=%lu\n",
+         page_type_str[type],
+         served[type],
+         hits[type],
+         misses[type],
+         prefetches[type],
+         allocations[type],
+         writes[type]);
+   }
+
+   for (uint64 i = 0; i < count; i++) {
+      needledb_compaction_record *record = &needledb_compaction_records[i];
+      if (!__atomic_load_n(&record->finished, __ATOMIC_ACQUIRE)) {
+         continue;
+      }
+      platform_default_log(
+         "needledb_compaction id=%lu type=%s height=%u status=%s "
+         "input_tuples=%lu input_bytes=%lu output_tuples=%lu "
+         "output_bytes=%lu active_cycles=%lu wall_cycles=%lu "
+         "heap_allocated_bytes=%lu heap_peak_bytes=%lu "
+         "heap_live_bytes=%lu read_bytes=%lu write_bytes=%lu\n",
+         record->id,
+         needledb_compaction_type_name(record->type),
+         record->height,
+         needledb_compaction_status_name(record->status),
+         record->input_tuples,
+         record->input_bytes,
+         record->output_tuples,
+         record->output_bytes,
+         record->active_cycles,
+         record->wall_cycles,
+         record->heap_allocated_bytes,
+         record->heap_peak_bytes,
+         record->heap_live_bytes,
+         record->physical_read_bytes,
+         record->physical_write_bytes);
+      for (uint32 type = PAGE_TYPE_FIRST; type < NUM_PAGE_TYPES; type++) {
+         if (record->served_pages[type] == 0
+             && record->prefetch_read_pages[type] == 0
+             && record->allocated_pages[type] == 0
+             && record->written_pages[type] == 0) {
+            continue;
+         }
+         platform_default_log(
+            "needledb_compaction_page id=%lu page_type=%s served=%lu "
+            "hits=%lu demand_misses=%lu prefetch_reads=%lu allocated=%lu "
+            "written=%lu\n",
+            record->id,
+            page_type_str[type],
+            record->served_pages[type],
+            record->hit_pages[type],
+            record->demand_miss_pages[type],
+            record->prefetch_read_pages[type],
+            record->allocated_pages[type],
+            record->written_pages[type]);
+      }
+   }
+}
+#endif
 
 // Demonstration-only fixed 32-byte AES-256 key used by the
 // encrypt/decrypt functions below. This is a literal byte array and
@@ -34,15 +810,99 @@ void init_hash_counters() {
    hash_compute_filter_count = 0;
    hash_compute_cow_btree_pack_count = 0;
    total_ns_compute_hash = 0;
+#ifdef NEEDLEDB_MEASUREMENT
+   memset(aes_gcm_read_invocations, 0, sizeof(aes_gcm_read_invocations));
+   memset(aes_gcm_read_bytes, 0, sizeof(aes_gcm_read_bytes));
+   memset(aes_gcm_read_cycles, 0, sizeof(aes_gcm_read_cycles));
+   memset(aes_gcm_write_invocations, 0, sizeof(aes_gcm_write_invocations));
+   memset(aes_gcm_write_bytes, 0, sizeof(aes_gcm_write_bytes));
+   memset(aes_gcm_write_cycles, 0, sizeof(aes_gcm_write_cycles));
+   memset(needledb_ecall_invocations, 0,
+          sizeof(needledb_ecall_invocations));
+   memset(needledb_ocall_invocations, 0,
+          sizeof(needledb_ocall_invocations));
+   needledb_measurement_reset();
+#endif
 }
 
 void print_hash_counters() {
+#ifdef NEEDLEDB_MEASUREMENT
+   uint64 ecall_snapshot[NEEDLEDB_NUM_ECALLS];
+   uint64 ocall_snapshot[NEEDLEDB_NUM_OCALLS];
+   uint64 ecall_total = 0;
+   uint64 ocall_total = 0;
+
+   for (uint32 id = 0; id < NEEDLEDB_NUM_ECALLS; id++) {
+      ecall_snapshot[id] = __atomic_load_n(&needledb_ecall_invocations[id],
+                                           __ATOMIC_RELAXED);
+      ecall_total += ecall_snapshot[id];
+   }
+   for (uint32 id = 0; id < NEEDLEDB_NUM_OCALLS; id++) {
+      ocall_snapshot[id] = __atomic_load_n(&needledb_ocall_invocations[id],
+                                           __ATOMIC_RELAXED);
+      ocall_total += ocall_snapshot[id];
+   }
+
+   platform_default_log("%s: AES-GCM measurement enabled time_unit=cycles "
+                        "calibrated_tsc_hz=%lu\n",
+                        __func__,
+                        needledb_tsc_hz);
+   for (page_type type = PAGE_TYPE_FIRST; type < NUM_PAGE_TYPES; type++) {
+      uint64 read_avg =
+         aes_gcm_read_invocations[type] == 0
+            ? 0
+            : aes_gcm_read_cycles[type] / aes_gcm_read_invocations[type];
+      uint64 write_avg =
+         aes_gcm_write_invocations[type] == 0
+            ? 0
+            : aes_gcm_write_cycles[type] / aes_gcm_write_invocations[type];
+
+      platform_default_log(
+         "%s: aes_gcm_read type=%s invocations=%lu bytes=%lu cycles=%lu "
+         "avg_cycles=%lu\n",
+         __func__,
+         page_type_str[type],
+         aes_gcm_read_invocations[type],
+         aes_gcm_read_bytes[type],
+         aes_gcm_read_cycles[type],
+         read_avg);
+      platform_default_log(
+         "%s: aes_gcm_write type=%s invocations=%lu bytes=%lu cycles=%lu "
+         "avg_cycles=%lu\n",
+         __func__,
+         page_type_str[type],
+         aes_gcm_write_invocations[type],
+         aes_gcm_write_bytes[type],
+         aes_gcm_write_cycles[type],
+         write_avg);
+   }
+   platform_default_log(
+      "%s: enclave_transitions ecall_total=%lu ocall_total=%lu total=%lu\n",
+      __func__,
+      ecall_total,
+      ocall_total,
+      ecall_total + ocall_total);
+   for (uint32 id = 0; id < NEEDLEDB_NUM_ECALLS; id++) {
+      platform_default_log("%s: ecall name=%s invocations=%lu\n",
+                           __func__,
+                           needledb_ecall_names[id],
+                           ecall_snapshot[id]);
+   }
+   for (uint32 id = 0; id < NEEDLEDB_NUM_OCALLS; id++) {
+      platform_default_log("%s: ocall name=%s invocations=%lu\n",
+                           __func__,
+                           needledb_ocall_names[id],
+                           ocall_snapshot[id]);
+   }
+   needledb_measurement_print();
+#else
    platform_default_log("%s: hash_compute_count=%lu\n", __func__, hash_compute_count);
    platform_default_log("%s: hash_compute_log_count=%lu\n", __func__, hash_compute_log_count);
    platform_default_log("%s: hash_compute_filter_count=%lu\n", __func__, hash_compute_filter_count);
    platform_default_log("%s: hash_compute_branch_count=%lu\n", __func__, hash_compute_branch_count);
    platform_default_log("%s: hash_compute_cow_btree_pack_count=%lu\n", __func__, hash_compute_cow_btree_pack_count);
    platform_default_log("%s: total_ns_compute_hash=%lu\n", __func__, total_ns_compute_hash);
+#endif
    // Reset after each print; XXX: benchmark hack - assumes close delineates workload phases
    init_hash_counters();
 }
@@ -290,6 +1150,26 @@ static int aes_gcm_encrypt(const char *plaintext, int plaintext_len,
    record_hash_compute(type);
    platform_assert(plaintext_len <= 4096);
    platform_assert(sig_len == 16);
+#ifdef NEEDLEDB_MEASUREMENT
+   uint64 start = needledb_cycles_begin();
+   int ret = encrypt_4kib((const unsigned char *)plaintext,
+                       (unsigned int)plaintext_len,
+                       (const unsigned char *)iv,
+                       iv_len,
+                       (unsigned char *)sig,
+                       HASH_SIZE,
+                       (unsigned char *)ciphertext,
+                       aad,
+                       sizeof(uint64));
+   uint64 elapsed_cycles = needledb_cycles_end() - start;
+   aes_gcm_measurement_add(aes_gcm_write_invocations,
+                           aes_gcm_write_bytes,
+                           aes_gcm_write_cycles,
+                           type,
+                           ret < 0 ? 0 : (uint64)plaintext_len,
+                           elapsed_cycles);
+   return ret;
+#else
    return encrypt_4kib((const unsigned char *)plaintext,
                        (unsigned int)plaintext_len,
                        (const unsigned char *)iv,
@@ -299,6 +1179,7 @@ static int aes_gcm_encrypt(const char *plaintext, int plaintext_len,
                        (unsigned char *)ciphertext,
                        aad,
                        sizeof(uint64));
+#endif
 }
 
 static int aes_gcm_decrypt(const char *ciphertext,
@@ -312,6 +1193,26 @@ static int aes_gcm_decrypt(const char *ciphertext,
    record_hash_compute(type);
    platform_assert(ciphertext_len <= 4096);
    platform_assert(sig_len == 16);
+#ifdef NEEDLEDB_MEASUREMENT
+   uint64 start = needledb_cycles_begin();
+   int ret = decrypt_4kib((const unsigned char *)ciphertext,
+                       ciphertext_len,
+                       (const unsigned char *)iv,
+                       iv_len,
+                       (unsigned char *)sig,
+                       HASH_SIZE,
+                       (unsigned char *)plaintext,
+                       aad,
+                       sizeof(uint64));
+   uint64 elapsed_cycles = needledb_cycles_end() - start;
+   aes_gcm_measurement_add(aes_gcm_read_invocations,
+                           aes_gcm_read_bytes,
+                           aes_gcm_read_cycles,
+                           type,
+                           ret < 0 ? 0 : (uint64)ciphertext_len,
+                           elapsed_cycles);
+   return ret;
+#else
    return decrypt_4kib((const unsigned char *)ciphertext,
                        ciphertext_len,
                        (const unsigned char *)iv,
@@ -321,6 +1222,7 @@ static int aes_gcm_decrypt(const char *ciphertext,
                        (unsigned char *)plaintext,
                        aad,
                        sizeof(uint64));
+#endif
 }
 
 int compute_page_auth_tag(char *data, int data_len, char *iv, int iv_len,

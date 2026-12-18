@@ -12,6 +12,7 @@
 
 #include "allocator.h"
 #include "clockcache.h"
+#include "needledb_measurement.h"
 #include "io.h"
 #include "task.h"
 
@@ -43,8 +44,11 @@
 /* number of events to poll for during clockcache_wait */
 #define CC_DEFAULT_MAX_IO_EVENTS 32
 
-/* Max pages to encrypt and submit per async write request during writeback. */
-#define CC_WRITE_PIPELINE_CHUNK_PAGES 4
+/*
+ * Max pages to encrypt and submit per async write request during writeback.
+ * Each request's preallocated writeback buffers hold this many pages.
+ */
+#define CC_WRITE_PIPELINE_CHUNK_PAGES IO_WRITEBACK_SCRATCH_PAGES
 
 /*
  *-----------------------------------------------------------------------------
@@ -1407,6 +1411,25 @@ clockcache_try_set_writeback(clockcache *cc,
 
 /*
  *----------------------------------------------------------------------
+ * clockcache_use_writeback_scratch --
+ *
+ *      Points an async write request at its preallocated writeback buffers
+ *      (see io_handle_init), which hold up to IO_WRITEBACK_SCRATCH_PAGES
+ *      pages, instead of allocating buffers for each write.
+ *----------------------------------------------------------------------
+ */
+static inline void
+clockcache_use_writeback_scratch(io_async_req *req, uint64 page_count)
+{
+   platform_assert(page_count <= IO_WRITEBACK_SCRATCH_PAGES);
+   platform_assert(req->writeback_encrypted_scratch != NULL
+                   && req->writeback_req_data_ptr_scratch != NULL);
+   req->encrypted_buffer = req->writeback_encrypted_scratch;
+   req->req_data_ptr_arr = req->writeback_req_data_ptr_scratch;
+}
+
+/*
+ *----------------------------------------------------------------------
  * clockcache_write_callback --
  *
  *      Internal callback function to clean up after writing out a vector of
@@ -1454,8 +1477,9 @@ clockcache_write_callback(void           *metadata,
       debug_status = clockcache_clear_flag(cc, entry_number, CC_WRITEBACK);
       debug_assert(debug_status);
    }
-   platform_free(platform_get_heap_id(), encrypted_buffer);
-   platform_free(platform_get_heap_id(), req_data_ptr_arr);
+   // encrypted_buffer and req_data_ptr_arr are the request's writeback
+   // buffers (clockcache_use_writeback_scratch); they stay with the request.
+   (void)encrypted_buffer;
 }
 
 /*
@@ -1552,22 +1576,9 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
             *(clockcache **)req_metadata = cc;
             struct iovec *iovec          = io_get_iovec(cc->io, req);
             req->bytes = clockcache_multiply_by_page_size(cc, chunk_count);
-            // allocate req data pointer arr
-            char **req_data_ptr_arr = TYPED_MALLOC_MANUAL(
-               platform_get_heap_id(), req_data_ptr_arr, chunk_count * sizeof(char *));
-            if (req_data_ptr_arr == NULL) {
-               platform_default_log("Error allocating req data pointer arr for writeback\n");
-               platform_assert(0);
-            }
-            req->req_data_ptr_arr  = req_data_ptr_arr;
-            // we allocate encrypted buffer here
-            char *encrypted_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypted_buffer, 
-                                                         clockcache_multiply_by_page_size(cc, chunk_count));
-            if (encrypted_buffer == NULL) {
-               platform_default_log("Error allocating encrypted buffer for writeback\n");
-               platform_assert(0);
-            }
-            req->encrypted_buffer = encrypted_buffer;
+            clockcache_use_writeback_scratch(req, chunk_count);
+            char **req_data_ptr_arr = req->req_data_ptr_arr;
+            char  *encrypted_buffer = req->encrypted_buffer;
 
             for (i = 0; i < chunk_count; i++) {
                uint64 page_idx = chunk_start + i;
@@ -1575,6 +1586,12 @@ clockcache_batch_start_writeback(clockcache *cc, uint64 batch, bool is_urgent)
                addr          = first_addr + clockcache_multiply_by_page_size(cc, page_idx);
                next_entry    = clockcache_lookup_entry(cc, addr);
                next_entry_no = clockcache_lookup(cc, addr);
+#ifdef NEEDLEDB_MEASUREMENT
+               needledb_compaction_cache_write_owned(
+                  next_entry->measurement_owner,
+                  next_entry->type,
+                  clockcache_page_size(cc));
+#endif
                clockcache_log_stream(addr,
                                      next_entry_no,
                                      "flush: entry %lu addr %lu\n",
@@ -2190,6 +2207,9 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
    clockcache_entry *entry    = &cc->entry[entry_no];
    entry->page.disk_addr      = addr;
    entry->type                = type;
+#ifdef NEEDLEDB_MEASUREMENT
+   entry->measurement_owner   = needledb_compaction_current();
+#endif
    uint64 lookup_no = clockcache_divide_by_page_size(cc, entry->page.disk_addr);
    bool ret = iceberg_insert(&cc->lookup, lookup_no, entry_no);
    debug_assert(ret);
@@ -2203,6 +2223,7 @@ clockcache_alloc(clockcache *cc, uint64 addr, page_type type)
       platform_default_log("allocate at disk_addr %lu, entry %lu with type %d\n",
                         entry->page.disk_addr,
                         entry_no, type);
+   needledb_compaction_cache_alloc(type, clockcache_page_size(cc));
    return &entry->page;
 }
 
@@ -2554,6 +2575,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       if (cc->cfg->use_stats) {
          cc->stats[tid].cache_hits[type]++;
       }
+      needledb_compaction_cache_hit(type, clockcache_page_size(cc));
       clockcache_log(addr,
                      entry_number,
                      "get (cached): entry %lu addr %lu rc %u\n",
@@ -2593,6 +2615,9 @@ clockcache_get_internal(clockcache   *cc,        // IN
    /* Set up the page */
    entry->page.disk_addr = addr;
    entry->type = type;
+#ifdef NEEDLEDB_MEASUREMENT
+   entry->measurement_owner = NULL;
+#endif
    if (cc->cfg->use_stats) {
       start = platform_get_timestamp();
    }
@@ -2627,6 +2652,7 @@ clockcache_get_internal(clockcache   *cc,        // IN
       cc->stats[tid].page_reads[type]++;
       cc->stats[tid].cache_miss_time_ns[type] += elapsed;
    }
+   needledb_compaction_cache_miss(type, clockcache_page_size(cc));
 
    clockcache_log(addr,
                   entry_number,
@@ -2788,7 +2814,7 @@ clockcache_read_async_callback(void           *metadata,
          platform_assert(0);
       }
    }
-   platform_free(platform_get_heap_id(), ref_iv);
+   platform_assert(ref_iv == NULL && req_data_ptr_arr == NULL);
    if (cc->cfg->use_stats) {
       threadid tid = platform_get_tid();
       cc->stats[tid].page_reads[entry->type]++;
@@ -2890,6 +2916,7 @@ clockcache_get_async(clockcache       *cc,   // IN
       if (cc->cfg->use_stats) {
          cc->stats[tid].cache_hits[type]++;
       }
+      needledb_compaction_cache_hit(type, clockcache_page_size(cc));
       clockcache_log(addr,
                      entry_number,
                      "get (cached): entry %u addr %lu rc %u\n",
@@ -2936,6 +2963,9 @@ clockcache_get_async(clockcache       *cc,   // IN
    /* Set up the page */
    entry->page.disk_addr = addr;
    entry->type           = type;
+#ifdef NEEDLEDB_MEASUREMENT
+   entry->measurement_owner = NULL;
+#endif
    memcpy(entry->sig, ref->hash, HASH_SIZE);
    if (cc->cfg->use_stats) {
       ctxt->stats.issue_ts = platform_get_timestamp();
@@ -2960,14 +2990,11 @@ clockcache_get_async(clockcache       *cc,   // IN
    iovec[0].iov_base                  = entry->page.data;
    void *req_metadata                 = io_get_metadata(cc->io, req);
    *(cache_async_ctxt **)req_metadata = ctxt;
-   char* req_iv = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_iv, IV_SIZE);
-   if (!req_iv) {
-      platform_default_log("Failed to allocate memory in %s\n", __func__);
-      platform_assert(0);
-   }
-   req->encrypted_buffer = req_iv;
+   req->encrypted_buffer = NULL;
+   req->req_data_ptr_arr = NULL;
    status = io_read_async(cc->io, req, clockcache_read_async_callback, 1, addr);
    platform_assert_status_ok(status);
+   needledb_compaction_cache_miss(type, clockcache_page_size(cc));
 
    if (cc->cfg->use_stats) {
       cc->stats[tid].cache_misses[type]++;
@@ -3181,7 +3208,7 @@ clockcache_page_sync(clockcache  *cc,
                      page_type    type)
 {
    uint64          entry_number = clockcache_page_to_entry_number(cc, page);
-   io_async_req   *req;
+   io_async_req   *req = NULL;
    struct iovec   *iovec;
    uint64          addr = page->disk_addr;
    const threadid  tid  = platform_get_tid();
@@ -3192,17 +3219,29 @@ clockcache_page_sync(clockcache  *cc,
       return;
    }
 
+#ifdef NEEDLEDB_MEASUREMENT
+   clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+   needledb_compaction_cache_write_owned(entry->measurement_owner,
+                                          type,
+                                          clockcache_page_size(cc));
+#endif
    if (cc->cfg->use_stats) {
       cc->stats[tid].page_writes[type]++;
       cc->stats[tid].syncs_issued++;
    }
 
 
-   char* encrypt_buffer = TYPED_MALLOC_MANUAL(platform_get_heap_id(), encrypt_buffer,
-                                                clockcache_page_size(cc));
-   if (!encrypt_buffer) {
-      platform_default_log("Failed to allocate memory in %s\n", __func__);
-      platform_assert(0);
+   // An async write encrypts into the request's writeback buffer; a blocking
+   // write encrypts into a buffer on the stack.
+   char  sync_encrypt_buffer[4096];
+   char *encrypt_buffer;
+   if (!is_blocking) {
+      req = io_get_async_req(cc->io, TRUE);
+      clockcache_use_writeback_scratch(req, 1);
+      encrypt_buffer = req->encrypted_buffer;
+   } else {
+      platform_assert(clockcache_page_size(cc) <= sizeof(sync_encrypt_buffer));
+      encrypt_buffer = sync_encrypt_buffer;
    }
    char *write_buffer = page->data;
    if (!clockcache_write_from_cache(page->disk_addr, type)) {
@@ -3219,23 +3258,13 @@ clockcache_page_sync(clockcache  *cc,
       write_buffer = encrypt_buffer;
    }
 
-   char** req_data_ptr_arr = TYPED_MALLOC_MANUAL(platform_get_heap_id(), req_data_ptr_arr,
-                                                sizeof(char*));
-   if (!req_data_ptr_arr) {
-      platform_default_log("Failed to allocate memory in %s\n", __func__);
-      platform_assert(0);
-   }
-   req_data_ptr_arr[0] = page->data;
-
    if (!is_blocking) {
-      req                          = io_get_async_req(cc->io, TRUE);
+      req->req_data_ptr_arr[0]     = page->data;
       void *req_metadata           = io_get_metadata(cc->io, req);
       *(clockcache **)req_metadata = cc;
       uint64 req_count             = 1;
       req->bytes        = clockcache_multiply_by_page_size(cc, req_count);
       iovec             = io_get_iovec(cc->io, req);
-      req->encrypted_buffer = encrypt_buffer;
-      req->req_data_ptr_arr = req_data_ptr_arr;
       iovec[0].iov_base = write_buffer;
       status            = io_write_async(
          cc->io, req, clockcache_write_callback, req_count, addr);
@@ -3248,8 +3277,6 @@ clockcache_page_sync(clockcache  *cc,
                      "page_sync write entry %lu addr %lu\n",
                      entry_number,
                      addr);
-      platform_free(platform_get_heap_id(), encrypt_buffer);
-      platform_free(platform_get_heap_id(), req_data_ptr_arr);
       debug_only uint8 rc;
       rc = clockcache_set_flag(cc, entry_number, CC_CLEAN);
       debug_assert(!rc);
@@ -3330,21 +3357,15 @@ clockcache_extent_sync(clockcache *cc, uint64 addr, uint64 *pages_outstanding)
             cc_req->cc                = cc;
             cc_req->pages_outstanding = pages_outstanding;
             iovec                     = io_get_iovec(cc->io, io_req);
-            io_req->encrypted_buffer  = TYPED_MALLOC_MANUAL(
-               platform_get_heap_id(), io_req->encrypted_buffer, clockcache_multiply_by_page_size(cc, chunk_pages));
-            io_req->req_data_ptr_arr  = TYPED_MALLOC_MANUAL(
-               platform_get_heap_id(), io_req->req_data_ptr_arr, chunk_pages * sizeof(char *));
-            if (io_req->encrypted_buffer == NULL) {
-               platform_default_log("Failed to allocate memory in %s\n", __func__);
-               platform_assert(0);
-            }
-            if (io_req->req_data_ptr_arr == NULL) {
-               platform_default_log("Failed to allocate memory in %s\n", __func__);
-               platform_assert(0);
-            }
+            clockcache_use_writeback_scratch(io_req, chunk_pages);
          }
 
          clockcache_entry *entry = clockcache_get_entry(cc, entry_number);
+#ifdef NEEDLEDB_MEASUREMENT
+         needledb_compaction_cache_write_owned(entry->measurement_owner,
+                                                entry->type,
+                                                clockcache_page_size(cc));
+#endif
          if (clockcache_write_from_cache(page_addr, entry->type)) {
             iovec[req_count].iov_base = entry->page.data;
          } else {
@@ -3502,6 +3523,8 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
                                                   pages_in_req,
                                                   req_start_addr);
                platform_assert_status_ok(rc);
+               needledb_compaction_cache_prefetch(
+                  type, pages_in_req, req->bytes);
                pages_in_req   = 0;
                req_start_addr = CC_UNMAPPED_ADDR;
             }
@@ -3519,6 +3542,9 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
             clockcache_entry *entry = &cc->entry[free_entry_no];
             entry->page.disk_addr   = addr;
             entry->type             = type;
+#ifdef NEEDLEDB_MEASUREMENT
+            entry->measurement_owner = NULL;
+#endif
             uint64 lookup_no        = clockcache_divide_by_page_size(cc, addr);
             if (iceberg_insert(&cc->lookup, lookup_no, free_entry_no))
             {
@@ -3567,6 +3593,7 @@ clockcache_prefetch(clockcache *cc, uint64 base_addr, page_type type)
                                          clockcache_prefetch_callback,
                                          pages_in_req,
                                          req_start_addr);
+      needledb_compaction_cache_prefetch(type, pages_in_req, req->bytes);
       pages_in_req       = 0;
       req_start_addr     = CC_UNMAPPED_ADDR;
       platform_assert_status_ok(rc);

@@ -6,6 +6,7 @@
 
 #define XXH_INLINE_ALL
 #include "xxhash.h"
+#include "needledb_measurement.h"
 
 extern int sgx_printf(const char* fmt, ...);
 extern void sgx_printf_hex(const char* buf, int len);
@@ -44,6 +45,7 @@ static inline void
 platform_free_from_heap(platform_heap_id UNUSED_PARAM(heap_id),
                         void *ptr)
 {
+   needledb_measurement_heap_free(ptr);
    free(ptr);
 }
 
@@ -325,7 +327,9 @@ platform_aligned_malloc(const platform_heap_id UNUSED_PARAM(heap_id),
     * (power of 2) alignment mod operations into bitwise &
     */
    const size_t padding = (alignment - (size % alignment)) % alignment;
-   return memalign(alignment, size + padding);
+   void *ptr = memalign(alignment, size + padding);
+   needledb_measurement_heap_alloc(ptr, size + padding);
+   return ptr;
 }
 
 static inline bool

@@ -22,6 +22,46 @@
 #include "sig.h"
 #include "poison.h"
 
+static bool routing_authentication_enabled = TRUE;
+#ifdef NEEDLEDB_MEASUREMENT
+static uint64 routing_benchmark_index_pages;
+static uint64 routing_benchmark_filter_pages;
+#endif
+
+void
+routing_filter_set_authentication_enabled(bool enabled)
+{
+   routing_authentication_enabled = enabled;
+}
+
+bool
+routing_filter_authentication_enabled(void)
+{
+   return routing_authentication_enabled;
+}
+
+void
+routing_filter_benchmark_reset_page_counts(void)
+{
+#ifdef NEEDLEDB_MEASUREMENT
+   routing_benchmark_index_pages = 0;
+   routing_benchmark_filter_pages = 0;
+#endif
+}
+
+void
+routing_filter_benchmark_get_page_counts(uint64 *index_pages,
+                                         uint64 *filter_pages)
+{
+#ifdef NEEDLEDB_MEASUREMENT
+   *index_pages = routing_benchmark_index_pages;
+   *filter_pages = routing_benchmark_filter_pages;
+#else
+   *index_pages = 0;
+   *filter_pages = 0;
+#endif
+}
+
 #define ROUTING_FPS_PER_PAGE 4096
 
 /*
@@ -200,7 +240,13 @@ routing_get_header(cache          *cc,
    uint64 header_addr = hdr_raw_addr - hdr_page_offset;
 
    page_reference ref1 = {.addr = header_addr};
-   *filter_page                = cache_get_self_auth(cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
+   if (routing_authentication_enabled) {
+      *filter_page = cache_get_self_auth(
+         cc, &ref1, TRUE, PAGE_TYPE_FILTER, NULL);
+   } else {
+      *filter_page = cache_get_no_auth(
+         cc, &ref1, TRUE, PAGE_TYPE_FILTER);
+   }
    filter_page_hdr *filter_hdr = (filter_page_hdr *)((*filter_page)->data);
    // (1) verify filter_id matches
    platform_assert(filter_hdr->filter_id == filter_id);
@@ -490,16 +536,25 @@ routing_filter_add(cache           *cc,
    uint64       index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
    platform_assert(index_addr % extent_size == 0);
    index_page[0] = cache_alloc(cc, index_addr, PAGE_TYPE_INDEX);
+#ifdef NEEDLEDB_MEASUREMENT
+   routing_benchmark_index_pages++;
+#endif
    for (uint64 i = 1; i < pages_per_extent; i++) {
       uint64 next_index_addr = mini_alloc(&mini, 0, NULL_SLICE, NULL);
       platform_assert(next_index_addr == index_addr + i * page_size);
       index_page[i] = cache_alloc(cc, next_index_addr, PAGE_TYPE_INDEX);
+#ifdef NEEDLEDB_MEASUREMENT
+      routing_benchmark_index_pages++;
+#endif
    }
    filter->addr = index_addr;
 
    // we write to the filter with the filter cursor
    uint64       addr               = mini_alloc(&mini, 0, NULL_SLICE, NULL);
    page_handle *filter_page        = cache_alloc(cc, addr, PAGE_TYPE_FILTER);
+#ifdef NEEDLEDB_MEASUREMENT
+   routing_benchmark_filter_pages++;
+#endif
    filter_page_hdr *filter_hdr     = (filter_page_hdr *)filter_page->data;
    uint64 num_buckets                 = 0;
    init_filter_page_header(filter_hdr, filter->filter_id, num_buckets);
@@ -648,20 +703,27 @@ routing_filter_add(cache           *cc,
                    > bytes_remaining_on_page)
          {
             generate_page_iv(filter_page->disk_addr, PAGE_IV_PTR(filter_page->data, cache_page_size(cc)));
-            compute_page_auth_tag(
-               filter_page->data + HASH_SIZE,
-               PAGE_PAYLOAD_SIZE_WITH_RESERVED(
-                  cache_config_page_size(cfg->cache_cfg), HASH_SIZE),
-               PAGE_IV_PTR(filter_page->data, cache_page_size(cc)),
-               IV_SIZE,
-               filter_hdr->sig,
-               HASH_SIZE,
-               PAGE_TYPE_FILTER,
-               0);
+            if (routing_authentication_enabled) {
+               compute_page_auth_tag(
+                  filter_page->data + HASH_SIZE,
+                  PAGE_PAYLOAD_SIZE_WITH_RESERVED(
+                     cache_config_page_size(cfg->cache_cfg), HASH_SIZE),
+                  PAGE_IV_PTR(filter_page->data, cache_page_size(cc)),
+                  IV_SIZE,
+                  filter_hdr->sig,
+                  HASH_SIZE,
+                  PAGE_TYPE_FILTER,
+                  0);
+            } else {
+               memset(filter_hdr->sig, 0, HASH_SIZE);
+            }
 
             routing_unlock_and_unget_page(cc, filter_page, TRUE);
             addr        = mini_alloc(&mini, 0, NULL_SLICE, NULL);
             filter_page = cache_alloc(cc, addr, PAGE_TYPE_FILTER);
+#ifdef NEEDLEDB_MEASUREMENT
+            routing_benchmark_filter_pages++;
+#endif
             filter_hdr = (filter_page_hdr *)filter_page->data;
             filter_hdr->filter_id       = filter->filter_id;
             init_filter_page_header(filter_hdr, filter->filter_id, num_buckets);
@@ -712,16 +774,20 @@ routing_filter_add(cache           *cc,
    }
    debug_assert(fp_no == num_new_unique_fp);
    generate_page_iv(filter_page->disk_addr, PAGE_IV_PTR(filter_page->data, cache_page_size(cc)));
-   compute_page_auth_tag(
-      filter_page->data + HASH_SIZE,
-      PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_config_page_size(cfg->cache_cfg),
-                                      HASH_SIZE),
-      PAGE_IV_PTR(filter_page->data, cache_page_size(cc)),
-      IV_SIZE,
-      filter_hdr->sig,
-      HASH_SIZE,
-      PAGE_TYPE_FILTER,
-      0);
+   if (routing_authentication_enabled) {
+      compute_page_auth_tag(
+         filter_page->data + HASH_SIZE,
+         PAGE_PAYLOAD_SIZE_WITH_RESERVED(cache_config_page_size(cfg->cache_cfg),
+                                         HASH_SIZE),
+         PAGE_IV_PTR(filter_page->data, cache_page_size(cc)),
+         IV_SIZE,
+         filter_hdr->sig,
+         HASH_SIZE,
+         PAGE_TYPE_FILTER,
+         0);
+   } else {
+      memset(filter_hdr->sig, 0, HASH_SIZE);
+   }
 
    routing_unlock_and_unget_page(cc, filter_page, TRUE);
 
@@ -794,7 +860,7 @@ routing_filter_estimate_unique_fp(cache           *cc,
    }
    uint32  buffer_size = total_num_fp / 12;
    uint32  alloc_size  = buffer_size + cfg->index_size;
-   uint32 *local  = TYPED_ARRAY_ZALLOC(hid, local, alloc_size * sizeof(uint32));
+   uint32 *local  = TYPED_ARRAY_ZALLOC(hid, local, alloc_size);
    uint32 *fp_arr = local;
    uint32 *count  = local + buffer_size;
 

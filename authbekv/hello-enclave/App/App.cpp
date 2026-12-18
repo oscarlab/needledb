@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <cstdlib>
 #include <iostream>
 
 #include "Enclave_u.h"
@@ -22,7 +23,13 @@ sgx_enclave_id_t global_eid = 0;
 extern struct timer_dev* timer_dev_mem;
 
 int main(int argc, char const *argv[]) {
-   if (initialize_enclave(&global_eid, "enclave.token", "enclave.signed.so") < 0) {
+   const char *configured_enclave = std::getenv("AUTHBEKV_ENCLAVE_PATH");
+   const char *enclave_path =
+       configured_enclave != NULL && configured_enclave[0] != '\0'
+           ? configured_enclave
+           : "enclave.signed.so";
+   std::cout << "AUTHBEKV_ENCLAVE_PATH=" << enclave_path << std::endl;
+   if (initialize_enclave(&global_eid, "enclave.token", enclave_path) < 0) {
       std::cout << "Fail to initialize enclave." << std::endl;
       return 1;
    }
@@ -41,8 +48,8 @@ int main(int argc, char const *argv[]) {
    sgx_status_t rc;
    int ptr = 0;
    rc = ecall_splinter_test(global_eid, &ptr, argc, &argv[0], timer_dev_mem);
-   if (ptr != SGX_SUCCESS) {
-      std::cout << "Fail to initialize splinterdb." << std::endl;
+   if (rc != SGX_SUCCESS || ptr != 0) {
+      std::cout << "Enclave test failed." << std::endl;
       std::cout << "ptr is " << ptr << std::endl;
       std::cout << "rc is " << rc << std::endl;
       return 1;

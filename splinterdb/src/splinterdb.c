@@ -807,6 +807,7 @@ splinterdb_iterator_init(const splinterdb     *kvs,      // IN
       platform_error_log("TYPED_MALLOC error\n");
       return platform_status_to_int(STATUS_NO_MEMORY);
    }
+   ZERO_CONTENTS(it);
    it->last_rc = STATUS_OK;
 
    trunk_range_iterator *range_itor = &(it->sri);

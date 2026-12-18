@@ -11,6 +11,7 @@
 #include "platform.h"
 
 #include "laio.h"
+#include "needledb_measurement.h"
 #include "clockcache.h"
 #include "rc_allocator.h"
 #include "task.h"
@@ -97,6 +98,17 @@ io_handle_init(laio_handle          *io,
       req->busy = FALSE;
       for (j = 0; j < cfg->async_max_pages; j++)
          req->iovec[j].iov_len = cfg->page_size;
+      platform_assert(cfg->async_max_pages >= IO_WRITEBACK_SCRATCH_PAGES);
+      req->writeback_encrypted_scratch = TYPED_ARRAY_MALLOC(
+         io->heap_id,
+         req->writeback_encrypted_scratch,
+         IO_WRITEBACK_SCRATCH_PAGES * cfg->page_size);
+      req->writeback_req_data_ptr_scratch =
+         TYPED_ARRAY_MALLOC(io->heap_id,
+                            req->writeback_req_data_ptr_scratch,
+                            IO_WRITEBACK_SCRATCH_PAGES);
+      platform_assert(req->writeback_encrypted_scratch != NULL);
+      platform_assert(req->writeback_req_data_ptr_scratch != NULL);
    }
    io->max_batches_nonblocking_get =
       cfg->async_queue_size / LAIO_HAND_BATCH_SIZE;
@@ -150,6 +162,11 @@ io_handle_deinit(laio_handle *io)
    status = authbekv_fs_pread_buffer_destroy();
    platform_assert(status == 0);
 #endif // SGX1_OPTIMIZED
+   for (uint64 i = 0; i < io->cfg->async_queue_size; i++) {
+      io_async_req *req = laio_get_kth_req(io, i);
+      platform_free(io->heap_id, req->writeback_encrypted_scratch);
+      platform_free(io->heap_id, req->writeback_req_data_ptr_scratch);
+   }
    platform_free(io->heap_id, io->req);
 }
 
@@ -281,6 +298,9 @@ laio_read_async(io_handle      *ioh,
 
    io = (laio_handle *)ioh;
    status = authbekv_fs_read_async((uint64)req, count, addr);
+   if (status == 0) {
+      needledb_measurement_record_io_read(req->bytes);
+   }
    platform_assert(status == 0);
    //platform_default_log("%s called at %d\n", __func__, __LINE__);
    return STATUS_OK;
@@ -302,6 +322,9 @@ laio_write_async(io_handle      *ioh,
 
    io = (laio_handle *)ioh;
    status = authbekv_fs_write_async((uint64)req, count, addr);
+   if (status == 0) {
+      needledb_measurement_record_io_write(req->bytes);
+   }
    platform_assert(status == 0);
    //platform_default_log("!!!!!! %s done  at %d\n", __func__, __LINE__);
    return STATUS_OK;

@@ -4,13 +4,16 @@
   <ISVSVN>0</ISVSVN>
   <StackMinSize>0x10000</StackMinSize>
   <StackMaxSize>0x10000</StackMaxSize>
-  <HeapMinSize>0x400000000</HeapMinSize>
-  <HeapMaxSize>0x400000000</HeapMaxSize>
+  <!-- Keep the enclave heap fixed at 8 GiB. -->
+  <HeapMinSize>0x200000000</HeapMinSize>
+  <HeapInitSize>0x200000000</HeapInitSize>
+  <HeapMaxSize>0x200000000</HeapMaxSize>
   <!-- This corresponds to the total num of threads,
         including untrusted and trusted. 
        If additional worker threads are created,
         this needs modification as well -->
-  <TCSNum>6</TCSNum>
+  <!-- One setup thread plus as many as 16 YCSB threads need concurrent TCSs. -->
+  <TCSNum>20</TCSNum>
   <TCSPolicy>1</TCSPolicy>
   <DisableDebug>0</DisableDebug>
   <MiscSelect>0</MiscSelect>

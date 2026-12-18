@@ -1,0 +1,20 @@
+# Machine-specific locations.
+env.local.sh
+# Working copies of source trees from outside this repository.
+deps/
+# Built binaries and build trees.
+four-systems/bin/
+four-systems/build/
+storage-overhead/bin/
+storage-overhead/build/
+splinterdb-comparison/bin/
+splinterdb-comparison/build/
+maplets/bin/
+maplets/build/
+# Results and run records.
+controller_runs/
+*/results/
+epc-pressure/runs/
+epc-pressure/graphs/
+*.lock
+__pycache__/

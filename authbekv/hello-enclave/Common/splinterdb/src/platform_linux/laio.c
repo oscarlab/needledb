@@ -111,6 +111,17 @@ io_handle_init(laio_handle         *io,
       req->busy   = FALSE;
       for (j = 0; j < cfg->async_max_pages; j++)
          req->iovec[j].iov_len = cfg->page_size;
+      platform_assert(cfg->async_max_pages >= IO_WRITEBACK_SCRATCH_PAGES);
+      req->writeback_encrypted_scratch = TYPED_ARRAY_MALLOC(
+         io->heap_id,
+         req->writeback_encrypted_scratch,
+         IO_WRITEBACK_SCRATCH_PAGES * cfg->page_size);
+      req->writeback_req_data_ptr_scratch =
+         TYPED_ARRAY_MALLOC(io->heap_id,
+                            req->writeback_req_data_ptr_scratch,
+                            IO_WRITEBACK_SCRATCH_PAGES);
+      platform_assert(req->writeback_encrypted_scratch != NULL);
+      platform_assert(req->writeback_req_data_ptr_scratch != NULL);
    }
    io->max_batches_nonblocking_get =
       cfg->async_queue_size / LAIO_HAND_BATCH_SIZE;
@@ -136,6 +147,11 @@ io_handle_deinit(laio_handle *io)
    }
    platform_assert(status == 0);
 
+   for (uint64 i = 0; i < io->cfg->async_queue_size; i++) {
+      io_async_req *req = laio_get_kth_req(io, i);
+      platform_free(io->heap_id, req->writeback_encrypted_scratch);
+      platform_free(io->heap_id, req->writeback_req_data_ptr_scratch);
+   }
    platform_free(io->heap_id, io->req);
 }
 

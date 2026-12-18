@@ -101,13 +101,32 @@ typedef struct {
 } PLATFORM_CACHELINE_ALIGNED async_write_param;
 
 #define DEFAULT_NUM_QUEUE_ENTRIES 1024
-// These are currently hardcoded
+// Thread limits for the enclave profiles (ENCLAVE_PROFILE in the
+// Makefile). NUM_ENCLAVE_THREADS is the setup thread plus the YCSB threads.
+#ifdef NEEDLEDB_EPC_PROFILE
+// EPC-pressure experiment: Enclave/Enclave.epc.config.xml (356 MiB, 5 TCS).
+#define NEEDLEDB_ENCLAVE_PROFILE_NAME "epc"
 #define NUM_ENCLAVE_THREADS 5
 #define DEFAULT_CONCURRENT_ENCLAVE_THREADS 4
 #define DEFAULT_NUM_ASYNC_WORKER 1
+#else
+// Experiments that include TWEEZER: Enclave/Enclave.tweezer.config.xml
+// (356 MiB, 20 TCS). All other experiments: Enclave/Enclave.config.xml
+// (8 GiB, 20 TCS).
+#ifdef NEEDLEDB_TWEEZER_PROFILE
+#define NEEDLEDB_ENCLAVE_PROFILE_NAME "tweezer"
+#else
+#define NEEDLEDB_ENCLAVE_PROFILE_NAME "default"
+#endif
+#define NUM_ENCLAVE_THREADS 17
+#define DEFAULT_CONCURRENT_ENCLAVE_THREADS 16
+#define DEFAULT_NUM_ASYNC_WORKER 2
+#endif
 
 #define ENCLAVE_CPUID_START 2
-#define ASYNC_WORKER_CPUID_START 16
+// Enclave threads take CPUs from ENCLAVE_CPUID_START on; pin the async
+// workers after them.
+#define ASYNC_WORKER_CPUID_START (ENCLAVE_CPUID_START + NUM_ENCLAVE_THREADS)
 #define SYNC_WORKER_CPUID_START 20
 
 static uint32              g_num_concurrent_enclave_threads = DEFAULT_CONCURRENT_ENCLAVE_THREADS;
@@ -131,7 +150,11 @@ static struct timespec     timeout = {0, 0};
 //////////////////////////////////////
 #ifndef SGX1_OPTIMIZED
 #define MAX_WORKER_THREADS 64
+#ifdef NEEDLEDB_EPC_PROFILE
 #define DEFAULT_WORKER_THREADS 4
+#else
+#define DEFAULT_WORKER_THREADS 16
+#endif
 static uint32 g_num_worker_threads = DEFAULT_WORKER_THREADS;
 static per_thread_request *g_slots[NUM_ENCLAVE_THREADS];
 static volatile uint32 g_shutdown_flag;
@@ -460,6 +483,12 @@ void authbekv_init_untrusted_cache(int argc, char *argv[]) {
    }
 
    platform_default_log("Set g_num_worker to %u\n", g_num_worker_threads);
+   platform_default_log("Enclave profile %s: enclave thread slots %d, "
+                        "concurrent enclave threads %d, async workers %d\n",
+                        NEEDLEDB_ENCLAVE_PROFILE_NAME,
+                        NUM_ENCLAVE_THREADS,
+                        DEFAULT_CONCURRENT_ENCLAVE_THREADS,
+                        DEFAULT_NUM_ASYNC_WORKER);
    if (argc > 1) {
       if (strncmp(argv[1], "--perf", sizeof("--perf")) == 0) {
          benchmark = TRUE;

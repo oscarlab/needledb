@@ -110,6 +110,23 @@ help::
 	@echo '  BUILD_MODE: "release", "debug", or "optimized-debug" (Default: "release")'
 
 # ************************************************************************
+# Custom I/O: asynchronous I/O and synchronous reads go to I/O worker
+# threads (src/platform_linux/laio.c).
+ifndef CUSTOM_IO
+   CUSTOM_IO=0
+endif
+
+ifeq "$(CUSTOM_IO)" "1"
+   CFLAGS += -DSPLINTERDB_CUSTOM_IO=1
+   BUILD_DIR:=$(BUILD_DIR)-customio
+else ifneq "$(CUSTOM_IO)" "0"
+   $(error Unknown CUSTOM_IO mode "$(CUSTOM_IO)".  Valid values are "0" or "1". Default is "0")
+endif
+
+help::
+	@echo '  CUSTOM_IO={0,1}: Use I/O worker threads for asynchronous I/O and synchronous reads (Default: 0)'
+
+# ************************************************************************
 # Address sanitizer
 #   - Ctests will be silently skipped with clang builds. (Known issue.)
 #   - Use gcc to build in Asan mode to run unit-tests.
